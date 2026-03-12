@@ -1,0 +1,40 @@
+import os
+import sys
+dll_paths = [
+    r"C:/Program Files/IDS/ids_peak/generic_sdk/ipl/lib/x86_64",
+    r"C:/Program Files/IDS/ids_peak/generic_sdk/api/lib/x86_64",  # IDS-DLLs
+]
+
+for p in dll_paths:
+    os.add_dll_directory(p)
+
+try:
+    import mycam
+except Exception as e:
+    print(e)
+
+from PyQt5 import QtWidgets
+from camera_app import CameraApp
+
+def main():
+    app = QtWidgets.QApplication(sys.argv)
+
+    # CamManager erzeugen
+    manager = mycam.create_cam_manager()
+    count = manager.get_cam_count()
+    if count < 1:
+        QtWidgets.QMessageBox.critical(None, "Fehler", f"Es wird eine Kamera benötigt (gefunden: {count}).")
+        try:
+            mycam.destroy_cam_manager(manager)
+        except Exception:
+            pass
+        sys.exit(1)
+
+    window = CameraApp(cam_manager=manager)
+    window.show()
+
+    sys.exit(app.exec_())
+
+
+if __name__ == "__main__":
+    main()

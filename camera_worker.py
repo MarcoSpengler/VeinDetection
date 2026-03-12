@@ -1,0 +1,401 @@
+from collections import deque
+import os
+import numpy as np
+from PyQt5.QtCore import QObject, QThread, QTimer, pyqtSignal, pyqtSlot, Qt
+import time
+
+
+def _bytes_to_frame(buf: bytes, w: int, h: int, ch: int) -> np.ndarray:
+    """
+    Convert raw byte buffer from the SDK into a NumPy image array.
+
+    Parameters
+    ----------
+    buf : bytes
+        Raw image buffer received from the camera SDK.
+    w : int
+        Image width.
+    h : int
+        Image height.
+    ch : int
+        Number of image channels.
+
+    Returns
+    -------
+    np.ndarray or None
+        Decoded image array, or None if the buffer size is invalid.
+    """
+    # Convert raw bytes into a flat uint8 NumPy array
+    arr = np.frombuffer(buf, dtype=np.uint8).copy()
+
+    # Expected number of pixels/values
+    exp = w * h * ch
+
+    # Standard case: buffer size matches exactly
+    if arr.size == exp:
+        return arr.reshape((h, w) if ch == 1 else (h, w, ch))
+
+    # If the total size cannot be split into rows, decoding is not possible
+    if arr.size % h != 0:
+        return None
+
+    # Handle row padding / pitch from the SDK
+    pitch = arr.size // h
+    row2d = arr.reshape(h, pitch)
+
+    if ch == 1:
+        # Grayscale image: crop to valid width
+        return row2d[:, :w].copy()
+
+    # Multi-channel image: crop padded bytes per row
+    cut = row2d[:, : w * ch]
+    frame_rgb = cut.reshape(h, w, ch)
+
+    # Reverse channel order (likely BGR -> RGB)
+    return frame_rgb[..., ::-1]
+
+
+class CameraWorker(QObject):
+    """
+    Worker object for one camera.
+
+    This class runs camera-related operations in a dedicated QThread to keep
+    the GUI responsive. It handles:
+    - camera initialization
+    - live image acquisition
+    - recording control
+    - frame buffering
+    - emitting frames to the GUI
+    """
+
+    # Signal emitted whenever a new frame is ready for display
+    frame_captured = pyqtSignal(np.ndarray)
+
+    # Signal emitted if an error occurs inside the worker
+    error_occurred = pyqtSignal(str)
+
+    # ------------------------------------------------------------------
+    # Internal control signals
+    # These are emitted from the GUI thread and executed in the worker
+    # thread via queued connections.
+    # ------------------------------------------------------------------
+    _sig_start_live = pyqtSignal()
+    _sig_stop_live = pyqtSignal()
+    _sig_start_record = pyqtSignal()
+    _sig_stop_record = pyqtSignal()
+    _sig_init = pyqtSignal()
+    _sig_set_auto_exp = pyqtSignal()
+
+    def __init__(self, cam, cam_id: int, parent=None, dir=None, config=None):
+        """
+        Initialize the worker for one camera.
+
+        Parameters
+        ----------
+        cam : object
+            Camera object provided by the SDK.
+        cam_id : int
+            Camera identifier.
+        parent : QObject, optional
+            Optional Qt parent object.
+        dir : str, optional
+            Output directory for recording.
+        config : dict, optional
+            Camera configuration parameters such as fps, exposure and gain.
+        """
+        super().__init__(parent)
+
+        self.cam = cam
+        self.cam_id = cam_id
+        self.dir = dir
+        self.config = config
+
+        # Read static camera properties once
+        self._h = self.cam.get_height()
+        self._w = self.cam.get_width()
+        self._ch = self.cam.get_channels()
+
+        # Store current exposure and helper state variables
+        self._current_exp = self.config["exp_time"]
+        self._auto_exp_remaining = 0
+        self._last_frame = None
+
+        # Apply initial camera settings
+        self.cam.set_fps(self.config["fps"])
+        self.cam.set_gain(self.config["gain"][0], self.config["gain"][1])
+        self.cam.set_exposure_time(self.config["exp_time"])
+
+        # Small frame queue:
+        # only the most recent frames are kept to avoid lag in the GUI
+        self._queue = deque(maxlen=5)
+
+        # Create dedicated worker thread and move this object into it
+        self._thread = QThread(parent)
+        self.moveToThread(self._thread)
+
+        # Runtime state flags
+        self._timer = None
+        self._capturing = False
+        self._live_enabled = False
+        self._recording = False
+        self._cb_ref = None
+
+        # ------------------------------------------------------------------
+        # Connect control signals to implementation methods
+        # QueuedConnection ensures thread-safe execution in the worker thread
+        # ------------------------------------------------------------------
+        self._sig_start_live.connect(self._start_live_impl, Qt.QueuedConnection)
+        self._sig_stop_live.connect(self._stop_live_impl, Qt.QueuedConnection)
+        self._sig_start_record.connect(self._start_record_impl, Qt.QueuedConnection)
+        self._sig_stop_record.connect(self._stop_record_impl, Qt.QueuedConnection)
+
+        # Thread-start hook
+        self._thread.started.connect(self._on_thread_started)
+
+        # Run initialization inside the worker thread
+        self._sig_init.connect(self._self_initialising_impl, Qt.QueuedConnection)
+
+        # Start the worker thread
+        self._thread.start()
+
+    # ------------------------------------------------------------------
+    # Helper methods
+    # ------------------------------------------------------------------
+    def _ensure_capturing(self):
+        """
+        Start camera capturing if it is not already running.
+        """
+        if not self._capturing:
+            self.cam.start_capturing()
+            self._capturing = True
+
+    @pyqtSlot()
+    def _self_initialising_impl(self):
+        """
+        One-time initialization workaround executed inside the worker thread.
+
+        Workflow:
+        1. Bind the SDK callback once.
+        2. Ensure output directory exists.
+        3. Start and stop recording once as a workaround for an SDK issue.
+        4. Delete any files created during that dummy recording.
+        5. Keep capturing enabled permanently.
+        6. Keep live display disabled until explicitly started.
+        """
+        try:
+            # Bind callback once and keep a strong reference to it
+            if self._cb_ref is None:
+                self.cam.bind_callback(self._sdk_callback)
+                self._cb_ref = self._sdk_callback
+
+            # Ensure the output directory exists and capture current contents
+            if self.dir:
+                os.makedirs(self.dir, exist_ok=True)
+                before = set(os.listdir(self.dir))
+            else:
+                before = set()
+
+            # SDK workaround:
+            # briefly start/stop recording once to stabilize later operation
+            self.cam.start_recording()
+            time.sleep(0.2)  # some SDKs need a short delay here
+            self.cam.stop_recording()
+
+            # Remove any files created during the dummy recording
+            if self.dir:
+                after = set(os.listdir(self.dir))
+                created = sorted(after - before)
+                for fname in created:
+                    try:
+                        os.remove(os.path.join(self.dir, fname))
+                    except Exception:
+                        pass
+
+            # Keep camera capturing active after initialization
+            self._ensure_capturing()
+
+            # Live view and recording remain disabled until explicitly started
+            self._live_enabled = False
+            self._recording = False
+
+        except Exception as e:
+            self.error_occurred.emit(f"init: {e}")
+
+    # ------------------------------------------------------------------
+    # Thread setup
+    # ------------------------------------------------------------------
+    @pyqtSlot()
+    def _on_thread_started(self):
+        """
+        Called when the worker thread starts.
+
+        Creates a polling timer that periodically checks the internal frame
+        queue and emits the most recent frame to the GUI.
+        """
+        # Poll timer used only for frame emission to the GUI
+        self._timer = QTimer()
+        self._timer.setInterval(15)
+        self._timer.timeout.connect(self._poll_and_emit)
+        self._timer.start()
+
+        # Trigger initialization inside the worker thread
+        self._sig_init.emit()
+
+    def wait(self, msecs: int = -1):
+        """
+        Wait for the internal worker thread to finish.
+
+        Parameters
+        ----------
+        msecs : int
+            Timeout in milliseconds. -1 means wait indefinitely.
+        """
+        self._thread.wait(msecs)
+
+    # ------------------------------------------------------------------
+    # SDK callback
+    # ------------------------------------------------------------------
+    def _sdk_callback(self, data, size, ts, flags):
+        """
+        Callback function invoked by the camera SDK when a frame arrives.
+
+        Parameters
+        ----------
+        data :
+            Raw image buffer.
+        size :
+            Buffer size.
+        ts :
+            Timestamp from the SDK.
+        flags :
+            Additional SDK-specific flags.
+        """
+        # Ignore frames if live display is currently disabled
+        if not self._live_enabled:
+            return
+
+        # Convert raw bytes into NumPy image
+        img = _bytes_to_frame(data, self._w, self._h, self._ch)
+
+        if img is not None:
+            self._queue.append(img)
+
+    # ------------------------------------------------------------------
+    # Public API
+    # These methods may safely be called from the GUI thread.
+    # They emit internal control signals that are executed in the worker thread.
+    # ------------------------------------------------------------------
+    def set_auto_exposure(self):
+        """
+        Start a smooth auto-exposure sequence.
+
+        Note:
+        The corresponding implementation is not present yet in this file.
+        """
+        self._auto_exp_remaining = 25
+        print(f"[Cam {self.cam_id}] Smooth auto-exposure started.")
+
+    def start_live(self):
+        """Request live view start."""
+        self._sig_start_live.emit()
+
+    def stop_live(self):
+        """Request live view stop."""
+        self._sig_stop_live.emit()
+
+    def start_record(self):
+        """Request recording start."""
+        self._sig_start_record.emit()
+
+    def stop_record(self):
+        """Request recording stop."""
+        self._sig_stop_record.emit()
+
+    def set_file_path(self, directory: str, ext: str = "raw"):
+        """
+        Set the output path for recorded files.
+
+        Parameters
+        ----------
+        directory : str
+            Target directory.
+        ext : str
+            File extension or format identifier.
+        """
+        try:
+            if directory:
+                os.makedirs(directory, exist_ok=True)
+                self.cam.set_file_path(directory, ext)
+        except Exception as e:
+            self.error_occurred.emit(f"set_file_path: {e}")
+
+    # ------------------------------------------------------------------
+    # Internal implementations
+    # These methods are executed inside the worker thread.
+    # ------------------------------------------------------------------
+    @pyqtSlot()
+    def _start_live_impl(self):
+        """
+        Enable live image acquisition.
+        """
+        try:
+            self._ensure_capturing()
+            self._live_enabled = True
+        except Exception as e:
+            self.error_occurred.emit(f"start_live: {e}")
+
+    @pyqtSlot()
+    def _stop_live_impl(self):
+        """
+        Disable live image acquisition and clear buffered frames.
+        """
+        try:
+            if self._live_enabled:
+                self._live_enabled = False
+                self._queue.clear()
+        except Exception as e:
+            self.error_occurred.emit(f"stop_live: {e}")
+
+    @pyqtSlot()
+    def _start_record_impl(self):
+        """
+        Start recording if not already active.
+        """
+        try:
+            if not self._recording:
+                self._ensure_capturing()
+                self.cam.start_recording()
+                self._recording = True
+        except Exception as e:
+            self.error_occurred.emit(f"start_record: {e}")
+
+    @pyqtSlot()
+    def _stop_record_impl(self):
+        """
+        Stop recording if currently active.
+        """
+        try:
+            if self._recording:
+                self.cam.stop_recording()
+                self._recording = False
+        except Exception as e:
+            self.error_occurred.emit(f"stop_record: {e}")
+
+    # ------------------------------------------------------------------
+    # Frame emission
+    # ------------------------------------------------------------------
+    @pyqtSlot()
+    def _poll_and_emit(self):
+        """
+        Emit the most recent frame from the internal queue.
+
+        Strategy:
+        - Pop the newest frame
+        - Clear the rest of the queue
+        - Emit only the latest image to keep GUI display responsive
+        """
+        if self._queue:
+            img = self._queue.pop()
+            self._queue.clear()
+            self._last_frame = img
+            self.frame_captured.emit(img)

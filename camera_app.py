@@ -1,0 +1,389 @@
+import os
+import numpy as np
+from datetime import datetime  # currently unused in this file
+
+# PyQt modules for GUI, images and Qt core functionality
+from PyQt5 import QtWidgets, QtGui, QtCore
+
+# Custom camera worker handling acquisition in a separate thread
+from camera_worker import CameraWorker
+
+
+class CameraApp(QtWidgets.QWidget):
+    """
+    Main GUI for controlling and displaying two cameras.
+
+    Responsibilities:
+    - Construct the graphical user interface
+    - Start/stop live camera streaming
+    - Start/stop recording
+    - Display incoming frames
+    - Handle camera errors
+    - Cleanly shut down camera workers and the camera manager
+    """
+
+    def __init__(self, cam_manager, parent=None):
+        """
+        Initialize the GUI with an existing camera manager.
+
+        Parameters
+        ----------
+        cam_manager : object
+            Camera manager responsible for handling connected cameras.
+        parent : QWidget, optional
+            Optional Qt parent widget.
+        """
+        super().__init__(parent)
+
+        # Window configuration
+        self.setWindowTitle("Kamera GUI")
+        self.setStyleSheet("background-color: #A7C7E7;")
+        self.resize(1400, 600)
+
+        # ------------------------------------------------------------------
+        # Image display labels for the two camera streams
+        # ------------------------------------------------------------------
+        self.label1 = QtWidgets.QLabel("Kein Bild")
+        self.label1.setFixedSize(940, 720)
+        self.label1.setStyleSheet("border: 2px white")
+
+        #self.label2 = QtWidgets.QLabel("Kein Bild")
+        #self.label2.setFixedSize(940, 720)
+        #self.label2.setStyleSheet("border: 2px white")
+
+        # ------------------------------------------------------------------
+        # Control buttons for live view and recording
+        # ------------------------------------------------------------------
+        self.start_live_button = QtWidgets.QPushButton("Start Live")
+        self.start_record_button = QtWidgets.QPushButton("Start Aufnahme")
+
+        self.stop_live_button = QtWidgets.QPushButton("Stop Live")
+        self.stop_live_button.setEnabled(False)
+
+        self.stop_record_button = QtWidgets.QPushButton("Stop Aufnahme")
+        self.stop_record_button.setEnabled(False)
+
+        # ------------------------------------------------------------------
+        # Unified button styling
+        # ------------------------------------------------------------------
+        button_style = """
+        QPushButton {
+            background-color: #3A7BD5;
+            color: white;
+            border: none;
+            border-radius: 8px;
+            padding: 8px 12px;
+            font-weight: 600;
+            font-size: 14px;
+            min-height: 36px;
+        }
+
+        QPushButton:hover {
+            background-color: #356fbe;
+        }
+
+        QPushButton:pressed {
+            background-color: #2f63ab;
+        }
+
+        QPushButton:disabled {
+            background-color: #9bb7e3;
+            color: #f0f3fa;
+        }
+        """
+
+        # Apply style and shadow effect to buttons
+        for btn in [
+            self.start_live_button,
+            self.start_record_button,
+            self.stop_live_button,
+            self.stop_record_button
+        ]:
+            btn.setStyleSheet(button_style)
+
+            shadow = QtWidgets.QGraphicsDropShadowEffect()
+            shadow.setBlurRadius(20)
+            shadow.setOffset(0, 5)
+            shadow.setColor(QtGui.QColor(0, 0, 0, 60))
+            btn.setGraphicsEffect(shadow)
+
+        # NOTE:
+        # This block is redundant because the last button in the loop
+        # already received a shadow effect above.
+        shadow = QtWidgets.QGraphicsDropShadowEffect()
+        shadow.setBlurRadius(20)
+        shadow.setOffset(0, 5)
+        shadow.setColor(QtGui.QColor(0, 0, 0, 60))
+        btn.setGraphicsEffect(shadow)
+
+        # ------------------------------------------------------------------
+        # Connect button signals to application logic
+        # ------------------------------------------------------------------
+        self.start_live_button.clicked.connect(self.start_stream)
+        self.stop_live_button.clicked.connect(self.stop_stream)
+        self.start_record_button.clicked.connect(self.start_record)
+        self.stop_record_button.clicked.connect(self.stop_record)
+
+        # ------------------------------------------------------------------
+        # Layout configuration
+        # ------------------------------------------------------------------
+
+        # Horizontal layout for control buttons
+        button_layout = QtWidgets.QHBoxLayout()
+        button_layout.addWidget(self.start_live_button)
+        button_layout.addWidget(self.stop_live_button)
+        button_layout.addWidget(self.start_record_button)
+        button_layout.addWidget(self.stop_record_button)
+
+        # Horizontal layout for image displays
+        image_layout = QtWidgets.QHBoxLayout()
+        image_layout.addWidget(self.label1)
+        #image_layout.addWidget(self.label2)
+
+        # Main layout: buttons above images
+        main_layout = QtWidgets.QVBoxLayout()
+        main_layout.addLayout(button_layout)
+        main_layout.addLayout(image_layout)
+        self.setLayout(main_layout)
+
+        # ------------------------------------------------------------------
+        # Camera manager and camera initialization
+        # ------------------------------------------------------------------
+        self.cam_manager = cam_manager
+        cam_count = self.cam_manager.get_cam_count()
+
+        # Two cameras are required
+        self.cam_id1 = 0
+        #self.cam_id2 = 1
+
+        print(f"[APP] Number of cameras detected: {cam_count}")
+
+        #if cam_count < 2:
+        #    raise RuntimeError("Two cameras are required.")
+
+        # Retrieve camera objects from the manager
+        self.cam1 = self.cam_manager.get_cam(self.cam_id1)
+        #self.cam2 = self.cam_manager.get_cam(self.cam_id2)
+
+        # ------------------------------------------------------------------
+        # Camera configuration parameters
+        # ------------------------------------------------------------------
+        config1 = {
+            "fps": 10,
+            "exp_time": 8000,
+            "gain": [1.0, 0]
+        }
+
+        config2 = {
+            "fps": 10,
+            "exp_time": 5000,
+            "gain": [1.0, 0]
+        }
+
+        # ------------------------------------------------------------------
+        # Output directory for recorded data
+        # ------------------------------------------------------------------
+        self.output_dir = os.path.join(os.getcwd(), "save_dir")
+        os.makedirs(self.output_dir, exist_ok=True)
+
+        # Separate folders for each camera
+        path1 = os.path.join(self.output_dir, "cam1")
+        path2 = os.path.join(self.output_dir, "cam2")
+
+        # ------------------------------------------------------------------
+        # Initialize camera workers (each runs in its own QThread)
+        # ------------------------------------------------------------------
+        self.cam_thread1 = CameraWorker(
+            cam=self.cam1,
+            cam_id=self.cam_id1,
+            parent=self,
+            dir=path1,
+            config=config1
+        )
+
+        #self.cam_thread2 = CameraWorker(
+        #    cam=self.cam2,
+        #    cam_id=self.cam_id2,
+        #    parent=self,
+        #    dir=path2,
+        #    config=config2
+        #)
+
+        # Set base file path for saving frames
+        self.cam_thread1.set_file_path(path1, "raw")
+        #self.cam_thread2.set_file_path(path2, "raw")
+
+        # ------------------------------------------------------------------
+        # Connect worker signals to GUI slots
+        # QueuedConnection ensures thread-safe communication with the GUI
+        # ------------------------------------------------------------------
+        self.cam_thread1.frame_captured.connect(self.update_image1, QtCore.Qt.QueuedConnection)
+        self.cam_thread1.error_occurred.connect(self.show_error, QtCore.Qt.QueuedConnection)
+
+        #self.cam_thread2.frame_captured.connect(self.update_image2, QtCore.Qt.QueuedConnection)
+
+        # ------------------------------------------------------------------
+        # Internal state flags for UI logic
+        # ------------------------------------------------------------------
+        self._live_on = False
+        self._rec_on = False
+        self._update_buttons()
+
+    # ------------------------------------------------------------------
+    # Helper function to update button states
+    # ------------------------------------------------------------------
+    def _update_buttons(self):
+        """
+        Enable or disable buttons depending on the current
+        live-stream and recording state.
+        """
+        self.start_live_button.setEnabled(not self._live_on)
+        self.stop_live_button.setEnabled(self._live_on)
+
+        self.start_record_button.setEnabled(not self._rec_on)
+        self.stop_record_button.setEnabled(self._rec_on)
+
+    # ------------------------------------------------------------------
+    # Live streaming control
+    # ------------------------------------------------------------------
+    def start_stream(self):
+        """
+        Start live streaming on both cameras.
+
+        Camera 2 is started with a short delay to reduce initialization
+        conflicts or hardware load peaks.
+        """
+        self.cam_thread1.start_live()
+        #QtCore.QTimer.singleShot(300, self.cam_thread2.start_live)
+
+        self._live_on = True
+        self._update_buttons()
+
+    def stop_stream(self):
+        """Stop live streaming on both cameras."""
+        self.cam_thread1.stop_live()
+        #self.cam_thread2.stop_live()
+
+        self._live_on = False
+        self._update_buttons()
+
+    # ------------------------------------------------------------------
+    # Recording control
+    # ------------------------------------------------------------------
+    def start_record(self):
+        """
+        Start recording on both cameras.
+
+        Camera 1 is started first, followed by camera 2 after a short delay.
+        """
+        self.cam_thread1.start_record()
+        #QtCore.QTimer.singleShot(300, self.cam_thread2.start_record)
+
+        self._rec_on = True
+        self._update_buttons()
+
+    def stop_record(self):
+        """
+        Stop recording on both cameras.
+        """
+        self.cam_thread1.stop_record()
+        #QtCore.QTimer.singleShot(100, self.cam_thread2.stop_record)
+
+        self._rec_on = False
+        self._update_buttons()
+
+    # ------------------------------------------------------------------
+    # Image display
+    # ------------------------------------------------------------------
+    def update_image1(self, frame: np.ndarray):
+        """Update GUI image for camera 1."""
+        self._set_label_image(self.label1, frame, 180)
+
+    #def update_image2(self, frame: np.ndarray):
+    #    """Update GUI image for camera 2."""
+    #    self._set_label_image(self.label2, frame, 90)
+
+    @staticmethod
+    def _set_label_image(label: QtWidgets.QLabel, frame: np.ndarray, img_rot: int):
+        """
+        Convert a NumPy frame to QPixmap and display it inside a QLabel.
+
+        Parameters
+        ----------
+        label : QLabel
+            Target label for displaying the image.
+        frame : ndarray
+            Image data from the camera.
+        img_rot : int
+            Rotation angle in degrees.
+        """
+        h, w = frame.shape[:2]
+
+        if frame.ndim == 2:
+            qimg = QtGui.QImage(
+                frame.data, w, h, frame.strides[0],
+                QtGui.QImage.Format_Grayscale8
+            ).copy()
+        else:
+            # If the camera SDK returns BGR images (OpenCV style),
+            # Format_BGR888 would be appropriate.
+            qimg = QtGui.QImage(
+                frame.data, w, h, frame.strides[0],
+                QtGui.QImage.Format_RGB888
+            ).copy()
+
+        pix = QtGui.QPixmap.fromImage(qimg)
+
+        # Apply rotation if required
+        if img_rot != 0:
+            transform = QtGui.QTransform()
+            transform.rotate(img_rot)
+            pix = pix.transformed(transform, QtCore.Qt.SmoothTransformation)
+
+        # Scale image to fit label while preserving aspect ratio
+        pix = pix.scaled(
+            label.size(),
+            QtCore.Qt.KeepAspectRatio,
+            QtCore.Qt.SmoothTransformation
+        )
+
+        label.setPixmap(pix)
+
+    # ------------------------------------------------------------------
+    # Error handling
+    # ------------------------------------------------------------------
+    def show_error(self, msg):
+        """Display an error message dialog."""
+        QtWidgets.QMessageBox.critical(self, "Fehler", msg)
+
+    # ------------------------------------------------------------------
+    # Clean shutdown
+    # ------------------------------------------------------------------
+    def closeEvent(self, event):
+        """
+        Ensure proper shutdown of camera threads and the camera manager
+        when the application window is closed.
+        """
+        try:
+            self.cam_thread1.stop_record()
+            #self.cam_thread2.stop_record()
+
+            self.cam_thread1.stop_live()
+            #self.cam_thread2.stop_live()
+
+            # Wait for worker threads to finish
+            self.cam_thread1.wait(2000)
+            #self.cam_thread2.wait(2000)
+
+        except Exception as e:
+            print(f"[APP] closeEvent: {e}")
+
+        # Destroy camera manager
+        try:
+            import mycam
+            mycam.destroy_cam_manager(self.cam_manager)
+            print("[APP] CamManager destroyed.")
+        except Exception as e:
+            print(f"[APP] destroy_cam_manager: {e}")
+
+        event.accept()
