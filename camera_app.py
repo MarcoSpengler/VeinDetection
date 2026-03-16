@@ -52,6 +52,14 @@ class CameraApp(QtWidgets.QWidget):
         self.label2.setStyleSheet("border: 2px white")
 
         # ------------------------------------------------------------------
+        # Crop/offset (pixels from each side) for alignment with projector
+        # Order: left, right, top, bottom. Applied before rotation.
+        # ------------------------------------------------------------------
+        self._crop_max = 1000
+        self._crop1 = {"left": 0, "right": 0, "top": 0, "bottom": 0}
+        self._crop2 = {"left": 0, "right": 0, "top": 0, "bottom": 0}
+
+        # ------------------------------------------------------------------
         # Control buttons for live view and recording
         # ------------------------------------------------------------------
         self.start_live_button = QtWidgets.QPushButton("Start Live")
@@ -62,6 +70,12 @@ class CameraApp(QtWidgets.QWidget):
 
         self.stop_record_button = QtWidgets.QPushButton("Stop Aufnahme")
         self.stop_record_button.setEnabled(False)
+
+        # Record format: Raw (SDK) or PNG (smaller files)
+        self.record_format_combo = QtWidgets.QComboBox()
+        self.record_format_combo.addItems(["Raw", "PNG"])
+        self.record_format_combo.setToolTip("Raw: large uncompressed. PNG: compressed, smaller.")
+        format_label = QtWidgets.QLabel("Aufnahme-Format:")
 
         # ------------------------------------------------------------------
         # Unified button styling
@@ -126,16 +140,30 @@ class CameraApp(QtWidgets.QWidget):
         button_layout.addWidget(self.stop_live_button)
         button_layout.addWidget(self.start_record_button)
         button_layout.addWidget(self.stop_record_button)
+        button_layout.addWidget(format_label)
+        button_layout.addWidget(self.record_format_combo)
+        self.record_format_combo.currentTextChanged.connect(self._on_record_format_changed)
 
         # Horizontal layout for image displays
         image_layout = QtWidgets.QHBoxLayout()
         image_layout.addWidget(self.label1)
         image_layout.addWidget(self.label2)
 
-        # Main layout: buttons above images
+        # ------------------------------------------------------------------
+        # Crop sliders: 4 per camera (left, right, top, bottom), value in px
+        # ------------------------------------------------------------------
+        self._crop_sliders_1 = self._make_crop_panel("Cam1", self._crop1)
+        self._crop_sliders_2 = self._make_crop_panel("Cam2 (NIR)", self._crop2)
+
+        crop_row = QtWidgets.QHBoxLayout()
+        crop_row.addLayout(self._crop_sliders_1)
+        crop_row.addLayout(self._crop_sliders_2)
+
+        # Main layout: buttons, then images, then crop controls
         main_layout = QtWidgets.QVBoxLayout()
         main_layout.addLayout(button_layout)
         main_layout.addLayout(image_layout)
+        main_layout.addLayout(crop_row)
         self.setLayout(main_layout)
 
         # ------------------------------------------------------------------
@@ -201,9 +229,8 @@ class CameraApp(QtWidgets.QWidget):
             config=config2
         )
 
-        # Set base file path for saving frames
-        self.cam_thread1.set_file_path(path1, "raw")
-        self.cam_thread2.set_file_path(path2, "raw")
+        # Set base file path and format for saving frames
+        self._apply_record_format()
 
         # ------------------------------------------------------------------
         # Connect worker signals to GUI slots
@@ -221,6 +248,56 @@ class CameraApp(QtWidgets.QWidget):
         self._live_on = False
         self._rec_on = False
         self._update_buttons()
+
+    def _apply_record_format(self):
+        """Apply current record format (Raw/PNG) to both camera workers."""
+        ext = self.record_format_combo.currentText().strip().lower()
+        path1 = os.path.join(self.output_dir, "cam1")
+        path2 = os.path.join(self.output_dir, "cam2")
+        self.cam_thread1.set_file_path(path1, ext)
+        self.cam_thread2.set_file_path(path2, ext)
+
+    def _on_record_format_changed(self):
+        """When user changes format, update both workers (only when not recording)."""
+        if not self._rec_on:
+            self._apply_record_format()
+
+    def _make_crop_panel(self, title: str, crop_dict: dict):
+        """
+        Build a panel with 4 sliders (left, right, top, bottom) and value labels in px.
+        Returns the layout; slider changes update crop_dict and the displayed value.
+        """
+        group = QtWidgets.QGroupBox(title)
+        group.setStyleSheet("QGroupBox { font-weight: bold; }")
+        layout = QtWidgets.QVBoxLayout(group)
+        sides = ("left", "right", "top", "bottom")
+        for side in sides:
+            row = QtWidgets.QHBoxLayout()
+            name = QtWidgets.QLabel(side.capitalize() + ":")
+            name.setMinimumWidth(50)
+            slider = QtWidgets.QSlider(QtCore.Qt.Horizontal)
+            slider.setRange(0, self._crop_max)
+            slider.setValue(crop_dict[side])
+            slider.setTickPosition(QtWidgets.QSlider.TicksBelow)
+            slider.setTickInterval(100)
+            value_lbl = QtWidgets.QLabel(f"{crop_dict[side]} px")
+            value_lbl.setMinimumWidth(60)
+
+            def make_handler(s=side, v_lbl=value_lbl):
+                def on_change(val):
+                    crop_dict[s] = val
+                    v_lbl.setText(f"{val} px")
+                return on_change
+
+            slider.valueChanged.connect(make_handler())
+            row.addWidget(name)
+            row.addWidget(slider, 1)
+            row.addWidget(value_lbl)
+            layout.addLayout(row)
+        group.setLayout(layout)
+        out = QtWidgets.QHBoxLayout()
+        out.addWidget(group)
+        return out
 
     # ------------------------------------------------------------------
     # Helper function to update button states
@@ -289,17 +366,20 @@ class CameraApp(QtWidgets.QWidget):
     # Image display
     # ------------------------------------------------------------------
     def update_image1(self, frame: np.ndarray):
-        """Update GUI image for camera 1."""
-        self._set_label_image(self.label1, frame, 180)
+        """Update GUI image for camera 1 (RGB)."""
+        c = self._crop1
+        self._set_label_image(self.label1, frame, 180, (c["left"], c["right"], c["top"], c["bottom"]))
 
     def update_image2(self, frame: np.ndarray):
-        """Update GUI image for camera 2."""
-        self._set_label_image(self.label2, frame, 90)
+        """Update GUI image for camera 2 (NIR, rotated 90° clockwise)."""
+        c = self._crop2
+        self._set_label_image(self.label2, frame, 90, (c["left"], c["right"], c["top"], c["bottom"]))
 
     @staticmethod
-    def _set_label_image(label: QtWidgets.QLabel, frame: np.ndarray, img_rot: int):
+    def _set_label_image(label: QtWidgets.QLabel, frame: np.ndarray, img_rot: int, crop=(0, 0, 0, 0)):
         """
-        Convert a NumPy frame to QPixmap and display it inside a QLabel.
+        Crop (optional), convert to QPixmap and display in a QLabel.
+        Crop is applied before rotation. crop = (left, right, top, bottom) in pixels.
 
         Parameters
         ----------
@@ -308,9 +388,24 @@ class CameraApp(QtWidgets.QWidget):
         frame : ndarray
             Image data from the camera.
         img_rot : int
-            Rotation angle in degrees.
+            Rotation angle in degrees (90 = NIR 90° clockwise).
+        crop : tuple of int
+            (left, right, top, bottom) pixels to remove from each side.
         """
+        left, right, top, bottom = crop
         h, w = frame.shape[:2]
+
+        if left or right or top or bottom:
+            top = min(top, h - 1)
+            bottom = min(bottom, h - 1)
+            left = min(left, w - 1)
+            right = min(right, w - 1)
+            if top + bottom < h and left + right < w:
+                frame = frame[top : h - bottom, left : w - right].copy()
+            h, w = frame.shape[:2]
+
+        if frame.size == 0:
+            return
 
         if frame.ndim == 2:
             qimg = QtGui.QImage(
