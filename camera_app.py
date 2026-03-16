@@ -195,8 +195,8 @@ class CameraApp(QtWidgets.QWidget):
         }
 
         config2 = {
-            "fps": 10,
-            "exp_time": 5000,
+            "fps": 5,
+            "exp_time": 10000,
             "gain": [1.0, 0]
         }
 
