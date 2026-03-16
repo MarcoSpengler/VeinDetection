@@ -366,20 +366,20 @@ class CameraApp(QtWidgets.QWidget):
     # Image display
     # ------------------------------------------------------------------
     def update_image1(self, frame: np.ndarray):
-        """Update GUI image for camera 1 (RGB)."""
+        """Update GUI image for camera 1 (RGB, 270°)."""
         c = self._crop1
-        self._set_label_image(self.label1, frame, 180, (c["left"], c["right"], c["top"], c["bottom"]))
+        self._set_label_image(self.label1, frame, 270, (c["left"], c["right"], c["top"], c["bottom"]))
 
     def update_image2(self, frame: np.ndarray):
-        """Update GUI image for camera 2 (NIR, rotated 90° clockwise)."""
+        """Update GUI image for camera 2 (NIR, 90° clockwise)."""
         c = self._crop2
         self._set_label_image(self.label2, frame, 90, (c["left"], c["right"], c["top"], c["bottom"]))
 
     @staticmethod
     def _set_label_image(label: QtWidgets.QLabel, frame: np.ndarray, img_rot: int, crop=(0, 0, 0, 0)):
         """
-        Crop (optional), convert to QPixmap and display in a QLabel.
-        Crop is applied before rotation. crop = (left, right, top, bottom) in pixels.
+        Convert to QPixmap, rotate, then crop and display.
+        Crop is applied after rotation so left/right/top/bottom match the displayed image.
 
         Parameters
         ----------
@@ -388,21 +388,12 @@ class CameraApp(QtWidgets.QWidget):
         frame : ndarray
             Image data from the camera.
         img_rot : int
-            Rotation angle in degrees (90 = NIR 90° clockwise).
+            Rotation angle in degrees (270 = cam1, 90 = cam2 NIR).
         crop : tuple of int
-            (left, right, top, bottom) pixels to remove from each side.
+            (left, right, top, bottom) pixels to remove from each side of the rotated image.
         """
         left, right, top, bottom = crop
         h, w = frame.shape[:2]
-
-        if left or right or top or bottom:
-            top = min(top, h - 1)
-            bottom = min(bottom, h - 1)
-            left = min(left, w - 1)
-            right = min(right, w - 1)
-            if top + bottom < h and left + right < w:
-                frame = frame[top : h - bottom, left : w - right].copy()
-            h, w = frame.shape[:2]
 
         if frame.size == 0:
             return
@@ -413,8 +404,6 @@ class CameraApp(QtWidgets.QWidget):
                 QtGui.QImage.Format_Grayscale8
             ).copy()
         else:
-            # If the camera SDK returns BGR images (OpenCV style),
-            # Format_BGR888 would be appropriate.
             qimg = QtGui.QImage(
                 frame.data, w, h, frame.strides[0],
                 QtGui.QImage.Format_RGB888
@@ -422,13 +411,25 @@ class CameraApp(QtWidgets.QWidget):
 
         pix = QtGui.QPixmap.fromImage(qimg)
 
-        # Apply rotation if required
+        # Rotate first
         if img_rot != 0:
             transform = QtGui.QTransform()
             transform.rotate(img_rot)
             pix = pix.transformed(transform, QtCore.Qt.SmoothTransformation)
 
-        # Scale image to fit label while preserving aspect ratio
+        # Crop after rotation so sliders match the displayed orientation
+        pw, ph = pix.width(), pix.height()
+        if left or right or top or bottom:
+            left = min(left, pw - 1)
+            right = min(right, pw - 1)
+            top = min(top, ph - 1)
+            bottom = min(bottom, ph - 1)
+            cw = pw - left - right
+            ch = ph - top - bottom
+            if cw > 0 and ch > 0:
+                pix = pix.copy(int(left), int(top), int(cw), int(ch))
+
+        # Scale to fit label
         pix = pix.scaled(
             label.size(),
             QtCore.Qt.KeepAspectRatio,
