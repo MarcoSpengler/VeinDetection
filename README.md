@@ -135,19 +135,7 @@ Python interacts with the camera hardware **through this compiled module**.
 
 ---
 
-# 5. cpp Directory
-
-This directory contains the C++ source files used to build the camera interface.
-
-Typical contents:
-
-* SDK integration
-* hardware communication
-* wrapper code for Python bindings
-
----
-
-# 6. Data Storage
+# 5. Data Storage
 
 All captured raw camera data is stored in:
 
