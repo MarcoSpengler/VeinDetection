@@ -86,9 +86,11 @@ Entwicklung eines Systems zur Detektion und grafischen Projektion von Venenverl�
 
 ### Bildverarbeitung und Algorithmen
 *   **Segmentierung:** Wie wird die Haut effizient vom Hintergrund getrennt?
+    *  Hier kann man ggf. einfach initial ein Bild vom Hintergrund aufnehmen und überall wo sich viel ändert von Haut/dem Objekt ausgehen
 *   **Venendetektion:** 
     *   Evaluierung von CV-Algorithmen (z.B. Adaptive Histogram Equalization).
     *   Prüfung: Ist eine Detektion ohne Machine Learning (ML) präzise genug?
+    *   Frangi Filter für Hervorhebung tubularer Strutkuren und anschließend threshold based masking
 *   **Korrektur:** Ausgleich des Parallaxenfehlers (Abstand der beiden Kameras).
 
 ### Projektion und Mapping
