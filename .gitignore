@@ -1,0 +1,19 @@
+.DS_Store
+docs/latex_documentation/out
+
+# LaTeX build artifacts (regenerated on each compile)
+*.aux
+*.bbl
+*.bcf
+*.blg
+*.fdb_latexmk
+*.fls
+*.log
+*.lof
+*.lot
+*.out
+*.run.xml
+*.synctex.gz
+*.toc
+*.upa
+*.upb
