@@ -1,0 +1,66 @@
+% Author: Sebastian Zaunseder
+% Original resource; https://www.overleaf.com/latex/examples/final-project-report-outline-for-co421-and-co422/snphfjnmffvz
+% Aim: this template is to used for exercise documentations; feel free to modify if necessary
+
+\documentclass[paper=a4,pagesize=auto,11pt,twoside=false,parskip=half,abstract=on,bibliography=totoc,numbers=noenddot]{scrreprt}
+
+\usepackage[top=3cm,left=2.5cm,right=2.5cm,bottom=3cm]{geometry}
+
+\usepackage{subcaption}
+\usepackage{microtype}
+\usepackage{graphicx}
+\usepackage{tabularx}
+\usepackage{booktabs}
+\usepackage[ngerman]{babel}
+\usepackage{csquotes}
+\usepackage[section]{placeins}
+\usepackage[backend=biber,style=ieee]{biblatex}
+\addbibresource{references.bib}
+\usepackage{hyperref}
+\usepackage{cleveref}
+\usepackage{lmodern}
+
+
+\pagestyle{headings}
+%\frenchspacing 
+% http://www.tex.ac.uk/FAQ-floats.html
+\renewcommand{\topfraction}{.85}
+\renewcommand{\bottomfraction}{.7}
+\renewcommand{\textfraction}{.15}
+\renewcommand{\floatpagefraction}{.66}
+\renewcommand{\dbltopfraction}{.66}
+\renewcommand{\dblfloatpagefraction}{.66}
+\setcounter{topnumber}{9}
+\setcounter{bottomnumber}{9}
+\setcounter{totalnumber}{20}
+\setcounter{dbltopnumber}{9}
+
+%% package for comments
+\usepackage[rgb]{xcolor}
+\usepackage[author={DSENS}]{pdfcomment}
+
+%% turn off numbering and adjust table and figure numbering
+\setcounter{secnumdepth}{-\maxdimen} % no numbering of sections at all
+%\setcounter{secnumdepth}{\partnumdepth} 
+
+\usepackage{chngcntr}
+\counterwithout{figure}{chapter}
+\counterwithout{table}{chapter}
+
+\begin{document}
+\pagenumbering{roman}
+
+\input{front}
+
+\tableofcontents
+%\listoffigures
+%\listoftables
+
+%\cleardoublepage
+\pagenumbering{arabic}
+\input{chapters}
+
+%\nocite{*}
+\printbibliography
+
+\end{document}

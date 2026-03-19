@@ -1,0 +1,207 @@
+% Abgeleitete Anforderungen (textbasiert)
+\chapter{Abgeleitete Anforderungen}
+
+\section{Zielsetzung}
+
+Entwicklung eines Systems zur Detektion und grafischen Projektion von Venenverläufen in Echtzeit.
+
+\subsection{Geforderter Funktionsumfang}
+
+\begin{itemize}
+\item \textbf{Videoaufnahme:} Erfassung des Unterarms mittels RGB- und NIR-Kamerasystem:
+  \begin{itemize}
+  \item \textbf{RGB:} IDS UI-3060CP-C-HQ Rev.\,1.2 (1936$\times$1216\,px)
+  \item \textbf{NIR:} IDS UI-3370CP-NIR-GL Rev.\,2 (2048$\times$2048\,px)
+  \end{itemize}
+\item \textbf{Live-Vorschau:} Echtzeit-Monitor zur Kontrolle der Aufnahme
+\item \textbf{Lokalisation:} Identifikation der Venen im Live-Videostream
+\item \textbf{Overlay:} Grafische Darstellung der Venen über dem Originalvideo
+\item \textbf{Projektion:} Mapping und Projektion der lokalisierten Venen direkt auf den Unterarm
+\end{itemize}
+
+\section{Funktionale Anforderungen}
+
+\begin{itemize}
+\item Anzeige eines synchronisierten Live-RGB- und NIR-Videos
+\item Erfassung von Hand/Unterarm mit beiden Kamerasystemen
+\item Detektion der Venenpositionen im Videomaterial
+\item Projektion der Venenverläufe lagerichtig auf die Haut des Probanden
+\item Räumliche und zeitliche Synchronisation der NIR- und RGB-Datenströme
+\item Anpassbarkeit der Kameraparameter (Crop, Belichtung, FPS)
+\end{itemize}
+
+\section{Nicht-Funktionale Anforderungen}
+
+\begin{itemize}
+\item \textbf{Performance:} Live-Video und Venenerkennung mit mindestens 10\,fps
+\item \textbf{Robustheit:} Unabhängigkeit von Hauttyp und Hautzustand
+\end{itemize}
+
+% \section{Nice-to-have}
+
+% \begin{itemize}
+% \item Automatische Kalibrierung des Systems
+% \end{itemize}
+
+
+\clearpage
+% Architektur: UML-Komponentendiagramm und UML-Sequenzdiagramm
+\chapter{Software-Architektur}
+
+\section{UML-Komponentendiagramm}
+
+\begin{figure}[htbp]
+  \centering
+  \IfFileExists{graphics/komponentendiagramm.pdf}{%
+    \includegraphics[width=0.95\linewidth]{graphics/komponentendiagramm.pdf}%
+  }{\fbox{\parbox{0.85\linewidth}{\centering\small [Komponentendiagramm: \texttt{graphics/komponentendiagramm.pdf}]}}}
+  \caption[UML-Komponentendiagramm]{UML-Komponentendiagramm.}
+  \label{fig:komponentendiagramm}
+\end{figure}
+
+\newpage
+
+\section{UML-Sequenzdiagramm}
+
+\begin{figure}[htbp]
+  \centering
+  \IfFileExists{graphics/sequenzdiagramm.pdf}{%
+    \includegraphics[width=0.95\linewidth]{graphics/sequenzdiagramm.pdf}%
+  }{\fbox{\parbox{0.85\linewidth}{\centering\small [Sequenzdiagramm: \texttt{graphics/sequenzdiagramm.pdf}]}}}
+  \caption[UML-Sequenzdiagramm]{UML-Sequenzdiagramm des Capture- und Verarbeitungsablaufs (Ziel: 10+ FPS).}
+  \label{fig:sequenzdiagramm}
+\end{figure}
+
+\FloatBarrier
+
+
+\clearpage
+% Zeitplan aus sprintplan.md
+\chapter{Zeitplan für Softwareentwicklung}
+
+\section{Sprint-Tag 1 -- Bildaufnahme \& Segmentierung (Mo 23.03.2026)}
+
+\textbf{Ziel (Zwischenstand 1):} RGB- und NIR-Bilder synchronisieren, Hintergrund segmentieren, Overlay anzeigen.
+
+\begin{table}[htbp]
+  \caption{Aufgaben Sprint-Tag 1}
+  \label{tab:sprint1}
+  \centering
+  \begin{tabular}{cl}
+  \textbf{\#} & \textbf{Aufgabe} \\ \hline
+  1 & CI-Pipeline aufsetzen (Prospector, unittest), Projektstruktur mit Poetry \\
+  2 & RGB- und NIR-Bilder aufeinanderlegen, gemeinsamen Bereich berechnen und croppen \\
+  3 & Hintergrundsegmentierung: Referenzbild aufnehmen, Pixeldifferenz als Maske \\
+  4 & Segmentierungs-Overlay über NIR-Bild rendern und in GUI anzeigen \\
+  \end{tabular}
+\end{table}
+
+\section{Sprint-Tag 2 -- Preprocessing \& Live-Vorschau (Di 24.03.2026)}
+
+\textbf{Ziel (Zwischenstand 2):} Vorverarbeitungs-Pipeline aufbauen, Live-Vorschau des verarbeiteten NIR-Bildes.
+
+\begin{table}[htbp]
+  \caption{Aufgaben Sprint-Tag 2}
+  \label{tab:sprint2}
+  \centering
+  \begin{tabular}{cl}
+  \textbf{\#} & \textbf{Aufgabe} \\ \hline
+  1 & CLAHE-Vorverarbeitung implementieren (scikit-image / OpenCV) \\
+  2 & Gauss-Filter und weitere Vorverarbeitungsschritte (Rauschreduktion) \\
+  3 & Live-Vorschau des vorverarbeiteten NIR-Bildes in GUI integrieren \\
+  4 & Kameraparameter (Belichtung, FPS, Crop) über Config-Datei anpassbar machen \\
+  \end{tabular}
+\end{table}
+
+\section{Sprint-Tag 3 -- Venenerkennung (Mi 25.03.2026)}
+
+\textbf{Ziel (Zwischenstand 3):} Venen im NIR-Bild detektieren, Overlay erzeugen, Testsuite ausbauen.
+
+\begin{table}[htbp]
+  \caption{Aufgaben Sprint-Tag 3}
+  \label{tab:sprint3}
+  \centering
+  \begin{tabular}{cl}
+  \textbf{\#} & \textbf{Aufgabe} \\ \hline
+  1 & Frangi-Filter für tubuläre Strukturen implementieren \\
+  2 & Threshold-basiertes Masking nach Frangi-Filter \\
+  3 & Venen-Overlay über NIR-Bild in Echtzeit rendern \\
+  4 & Unit Tests für Image Processing Pipeline schreiben \\
+  \end{tabular}
+\end{table}
+
+\section{Sprint-Tag 4 -- Kalibrierung \& Projektion (Do 26.03.2026)}
+
+\textbf{Ziel (Zwischenstand 4):} Kalibrierungstool, Mapping Engine und Beamer-Projektion fertigstellen.
+
+\begin{table}[htbp]
+  \caption{Aufgaben Sprint-Tag 4}
+  \label{tab:sprint4}
+  \centering
+  \begin{tabular}{cl}
+  \textbf{\#} & \textbf{Aufgabe} \\ \hline
+  1 & Kalibrierungstool: Referenzpunkte auf Beamer anzeigen, manuelle Positionierung \\
+  2 & Transformationsmatrix berechnen (Kamera $\to$ Beamer-Pixel-Mapping) \\
+  3 & Mapping Engine implementieren, Mapping auf Overlay anwenden \\
+  4 & Projector-GUI-Fenster aufbauen, Venen-Overlay auf Oberfläche projizieren \\
+  \end{tabular}
+\end{table}
+
+\section{Sprint-Tag 5 -- Testing \& Nice-to-haves (Fr 27.03.2026)}
+
+\begin{table}[htbp]
+  \caption{Aufgaben Sprint-Tag 5}
+  \label{tab:sprint5}
+  \centering
+  \begin{tabular}{cl}
+  \textbf{\#} & \textbf{Aufgabe} \\ \hline
+  1 & End-to-End-Tests über die gesamte Pipeline \\
+  2 & Linter-Check: \texttt{prospector --strictness high -F} \\
+  3 & Sphinx-Dokumentation aktualisieren \\
+  4 & EOD-Release taggen (Git) \\
+  5 & \textbf{Nice-to-have:} Automatische Kalibrierung des Systems \\
+  6 & \textbf{Nice-to-have:} Parallaxen-Korrektur (Abstand der beiden Kameras) \\
+  \end{tabular}
+\end{table}
+
+\FloatBarrier
+
+
+\clearpage
+% Tools und Pakete mit Begründung/Nutzungszweck
+\chapter{Tools und Pakete}
+
+\section{Pakete (Python)}
+
+\begin{table}[htbp]
+  \caption{Python-Pakete und Nutzungszweck}
+  \label{tab:pakete}
+  \centering
+  \small
+  \begin{tabularx}{\linewidth}{@{}l X@{}}
+  \textbf{Paket} & \textbf{Zweck / Begründung} \\ \midrule
+  \texttt{opencv-python} & Bildmanipulation: Transformation, Crop, Overlay, bilaterale Filterung. \\
+  \texttt{scikit-image} & Bildfilterung,  Masking, wissenschaftliche Bildverarbeitung. \\
+  \texttt{scipy} & Wissenschaftliche Algorithmen, Signalverarbeitung. \\
+  \texttt{numpy} & Array-Operationen, Matrizenrechnung, Grundlage für numerische Pipeline. \\
+  \texttt{PyQt5} & GUI: Live-Vorschau, Kalibrierungs-Workflow, Projektor-Fenster. \\
+  \texttt{ids-peak} / IDS SDK & Kameratreiber für IDS UI-3060CP-C-HQ (RGB) und UI-3370CP-NIR-GL (NIR). \\
+  \texttt{unittest} & Unit Testing (stdlib). \\
+  \end{tabularx}
+\end{table}
+
+\section{Tools}
+
+\begin{table}[htbp]
+  \caption{Entwicklungstools und Nutzungszweck}
+  \label{tab:tools}
+  \centering
+  \small
+  \begin{tabularx}{\linewidth}{@{}l X@{}}
+  \textbf{Tool} & \textbf{Zweck / Begründung} \\ \midrule
+  \texttt{Poetry} & Paketmanagement und Abhängigkeitsverwaltung; reproduzierbare Umgebung, lock-Datei. \\
+  \texttt{Prospector} & Statische Code-Analyse / Linting (\texttt{--strictness high}); einheitliche Codequalität. \\
+  \texttt{Sphinx} & Automatische Code-Dokumentation; API- und Projekt-Doku aus Docstrings. \\
+  \texttt{GitLab} & Versionierung, CI/CD-Pipeline; Zusammenarbeit und automatisierte Checks. \\
+  \end{tabularx}
+\end{table}
