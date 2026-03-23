@@ -11,6 +11,7 @@ from camera_calibration import CropRect, apply_crop
 from hand_segmentation import (
     blend_overlay_rgb,
     mask_preview_rgb,
+    segment_hand_from_background,
     segment_hand_nir,
     segment_hand_rgb,
 )
@@ -26,10 +27,16 @@ def _numpy_to_qimage(frame: np.ndarray) -> QtGui.QImage:
 
 
 class ProjectorOverlayWindow(QtWidgets.QWidget):
-    """Fullscreen-capable window showing only the segmentation mask (e.g. for projector alignment)."""
+    """Separate top-level window for the mask only (move to second monitor / projector)."""
 
-    def __init__(self, parent=None):
-        super().__init__(parent)
+    def __init__(self):
+        super().__init__(None)
+        self._owner = None  # CameraApp; used when the user closes this window
+        self.setWindowFlags(
+            QtCore.Qt.Window
+            | QtCore.Qt.WindowCloseButtonHint
+            | QtCore.Qt.WindowMinMaxButtonsHint
+        )
         self.setWindowTitle("Projektor: Hand-Maske (NIR)")
         self._label = QtWidgets.QLabel()
         self._label.setAlignment(QtCore.Qt.AlignCenter)
@@ -49,6 +56,13 @@ class ProjectorOverlayWindow(QtWidgets.QWidget):
         if rgb.size == 0:
             return
         self._label.setPixmap(QtGui.QPixmap.fromImage(_numpy_to_qimage(rgb)))
+
+    def closeEvent(self, event):
+        owner = self._owner
+        self._owner = None
+        if owner is not None:
+            owner._on_projector_window_closed()
+        event.accept()
 
 
 class CameraApp(QtWidgets.QWidget):
@@ -103,6 +117,12 @@ class CameraApp(QtWidgets.QWidget):
         self._crop2 = {"left": 0, "right": 686, "top": 660, "bottom": 486}  # NIR
         self._projector_window = None
 
+        # Last frames (for background capture) and reference backgrounds
+        self._last_frame_rgb = None
+        self._last_frame_nir = None
+        self._bg_rgb = None
+        self._bg_nir = None
+
         # ------------------------------------------------------------------
         # Control buttons for live view and recording
         # ------------------------------------------------------------------
@@ -124,8 +144,25 @@ class CameraApp(QtWidgets.QWidget):
         self.hand_overlay_check = QtWidgets.QCheckBox("Hand-Overlay")
         self.hand_overlay_check.setChecked(True)
         self.hand_overlay_check.setToolTip(
-            "Segmentiert die Hand (RGB: HSV-Haut; NIR: Intensität) und blendet eine Maske ein."
+            "Hand-Maske einblenden. Mit gespeichertem Hintergrund: Differenz zum Leerbild; "
+            "sonst RGB per Hautfarbe, NIR per Otsu."
         )
+
+        self.bg_capture_button = QtWidgets.QPushButton("Hintergrund aufnehmen")
+        self.bg_capture_button.setToolTip(
+            "Szene ohne Hand/Gegenstand aufnehmen. Statisches Licht (z. B. Kegel) wird dann ignoriert."
+        )
+        self.bg_clear_button = QtWidgets.QPushButton("Hintergrund löschen")
+        self.bg_clear_button.setToolTip("Referenzbilder entfernen → wieder Fallback-Algorithmus.")
+
+        self.bg_diff_spin = QtWidgets.QSpinBox()
+        self.bg_diff_spin.setRange(5, 120)
+        self.bg_diff_spin.setValue(25)
+        self.bg_diff_spin.setPrefix("Δ ")
+        self.bg_diff_spin.setToolTip("Pixel-Differenz Hintergrund vs. live (höher = weniger empfindlich).")
+
+        self.bg_status_label = QtWidgets.QLabel("Hintergrund: —")
+        self.bg_status_label.setMinimumWidth(180)
 
         self.projector_overlay_button = QtWidgets.QPushButton("Projektor-Fenster (NIR-Maske)")
         self.projector_overlay_button.setCheckable(True)
@@ -168,6 +205,8 @@ class CameraApp(QtWidgets.QWidget):
             self.start_record_button,
             self.stop_live_button,
             self.stop_record_button,
+            self.bg_capture_button,
+            self.bg_clear_button,
             self.projector_overlay_button,
         ]:
             btn.setStyleSheet(button_style)
@@ -187,6 +226,8 @@ class CameraApp(QtWidgets.QWidget):
         self.start_record_button.clicked.connect(self.start_record)
         self.stop_record_button.clicked.connect(self.stop_record)
         self.projector_overlay_button.toggled.connect(self._on_projector_toggled)
+        self.bg_capture_button.clicked.connect(self._capture_background)
+        self.bg_clear_button.clicked.connect(self._clear_background)
 
         # ------------------------------------------------------------------
         # Layout configuration
@@ -203,6 +244,14 @@ class CameraApp(QtWidgets.QWidget):
         button_layout.addWidget(self.hand_overlay_check)
         button_layout.addWidget(self.projector_overlay_button)
         self.record_format_combo.currentTextChanged.connect(self._on_record_format_changed)
+
+        bg_layout = QtWidgets.QHBoxLayout()
+        bg_layout.addWidget(self.bg_capture_button)
+        bg_layout.addWidget(self.bg_clear_button)
+        bg_layout.addWidget(QtWidgets.QLabel("Schwellwert:"))
+        bg_layout.addWidget(self.bg_diff_spin)
+        bg_layout.addWidget(self.bg_status_label)
+        bg_layout.addStretch(1)
 
         # Horizontal layout for image displays
         image_layout = QtWidgets.QHBoxLayout()
@@ -226,6 +275,7 @@ class CameraApp(QtWidgets.QWidget):
         # Main layout: buttons, images, crop (frames are already 180°-corrected in worker)
         main_layout = QtWidgets.QVBoxLayout()
         main_layout.addLayout(button_layout)
+        main_layout.addLayout(bg_layout)
         main_layout.addLayout(image_layout)
         main_layout.addWidget(crop_container)
         self.setLayout(main_layout)
@@ -451,11 +501,12 @@ class CameraApp(QtWidgets.QWidget):
     # ------------------------------------------------------------------
     def update_image1(self, frame: np.ndarray):
         """Update GUI image for camera 1 (RGB); frame is already 180°-corrected in the worker."""
+        self._last_frame_rgb = np.ascontiguousarray(frame).copy()
         c = self._crop1
         crop_tuple = (c["left"], c["right"], c["top"], c["bottom"])
         if self.hand_overlay_check.isChecked():
             try:
-                seg = segment_hand_rgb(frame)
+                seg = self._segment_rgb(frame)
                 crop_rect = CropRect.from_dict(c)
                 fr, _ = apply_crop(frame, crop_rect)
                 mk, _ = apply_crop(seg.mask, crop_rect)
@@ -471,6 +522,7 @@ class CameraApp(QtWidgets.QWidget):
 
     def update_image2(self, frame: np.ndarray):
         """Update GUI image for camera 2 (NIR); frame is already 180°-corrected in the worker."""
+        self._last_frame_nir = np.ascontiguousarray(frame).copy()
         c = self._crop2
         crop_tuple = (c["left"], c["right"], c["top"], c["bottom"])
         crop_rect = CropRect.from_dict(c)
@@ -478,7 +530,7 @@ class CameraApp(QtWidgets.QWidget):
         nir_mask_cropped = None
         if need_mask:
             try:
-                seg = segment_hand_nir(frame)
+                seg = self._segment_nir(frame)
                 fr, _ = apply_crop(frame, crop_rect)
                 nir_mask_cropped, _ = apply_crop(seg.mask, crop_rect)
                 if self.hand_overlay_check.isChecked():
@@ -498,6 +550,50 @@ class CameraApp(QtWidgets.QWidget):
         if self.projector_overlay_button.isChecked() and self._projector_window is not None:
             if nir_mask_cropped is not None:
                 self._projector_window.set_image_rgb(mask_preview_rgb(nir_mask_cropped))
+
+    def _segment_rgb(self, frame: np.ndarray):
+        if self._bg_rgb is not None and self._bg_rgb.shape[:2] == frame.shape[:2]:
+            return segment_hand_from_background(
+                frame, self._bg_rgb, diff_threshold=self.bg_diff_spin.value()
+            )
+        return segment_hand_rgb(frame)
+
+    def _segment_nir(self, frame: np.ndarray):
+        if self._bg_nir is not None and self._bg_nir.shape[:2] == frame.shape[:2]:
+            return segment_hand_from_background(
+                frame, self._bg_nir, diff_threshold=self.bg_diff_spin.value()
+            )
+        return segment_hand_nir(frame)
+
+    def _capture_background(self):
+        if self._last_frame_rgb is None and self._last_frame_nir is None:
+            QtWidgets.QMessageBox.warning(
+                self,
+                "Hintergrund",
+                "Kein Bild verfügbar. Bitte Live starten und kurz warten.",
+            )
+            return
+        if self._last_frame_rgb is not None:
+            self._bg_rgb = np.ascontiguousarray(self._last_frame_rgb).copy()
+        if self._last_frame_nir is not None:
+            self._bg_nir = np.ascontiguousarray(self._last_frame_nir).copy()
+        self._refresh_bg_status()
+
+    def _clear_background(self):
+        self._bg_rgb = None
+        self._bg_nir = None
+        self._refresh_bg_status()
+
+    def _refresh_bg_status(self):
+        parts = []
+        if self._bg_rgb is not None:
+            parts.append("RGB")
+        if self._bg_nir is not None:
+            parts.append("NIR")
+        if parts:
+            self.bg_status_label.setText("Hintergrund: " + "+".join(parts))
+        else:
+            self.bg_status_label.setText("Hintergrund: —")
 
     @staticmethod
     def _set_label_image(label: QtWidgets.QLabel, frame: np.ndarray, crop=(0, 0, 0, 0)):
@@ -558,13 +654,22 @@ class CameraApp(QtWidgets.QWidget):
     def _on_projector_toggled(self, checked: bool):
         if checked:
             if self._projector_window is None:
-                self._projector_window = ProjectorOverlayWindow(self)
+                w = ProjectorOverlayWindow()
+                w._owner = self
+                self._projector_window = w
             self._projector_window.show()
             self._projector_window.raise_()
             self._projector_window.activateWindow()
         else:
             if self._projector_window is not None:
                 self._projector_window.hide()
+
+    def _on_projector_window_closed(self):
+        """User closed the projector window with the title-bar [X]."""
+        self.projector_overlay_button.blockSignals(True)
+        self.projector_overlay_button.setChecked(False)
+        self.projector_overlay_button.blockSignals(False)
+        self._projector_window = None
 
     # ------------------------------------------------------------------
     # Error handling
