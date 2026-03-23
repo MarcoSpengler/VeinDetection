@@ -508,7 +508,7 @@ class CameraApp(QtWidgets.QWidget):
         return out
 
     def _refresh_rgb_preview(self):
-        """Redraw Cam1 / projector / RGB-on-NIR from last RGB frame (e.g. after clearing background)."""
+        """Re-run display from last RGB frame (e.g. after clearing background) without waiting for Cam1."""
         if self._last_frame_rgb is None:
             return
         self.update_image1(self._last_frame_rgb)
@@ -613,6 +613,8 @@ class CameraApp(QtWidgets.QWidget):
         else:
             self._set_label_image(self.label1, frame, crop_tuple)
 
+        # RGB often runs faster than NIR; re-blend so the NIR preview shows the latest
+        # RGB mask on the last NIR frame without waiting for the next Cam2 tick.
         if self.rgb_mask_on_nir_check.isChecked() and self._last_frame_nir is not None:
             self._redraw_rgb_mask_on_nir_only()
 

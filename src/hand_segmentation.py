@@ -169,11 +169,27 @@ def blend_overlay_rgb(
     mask: np.ndarray,
     color_rgb: Tuple[int, int, int] = (0, 255, 100),
     alpha: float = 0.35,
+    mask_offset_x: int = 0,
 ) -> np.ndarray:
-    """Blend a semi-transparent color overlay (RGB frames, mask 0 / 255)."""
+    """
+    Blend a semi-transparent color overlay (RGB frames, mask 0 / 255).
+
+    ``mask_offset_x`` shifts where the overlay is drawn: output column ``x`` uses
+    ``mask[:, x - mask_offset_x]`` (same effect as shifting the mask, no extra mask buffer).
+    """
+    if mask.shape[:2] != frame_rgb.shape[:2]:
+        raise ValueError("frame and mask must have the same height and width")
     out = frame_rgb.astype(np.float32, copy=False)
     c = np.array(color_rgb, dtype=np.float32)
-    m = mask > 0
+    ox = int(mask_offset_x)
+    if ox == 0:
+        m = mask > 0
+    else:
+        _, w = mask.shape[:2]
+        idx = np.arange(w, dtype=np.int32) - ox
+        valid = (idx >= 0) & (idx < w)
+        safe_idx = np.clip(idx, 0, w - 1)
+        m = (mask[:, safe_idx] > 0) & valid[np.newaxis, :]
     out[m] = out[m] * (1.0 - alpha) + c * alpha
     return np.clip(out, 0, 255).astype(np.uint8)
 
@@ -199,25 +215,6 @@ def resize_mask_to_shape(mask: np.ndarray, height: int, width: int) -> np.ndarra
     return cv2.resize(mask, (width, height), interpolation=cv2.INTER_NEAREST)
 
 
-def shift_mask_horizontal(mask: np.ndarray, dx: int) -> np.ndarray:
-    """
-    Shift mask content horizontally; positive dx moves the mask toward the right
-    (column index increases). Edge pixels become zero.
-    """
-    if dx == 0:
-        return mask
-    h, w = mask.shape[:2]
-    out = np.zeros_like(mask)
-    if dx > 0:
-        if dx < w:
-            out[:, dx:] = mask[:, :-dx]
-    else:
-        k = -dx
-        if k < w:
-            out[:, :-k] = mask[:, k:]
-    return out
-
-
 def blend_rgb_mask_on_nir(
     nir_frame: np.ndarray,
     rgb_mask_cropped: np.ndarray,
@@ -228,13 +225,19 @@ def blend_rgb_mask_on_nir(
     alpha: float = 0.35,
 ) -> np.ndarray:
     """
-    Resize the RGB hand mask to the NIR crop size, apply horizontal offset, blend on NIR.
+    Resize the RGB hand mask to the NIR crop size, blend on NIR.
+    Horizontal alignment uses ``mask_offset_x`` inside the blend (no extra shifted mask).
     nir_frame is already cropped to the NIR region (2D or 3D).
     """
     m = resize_mask_to_shape(rgb_mask_cropped, nir_crop_height, nir_crop_width)
-    m = shift_mask_horizontal(m, int(offset_x))
     if nir_frame.ndim == 2:
         vis = np.stack([nir_frame, nir_frame, nir_frame], axis=-1)
     else:
         vis = nir_frame
-    return blend_overlay_rgb(vis, m, color_rgb=color_rgb, alpha=alpha)
+    return blend_overlay_rgb(
+        vis,
+        m,
+        color_rgb=color_rgb,
+        alpha=alpha,
+        mask_offset_x=int(offset_x),
+    )
