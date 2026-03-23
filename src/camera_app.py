@@ -127,7 +127,7 @@ class CameraApp(QtWidgets.QWidget):
         # ------------------------------------------------------------------
         self._crop_max = 1000
         # Defaults: pixels trimmed per side (left, right, top, bottom); UI hidden for now.
-        self._crop1 = {"left": 0, "right": 649, "top": 175, "bottom": 195}  # RGB
+        self._crop1 = {"left": 0, "right": 649, "top": 175, "bottom": 195}  # RGB right: 754
         self._crop2 = {"left": 475, "right": 194, "top": 649, "bottom": 481}  # NIR
         self._projector_window = None
 
@@ -174,7 +174,7 @@ class CameraApp(QtWidgets.QWidget):
 
         self.bg_diff_spin = QtWidgets.QSpinBox()
         self.bg_diff_spin.setRange(5, 120)
-        self.bg_diff_spin.setValue(25)
+        self.bg_diff_spin.setValue(15)
         self.bg_diff_spin.setPrefix("Δ ")
         self.bg_diff_spin.setToolTip("Pixel-Differenz Hintergrund vs. live (höher = weniger empfindlich).")
 
@@ -342,7 +342,7 @@ class CameraApp(QtWidgets.QWidget):
 
         crop_container = QtWidgets.QWidget()
         crop_container.setLayout(crop_row)
-        crop_container.setVisible(False)  # sliders hidden; defaults above still apply
+        crop_container.setVisible(True)  # sliders hidden; defaults above still apply
 
         # Main layout: buttons, images, crop (frames are already 180°-corrected in worker)
         main_layout = QtWidgets.QVBoxLayout()
