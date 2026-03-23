@@ -3,9 +3,8 @@ Hand region segmentation for live preview.
 
 - **Background model** (RGB): absdiff vs a stored empty scene — primary path for
   visible camera; initialize from the GUI when the scene is clear.
-- **NIR**: edge outline (Canny) + morphology to close gaps, then fill the largest
-  plausible contour — no background model (same path whether or not NIR background
-  was captured).
+- **NIR**: Canny edges, morphology to merge gaps, fill largest contour, then
+  flood-fill interior holes so the mask is solid — no background model.
 - **RGB with background**: absdiff vs stored empty scene.
 
 Outputs are uint8 masks in full sensor space; crop is applied in the GUI.
@@ -106,6 +105,26 @@ def segment_hand_from_background(
     return _largest_plausible_blob(closed, min_area_ratio, max_area_ratio)
 
 
+def _fill_holes_u8(fg: np.ndarray) -> np.ndarray:
+    """
+    Fill enclosed holes in a binary foreground mask (uint8 0 / 255).
+
+    Background is assumed 0; foreground 255. Uses flood-fill from the image border
+    on the inverted mask, then ORs with the original so interior holes become
+    foreground. If the hand touches the image border, holes touching the border
+    are not filled (intrinsic limitation).
+    """
+    _require_cv2()
+    if fg.size == 0:
+        return fg
+    h, w = fg.shape[:2]
+    work = fg.copy()
+    flood_mask = np.zeros((h + 2, w + 2), dtype=np.uint8)
+    cv2.floodFill(work, flood_mask, (0, 0), 255)
+    inv = cv2.bitwise_not(work)
+    return cv2.bitwise_or(fg, inv)
+
+
 def _segment_hand_nir_otsu_fallback(
     blur: np.ndarray,
     min_area_ratio: float,
@@ -164,11 +183,11 @@ def segment_hand_nir(
     edge_close_iters: int = 4,
 ) -> HandSegmentationResult:
     """
-    Segment hand/arm in NIR via **outline then fill** (no background subtraction).
+    Segment hand/arm in NIR via edges + fill + hole closing (no background subtraction).
 
-    Canny edges on blurred luminance, dilate + close to bridge gaps, then take the
-    largest contour in area bounds and fill it. If that yields an empty mask, falls
-    back to Otsu intensity segmentation.
+    Canny on blurred luminance, morphology to merge the edge band, largest filled
+    contour in area bounds, then flood-fill from the image border to paint interior
+    holes solid. If no contour qualifies, falls back to Otsu intensity segmentation.
     """
     _require_cv2()
     if frame_gray.ndim == 2:
@@ -196,7 +215,16 @@ def segment_hand_nir(
         thick, cv2.MORPH_CLOSE, k_edge, iterations=max(1, int(edge_close_iters))
     )
 
-    contours, _ = cv2.findContours(closed, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
+    # Merge gaps and thicken the boundary band so contour fill is a solid blob,
+    # not a thin ring (ring + polygon fill often leaves only the outline visible).
+    short_side = min(h, w)
+    ks = max(9, min(31, short_side // 12))
+    if ks % 2 == 0:
+        ks += 1
+    k_merge = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (ks, ks))
+    merged = cv2.morphologyEx(closed, cv2.MORPH_CLOSE, k_merge, iterations=3)
+
+    contours, _ = cv2.findContours(merged, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
     best: Optional[np.ndarray] = None
     best_c: Optional[np.ndarray] = None
     best_fill = 0.0
@@ -212,7 +240,11 @@ def segment_hand_nir(
             best_c = c
 
     if best is not None and best_c is not None and best_fill > 0:
-        return HandSegmentationResult(mask=best, contour=best_c)
+        filled = _fill_holes_u8(best)
+        # Light close to smooth boundary after hole fill
+        k_smooth = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (5, 5))
+        filled = cv2.morphologyEx(filled, cv2.MORPH_CLOSE, k_smooth, iterations=1)
+        return HandSegmentationResult(mask=filled, contour=best_c)
 
     return _segment_hand_nir_otsu_fallback(blur, min_area_ratio, max_area_ratio)
 

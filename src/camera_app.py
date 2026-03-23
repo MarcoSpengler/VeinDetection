@@ -160,7 +160,8 @@ class CameraApp(QtWidgets.QWidget):
         self.hand_overlay_check.setChecked(True)
         self.hand_overlay_check.setToolTip(
             "Hand-Maske einblenden. RGB: Differenz zum gespeicherten Leerbild. "
-            "NIR: Differenz zum Leerbild, sonst Otsu."
+            "NIR: Kanten (Canny) + größte Fläche füllen + Löcher schließen "
+            "(Fallback: Otsu)."
         )
 
         self.bg_capture_button = QtWidgets.QPushButton("Hintergrund aufnehmen")
@@ -176,7 +177,10 @@ class CameraApp(QtWidgets.QWidget):
         self.bg_diff_spin.setRange(5, 120)
         self.bg_diff_spin.setValue(15)
         self.bg_diff_spin.setPrefix("Δ ")
-        self.bg_diff_spin.setToolTip("Pixel-Differenz Hintergrund vs. live (höher = weniger empfindlich).")
+        self.bg_diff_spin.setToolTip(
+            "Schwellwert für die RGB-Leerbild-Differenz (höher = weniger empfindlich). "
+            "NIR-Maske nutzt diesen Wert nicht."
+        )
 
         self.bg_status_label = QtWidgets.QLabel("Hintergrund: —")
         self.bg_status_label.setMinimumWidth(180)
@@ -209,7 +213,9 @@ class CameraApp(QtWidgets.QWidget):
         self.rgb_mask_on_nir_check = QtWidgets.QCheckBox("RGB-Maske auf NIR (Vorschau)")
         self.rgb_mask_on_nir_check.setToolTip(
             "Zeigt die RGB-Segmentierung über dem NIR-Bild (Kalibrierung der seitlichen "
-            "Verschiebung zwischen RGB- und NIR-Kamera / Projektor)."
+            "Verschiebung zwischen RGB- und NIR-Kamera / Projektor). "
+            "Wenn aktiv: die NIR-eigene Hand-Maske wird hier nicht angezeigt — "
+            "dafür Häkchen bei „RGB-Maske auf NIR“ deaktivieren."
         )
         self.rgb_nir_offset_slider = QtWidgets.QSlider(QtCore.Qt.Horizontal)
         self.rgb_nir_offset_slider.setRange(-50, 50)
