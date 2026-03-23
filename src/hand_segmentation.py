@@ -1,9 +1,10 @@
 """
 Hand region segmentation for live preview.
 
-- Optional **background model**: absdiff vs a stored empty scene (removes static
-  glare/cones); initialize from the GUI when the scene is clear.
-- **Fallback** (no background yet): NIR = Otsu + morphology; RGB = HSV skin band.
+- **Background model** (RGB): absdiff vs a stored empty scene — primary path for
+  visible camera; initialize from the GUI when the scene is clear.
+- **NIR without background**: Otsu + morphology + largest blob.
+- **NIR with background**: same absdiff pipeline as RGB.
 
 Outputs are uint8 masks in full sensor space; crop is applied in the GUI.
 """
@@ -161,66 +162,6 @@ def segment_hand_nir(
         if area > 0:
             return HandSegmentationResult(mask=mask, contour=contour)
     return HandSegmentationResult(mask=np.zeros((h, w), dtype=np.uint8), contour=None)
-
-
-def segment_hand_rgb(
-    frame_rgb: np.ndarray,
-    min_area_ratio: float = 0.005,
-    max_area_ratio: float = 0.9,
-    *,
-    ignore_green: bool = True,
-    hsv_lower: Optional[Tuple[int, int, int]] = None,
-    hsv_upper: Optional[Tuple[int, int, int]] = None,
-) -> HandSegmentationResult:
-    """
-    Rough HSV skin segmentation for RGB (Bayer-demosaiced / RGB order as in worker).
-
-    **ignore_green (default True):** The green channel is cleared before RGB→HSV
-    because the vein overlay is drawn in green; we avoid having that overlay
-    dominate skin-colored thresholds. Set ``ignore_green=False`` and retune
-    ``hsv_lower`` / ``hsv_upper`` if you segment on unmodified live video.
-
-    **hsv_lower / hsv_upper:** OpenCV HSV (H 0–179, S/V 0–255); defaults match
-    the G-stripped pipeline—adjust when ``ignore_green`` is False.
-    """
-    _require_cv2()
-    if frame_rgb.ndim != 3 or frame_rgb.shape[2] != 3:
-        raise ValueError("segment_hand_rgb expects H×W×3 RGB uint8")
-    if ignore_green:
-        prep = frame_rgb.copy()
-        prep[:, :, 1] = 0
-        hsv = cv2.cvtColor(prep, cv2.COLOR_RGB2HSV)
-    else:
-        hsv = cv2.cvtColor(frame_rgb, cv2.COLOR_RGB2HSV)
-    lower = np.array(
-        hsv_lower if hsv_lower is not None else (0, 40, 50), dtype=np.uint8
-    )
-    upper = np.array(
-        hsv_upper if hsv_upper is not None else (25, 255, 255), dtype=np.uint8
-    )
-    m = cv2.inRange(hsv, lower, upper)
-    kernel = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (5, 5))
-    m = cv2.morphologyEx(m, cv2.MORPH_OPEN, kernel, iterations=1)
-    m = cv2.morphologyEx(m, cv2.MORPH_CLOSE, kernel, iterations=2)
-
-    contours, _ = cv2.findContours(m, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
-    H, W = m.shape
-    area_img = float(H * W)
-    amin = min_area_ratio * area_img
-    amax = max_area_ratio * area_img
-    best = None
-    best_area = 0.0
-    for c in contours:
-        a = float(cv2.contourArea(c))
-        if a < amin or a > amax:
-            continue
-        if a > best_area:
-            best_area = a
-            best = c
-    out = np.zeros_like(m)
-    if best is not None:
-        cv2.drawContours(out, [best], -1, 255, thickness=cv2.FILLED)
-    return HandSegmentationResult(mask=out, contour=best)
 
 
 def blend_overlay_rgb(

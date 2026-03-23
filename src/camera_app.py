@@ -9,12 +9,12 @@ from PyQt5 import QtWidgets, QtGui, QtCore
 from camera_worker import CameraWorker
 from camera_calibration import CropRect, apply_crop
 from hand_segmentation import (
+    HandSegmentationResult,
     blend_overlay_rgb,
     blend_rgb_mask_on_nir,
     mask_preview_rgb,
     segment_hand_from_background,
     segment_hand_nir,
-    segment_hand_rgb,
 )
 
 # Fullscreen projector window: screen index from QGuiApplication.screens() (0 = primary).
@@ -23,10 +23,6 @@ PROJECTOR_SCREEN_INDEX = 1
 
 # Default left margin (px) on the projector image for alignment with camera crops.
 PROJECTOR_LEFT_MARGIN_DEFAULT_PX = 254
-
-# OpenCV HSV bounds for RGB hand mask (G channel cleared before cvtColor); see segment_hand_rgb.
-RGB_HSV_DEFAULT_LOWER = (0, 40, 50)
-RGB_HSV_DEFAULT_UPPER = (25, 255, 255)
 
 
 def _numpy_to_qimage(frame: np.ndarray) -> QtGui.QImage:
@@ -142,17 +138,6 @@ class CameraApp(QtWidgets.QWidget):
         self._bg_nir = None
         self._last_rgb_mask_cropped = None  # for RGB→NIR alignment preview
 
-        self._rgb_hsv_lower = {
-            "h": RGB_HSV_DEFAULT_LOWER[0],
-            "s": RGB_HSV_DEFAULT_LOWER[1],
-            "v": RGB_HSV_DEFAULT_LOWER[2],
-        }
-        self._rgb_hsv_upper = {
-            "h": RGB_HSV_DEFAULT_UPPER[0],
-            "s": RGB_HSV_DEFAULT_UPPER[1],
-            "v": RGB_HSV_DEFAULT_UPPER[2],
-        }
-
         # ------------------------------------------------------------------
         # Control buttons for live view and recording
         # ------------------------------------------------------------------
@@ -174,8 +159,8 @@ class CameraApp(QtWidgets.QWidget):
         self.hand_overlay_check = QtWidgets.QCheckBox("Hand-Overlay")
         self.hand_overlay_check.setChecked(True)
         self.hand_overlay_check.setToolTip(
-            "Hand-Maske einblenden. Mit gespeichertem Hintergrund: Differenz zum Leerbild; "
-            "sonst RGB per Hautfarbe, NIR per Otsu."
+            "Hand-Maske einblenden. RGB: Differenz zum gespeicherten Leerbild. "
+            "NIR: Differenz zum Leerbild, sonst Otsu."
         )
 
         self.bg_capture_button = QtWidgets.QPushButton("Hintergrund aufnehmen")
@@ -183,7 +168,9 @@ class CameraApp(QtWidgets.QWidget):
             "Szene ohne Hand/Gegenstand aufnehmen. Statisches Licht (z. B. Kegel) wird dann ignoriert."
         )
         self.bg_clear_button = QtWidgets.QPushButton("Hintergrund löschen")
-        self.bg_clear_button.setToolTip("Referenzbilder entfernen → wieder Fallback-Algorithmus.")
+        self.bg_clear_button.setToolTip(
+            "Referenzbilder entfernen. RGB-Maske braucht danach wieder einen Leerbild-Hintergrund."
+        )
 
         self.bg_diff_spin = QtWidgets.QSpinBox()
         self.bg_diff_spin.setRange(5, 120)
@@ -338,8 +325,6 @@ class CameraApp(QtWidgets.QWidget):
         rgb_nir_align_layout.addWidget(self.rgb_nir_offset_value_label)
         rgb_nir_align_layout.addStretch(1)
 
-        self._rgb_hsv_group = self._make_rgb_hsv_panel()
-
         # Horizontal layout for image displays
         image_layout = QtWidgets.QHBoxLayout()
         image_layout.addWidget(self.label1)
@@ -365,7 +350,6 @@ class CameraApp(QtWidgets.QWidget):
         main_layout.addLayout(bg_layout)
         main_layout.addLayout(projector_align_layout)
         main_layout.addLayout(rgb_nir_align_layout)
-        main_layout.addWidget(self._rgb_hsv_group)
         main_layout.addLayout(image_layout)
         main_layout.addWidget(crop_container)
         self.setLayout(main_layout)
@@ -455,7 +439,6 @@ class CameraApp(QtWidgets.QWidget):
         self._live_on = False
         self._rec_on = False
         self._update_buttons()
-        self._update_rgb_hsv_controls_enabled()
 
     def _apply_record_format(self):
         """Apply current record format (Raw/PNG) to both camera workers."""
@@ -524,62 +507,11 @@ class CameraApp(QtWidgets.QWidget):
         out.addWidget(group)
         return out
 
-    def _make_rgb_hsv_panel(self):
-        """
-        Sliders for OpenCV HSV inRange on RGB hand segmentation (after G cleared).
-        Disabled while an RGB background model is active.
-        """
-        group = QtWidgets.QGroupBox("RGB Hand (HSV)")
-        group.setStyleSheet("QGroupBox { font-weight: bold; }")
-        group.setToolTip(
-            "Schwellen für segment_hand_rgb (OpenCV: H 0–179, S/V 0–255). "
-            "Nur ohne RGB-Hintergrund aktiv. Grün wird vor HSV entfernt (Venen-Overlay)."
-        )
-        layout = QtWidgets.QVBoxLayout(group)
-        specs = [
-            ("H min", "h", 0, 179, self._rgb_hsv_lower),
-            ("S min", "s", 0, 255, self._rgb_hsv_lower),
-            ("V min", "v", 0, 255, self._rgb_hsv_lower),
-            ("H max", "h", 0, 179, self._rgb_hsv_upper),
-            ("S max", "s", 0, 255, self._rgb_hsv_upper),
-            ("V max", "v", 0, 255, self._rgb_hsv_upper),
-        ]
-        for label, key, rmin, rmax, d in specs:
-            row = QtWidgets.QHBoxLayout()
-            name = QtWidgets.QLabel(label + ":")
-            name.setMinimumWidth(44)
-            slider = QtWidgets.QSlider(QtCore.Qt.Horizontal)
-            slider.setRange(rmin, rmax)
-            slider.setValue(d[key])
-            spin = QtWidgets.QSpinBox()
-            spin.setRange(rmin, rmax)
-            spin.setValue(d[key])
-            spin.setMinimumWidth(56)
-
-            def on_val(val, k=key, dd=d):
-                dd[k] = int(val)
-                self._on_rgb_hsv_changed()
-
-            self._link_slider_spin_int(slider, spin, on_val)
-            row.addWidget(name)
-            row.addWidget(slider, 1)
-            row.addWidget(spin)
-            layout.addLayout(row)
-        return group
-
-    def _on_rgb_hsv_changed(self):
-        self._refresh_rgb_views()
-
-    def _refresh_rgb_views(self):
-        """Re-run RGB segmentation and refresh Cam1 / projector / RGB-on-NIR from last frame."""
+    def _refresh_rgb_preview(self):
+        """Redraw Cam1 / projector / RGB-on-NIR from last RGB frame (e.g. after clearing background)."""
         if self._last_frame_rgb is None:
             return
         self.update_image1(self._last_frame_rgb)
-
-    def _update_rgb_hsv_controls_enabled(self):
-        if not hasattr(self, "_rgb_hsv_group"):
-            return
-        self._rgb_hsv_group.setEnabled(self._bg_rgb is None)
 
     # ------------------------------------------------------------------
     # Helper function to update button states
@@ -793,19 +725,8 @@ class CameraApp(QtWidgets.QWidget):
             return segment_hand_from_background(
                 frame, self._bg_rgb, diff_threshold=self.bg_diff_spin.value()
             )
-        return segment_hand_rgb(
-            frame,
-            hsv_lower=(
-                self._rgb_hsv_lower["h"],
-                self._rgb_hsv_lower["s"],
-                self._rgb_hsv_lower["v"],
-            ),
-            hsv_upper=(
-                self._rgb_hsv_upper["h"],
-                self._rgb_hsv_upper["s"],
-                self._rgb_hsv_upper["v"],
-            ),
-        )
+        h, w = frame.shape[:2]
+        return HandSegmentationResult(mask=np.zeros((h, w), dtype=np.uint8), contour=None)
 
     def _segment_nir(self, frame: np.ndarray):
         if self._bg_nir is not None and self._bg_nir.shape[:2] == frame.shape[:2]:
@@ -832,7 +753,7 @@ class CameraApp(QtWidgets.QWidget):
         self._bg_rgb = None
         self._bg_nir = None
         self._refresh_bg_status()
-        self._refresh_rgb_views()
+        self._refresh_rgb_preview()
 
     def _refresh_bg_status(self):
         parts = []
@@ -844,7 +765,6 @@ class CameraApp(QtWidgets.QWidget):
             self.bg_status_label.setText("Hintergrund: " + "+".join(parts))
         else:
             self.bg_status_label.setText("Hintergrund: —")
-        self._update_rgb_hsv_controls_enabled()
 
     @staticmethod
     def _set_label_image(label: QtWidgets.QLabel, frame: np.ndarray, crop=(0, 0, 0, 0)):
