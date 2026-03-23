@@ -60,6 +60,11 @@ def _bytes_to_frame(buf: bytes, w: int, h: int, ch: int) -> np.ndarray:
     return frame_rgb[..., ::-1]
 
 
+def _rotate_frame_180(img: np.ndarray) -> np.ndarray:
+    """Rotate image 180° (upside-down sensor / mount correction)."""
+    return np.rot90(img, 2)
+
+
 class CameraWorker(QObject):
     """
     Worker object for one camera.
@@ -117,6 +122,7 @@ class CameraWorker(QObject):
         self._record_dir = dir
         self._record_ext = "raw"
         self._frame_count = 0
+        self._rotate_180 = bool((config or {}).get("rotate_180", True))
 
         # Read static camera properties once
         self._h = self.cam.get_height()
@@ -287,6 +293,9 @@ class CameraWorker(QObject):
 
         if img is None:
             return
+
+        if self._rotate_180:
+            img = _rotate_frame_180(img)
 
         if self._live_enabled:
             self._queue.append(img)

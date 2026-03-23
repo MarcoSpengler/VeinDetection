@@ -52,8 +52,8 @@ class CameraApp(QtWidgets.QWidget):
         self.label2.setStyleSheet("border: 2px white")
 
         # ------------------------------------------------------------------
-        # Crop/offset (pixels from each side) for alignment with projector
-        # Order: left, right, top, bottom. Applied before rotation.
+        # Crop/offset (pixels from each side) for alignment with projector.
+        # Order: left, right, top, bottom — matches the on-screen image (same as sliders).
         # ------------------------------------------------------------------
         self._crop_max = 1000
         self._crop1 = {"left": 0, "right": 0, "top": 0, "bottom": 0}
@@ -152,14 +152,14 @@ class CameraApp(QtWidgets.QWidget):
         # ------------------------------------------------------------------
         # Crop sliders: 4 per camera (left, right, top, bottom), value in px
         # ------------------------------------------------------------------
-        self._crop_sliders_1 = self._make_crop_panel("Cam1", self._crop1)
+        self._crop_sliders_1 = self._make_crop_panel("Cam1 (RGB)", self._crop1)
         self._crop_sliders_2 = self._make_crop_panel("Cam2 (NIR)", self._crop2)
 
         crop_row = QtWidgets.QHBoxLayout()
         crop_row.addLayout(self._crop_sliders_1)
         crop_row.addLayout(self._crop_sliders_2)
 
-        # Main layout: buttons, then images, then crop controls
+        # Main layout: buttons, images, crop (frames are already 180°-corrected in worker)
         main_layout = QtWidgets.QVBoxLayout()
         main_layout.addLayout(button_layout)
         main_layout.addLayout(image_layout)
@@ -191,13 +191,15 @@ class CameraApp(QtWidgets.QWidget):
         config1 = {
             "fps": 10,
             "exp_time": 8000,
-            "gain": [1.0, 0]
+            "gain": [1.0, 0],
+            "rotate_180": True,
         }
 
         config2 = {
             "fps": 5,
             "exp_time": 10000,
-            "gain": [1.0, 0]
+            "gain": [1.0, 0],
+            "rotate_180": True,
         }
 
         # ------------------------------------------------------------------
@@ -262,10 +264,28 @@ class CameraApp(QtWidgets.QWidget):
         if not self._rec_on:
             self._apply_record_format()
 
+    def _link_slider_spin_int(self, slider, spinbox, on_val):
+        """Keep slider and spinbox in sync; call on_val(v) when either changes."""
+
+        def from_slider(v):
+            spinbox.blockSignals(True)
+            spinbox.setValue(v)
+            spinbox.blockSignals(False)
+            on_val(v)
+
+        def from_spin(v):
+            slider.blockSignals(True)
+            slider.setValue(v)
+            slider.blockSignals(False)
+            on_val(v)
+
+        slider.valueChanged.connect(from_slider)
+        spinbox.valueChanged.connect(from_spin)
+
     def _make_crop_panel(self, title: str, crop_dict: dict):
         """
-        Build a panel with 4 sliders (left, right, top, bottom) and value labels in px.
-        Returns the layout; slider changes update crop_dict and the displayed value.
+        Build a panel with 4 slider+spinbox rows (left, right, top, bottom) in px.
+        Keys match the displayed image edges.
         """
         group = QtWidgets.QGroupBox(title)
         group.setStyleSheet("QGroupBox { font-weight: bold; }")
@@ -280,19 +300,18 @@ class CameraApp(QtWidgets.QWidget):
             slider.setValue(crop_dict[side])
             slider.setTickPosition(QtWidgets.QSlider.TicksBelow)
             slider.setTickInterval(100)
-            value_lbl = QtWidgets.QLabel(f"{crop_dict[side]} px")
-            value_lbl.setMinimumWidth(60)
+            spin = QtWidgets.QSpinBox()
+            spin.setRange(0, self._crop_max)
+            spin.setSuffix(" px")
+            spin.setMinimumWidth(72)
 
-            def make_handler(s=side, v_lbl=value_lbl):
-                def on_change(val):
-                    crop_dict[s] = val
-                    v_lbl.setText(f"{val} px")
-                return on_change
+            def on_val(val, s=side):
+                crop_dict[s] = int(val)
 
-            slider.valueChanged.connect(make_handler())
+            self._link_slider_spin_int(slider, spin, on_val)
             row.addWidget(name)
             row.addWidget(slider, 1)
-            row.addWidget(value_lbl)
+            row.addWidget(spin)
             layout.addLayout(row)
         group.setLayout(layout)
         out = QtWidgets.QHBoxLayout()
@@ -366,20 +385,24 @@ class CameraApp(QtWidgets.QWidget):
     # Image display
     # ------------------------------------------------------------------
     def update_image1(self, frame: np.ndarray):
-        """Update GUI image for camera 1 (RGB, 270°)."""
+        """Update GUI image for camera 1 (RGB); frame is already 180°-corrected in the worker."""
         c = self._crop1
-        self._set_label_image(self.label1, frame, 270, (c["left"], c["right"], c["top"], c["bottom"]))
+        self._set_label_image(
+            self.label1, frame, (c["left"], c["right"], c["top"], c["bottom"]),
+        )
 
     def update_image2(self, frame: np.ndarray):
-        """Update GUI image for camera 2 (NIR, 90° clockwise)."""
+        """Update GUI image for camera 2 (NIR); frame is already 180°-corrected in the worker."""
         c = self._crop2
-        self._set_label_image(self.label2, frame, 90, (c["left"], c["right"], c["top"], c["bottom"]))
+        self._set_label_image(
+            self.label2, frame, (c["left"], c["right"], c["top"], c["bottom"]),
+        )
 
     @staticmethod
-    def _set_label_image(label: QtWidgets.QLabel, frame: np.ndarray, img_rot: int, crop=(0, 0, 0, 0)):
+    def _set_label_image(label: QtWidgets.QLabel, frame: np.ndarray, crop=(0, 0, 0, 0)):
         """
-        Convert to QPixmap, rotate, then crop and display.
-        Crop is applied after rotation so left/right/top/bottom match the displayed image.
+        Convert to QPixmap, crop, scale, and display.
+        Frames arrive already oriented (180° applied in CameraWorker).
 
         Parameters
         ----------
@@ -387,10 +410,8 @@ class CameraApp(QtWidgets.QWidget):
             Target label for displaying the image.
         frame : ndarray
             Image data from the camera.
-        img_rot : int
-            Rotation angle in degrees (270 = cam1, 90 = cam2 NIR).
         crop : tuple of int
-            (left, right, top, bottom) pixels to remove from each side of the rotated image.
+            (left, right, top, bottom) pixels to remove from each side.
         """
         left, right, top, bottom = crop
         h, w = frame.shape[:2]
@@ -411,13 +432,7 @@ class CameraApp(QtWidgets.QWidget):
 
         pix = QtGui.QPixmap.fromImage(qimg)
 
-        # Rotate first
-        if img_rot != 0:
-            transform = QtGui.QTransform()
-            transform.rotate(img_rot)
-            pix = pix.transformed(transform, QtCore.Qt.SmoothTransformation)
-
-        # Crop after rotation so sliders match the displayed orientation
+        # Crop
         pw, ph = pix.width(), pix.height()
         if left or right or top or bottom:
             left = min(left, pw - 1)
