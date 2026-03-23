@@ -167,17 +167,37 @@ def segment_hand_rgb(
     frame_rgb: np.ndarray,
     min_area_ratio: float = 0.005,
     max_area_ratio: float = 0.9,
+    *,
+    ignore_green: bool = True,
+    hsv_lower: Optional[Tuple[int, int, int]] = None,
+    hsv_upper: Optional[Tuple[int, int, int]] = None,
 ) -> HandSegmentationResult:
     """
     Rough HSV skin segmentation for RGB (Bayer-demosaiced / RGB order as in worker).
+
+    **ignore_green (default True):** The green channel is cleared before RGB→HSV
+    because the vein overlay is drawn in green; we avoid having that overlay
+    dominate skin-colored thresholds. Set ``ignore_green=False`` and retune
+    ``hsv_lower`` / ``hsv_upper`` if you segment on unmodified live video.
+
+    **hsv_lower / hsv_upper:** OpenCV HSV (H 0–179, S/V 0–255); defaults match
+    the G-stripped pipeline—adjust when ``ignore_green`` is False.
     """
     _require_cv2()
     if frame_rgb.ndim != 3 or frame_rgb.shape[2] != 3:
         raise ValueError("segment_hand_rgb expects H×W×3 RGB uint8")
-    # HSV from R/B only (G zeroed)
-    hsv = cv2.cvtColor(frame_rgb * np.uint8([1, 0, 1]), cv2.COLOR_RGB2HSV)
-    lower = np.array([0, 40, 50], dtype=np.uint8)
-    upper = np.array([25, 255, 255], dtype=np.uint8)
+    if ignore_green:
+        prep = frame_rgb.copy()
+        prep[:, :, 1] = 0
+        hsv = cv2.cvtColor(prep, cv2.COLOR_RGB2HSV)
+    else:
+        hsv = cv2.cvtColor(frame_rgb, cv2.COLOR_RGB2HSV)
+    lower = np.array(
+        hsv_lower if hsv_lower is not None else (0, 40, 50), dtype=np.uint8
+    )
+    upper = np.array(
+        hsv_upper if hsv_upper is not None else (25, 255, 255), dtype=np.uint8
+    )
     m = cv2.inRange(hsv, lower, upper)
     kernel = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (5, 5))
     m = cv2.morphologyEx(m, cv2.MORPH_OPEN, kernel, iterations=1)
@@ -228,3 +248,52 @@ def mask_preview_rgb(
     out[mask > 0] = color_rgb
     out[mask == 0] = color_bg 
     return out
+
+
+def resize_mask_to_shape(mask: np.ndarray, height: int, width: int) -> np.ndarray:
+    """Nearest-neighbor resize so an RGB-crop mask can be overlaid on NIR crop dimensions."""
+    _require_cv2()
+    if mask.shape[0] == height and mask.shape[1] == width:
+        return mask
+    return cv2.resize(mask, (width, height), interpolation=cv2.INTER_NEAREST)
+
+
+def shift_mask_horizontal(mask: np.ndarray, dx: int) -> np.ndarray:
+    """
+    Shift mask content horizontally; positive dx moves the mask toward the right
+    (column index increases). Edge pixels become zero.
+    """
+    if dx == 0:
+        return mask
+    h, w = mask.shape[:2]
+    out = np.zeros_like(mask)
+    if dx > 0:
+        if dx < w:
+            out[:, dx:] = mask[:, :-dx]
+    else:
+        k = -dx
+        if k < w:
+            out[:, :-k] = mask[:, k:]
+    return out
+
+
+def blend_rgb_mask_on_nir(
+    nir_frame: np.ndarray,
+    rgb_mask_cropped: np.ndarray,
+    nir_crop_height: int,
+    nir_crop_width: int,
+    offset_x: int,
+    color_rgb: Tuple[int, int, int] = (0, 255, 100),
+    alpha: float = 0.35,
+) -> np.ndarray:
+    """
+    Resize the RGB hand mask to the NIR crop size, apply horizontal offset, blend on NIR.
+    nir_frame is already cropped to the NIR region (2D or 3D).
+    """
+    m = resize_mask_to_shape(rgb_mask_cropped, nir_crop_height, nir_crop_width)
+    m = shift_mask_horizontal(m, int(offset_x))
+    if nir_frame.ndim == 2:
+        vis = np.stack([nir_frame, nir_frame, nir_frame], axis=-1)
+    else:
+        vis = nir_frame
+    return blend_overlay_rgb(vis, m, color_rgb=color_rgb, alpha=alpha)
