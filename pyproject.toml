@@ -1,0 +1,20 @@
+[project]
+name = "vein-segmentation"
+version = "0.1.0"
+description = "Vein segmentation and projection onto skin"
+authors = [
+    {name = "EvaPohlen",email = "eva.pohlen@student.uni-augsburg.de"}
+]
+readme = "README.md"
+requires-python = ">=3.11"
+dependencies = [
+    "pyqt5 (>=5.15.11,<6.0.0)",
+    "numpy (>=2.4.3,<3.0.0)",
+    "opencv-python (>=4.13.0.92,<5.0.0.0)",
+    "scikit-image (>=0.26.0,<0.27.0)"
+]
+
+
+[build-system]
+requires = ["poetry-core>=2.0.0,<3.0.0"]
+build-backend = "poetry.core.masonry.api"
