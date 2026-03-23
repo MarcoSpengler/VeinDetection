@@ -731,10 +731,7 @@ class CameraApp(QtWidgets.QWidget):
         return HandSegmentationResult(mask=np.zeros((h, w), dtype=np.uint8), contour=None)
 
     def _segment_nir(self, frame: np.ndarray):
-        if self._bg_nir is not None and self._bg_nir.shape[:2] == frame.shape[:2]:
-            return segment_hand_from_background(
-                frame, self._bg_nir, diff_threshold=self.bg_diff_spin.value()
-            )
+        # NIR: outline (Canny) + morph close + fill largest contour — not absdiff vs bg.
         return segment_hand_nir(frame)
 
     def _capture_background(self):

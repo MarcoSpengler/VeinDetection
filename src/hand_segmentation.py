@@ -3,8 +3,10 @@ Hand region segmentation for live preview.
 
 - **Background model** (RGB): absdiff vs a stored empty scene — primary path for
   visible camera; initialize from the GUI when the scene is clear.
-- **NIR without background**: Otsu + morphology + largest blob.
-- **NIR with background**: same absdiff pipeline as RGB.
+- **NIR**: edge outline (Canny) + morphology to close gaps, then fill the largest
+  plausible contour — no background model (same path whether or not NIR background
+  was captured).
+- **RGB with background**: absdiff vs stored empty scene.
 
 Outputs are uint8 masks in full sensor space; crop is applied in the GUI.
 """
@@ -104,25 +106,13 @@ def segment_hand_from_background(
     return _largest_plausible_blob(closed, min_area_ratio, max_area_ratio)
 
 
-def segment_hand_nir(
-    frame_gray: np.ndarray,
-    min_area_ratio: float = 0.01,
-    max_area_ratio: float = 0.95,
-    blur_ksize: int = 5,
+def _segment_hand_nir_otsu_fallback(
+    blur: np.ndarray,
+    min_area_ratio: float,
+    max_area_ratio: float,
 ) -> HandSegmentationResult:
-    """
-    Segment hand-like foreground in NIR (grayscale or RGB → gray; no background model).
-
-    Assumes the hand differs in brightness from the background; tries both
-    Otsu polarities and keeps the largest contour within area bounds.
-    """
+    """Intensity Otsu + morphology + largest blob (legacy fallback)."""
     _require_cv2()
-    if frame_gray.ndim == 2:
-        g = np.ascontiguousarray(frame_gray.astype(np.uint8, copy=False))
-    else:
-        g = _to_gray_u8(frame_gray)
-    k = max(3, blur_ksize | 1)
-    blur = cv2.GaussianBlur(g, (k, k), 0)
     h, w = blur.shape
     area_img = float(h * w)
 
@@ -162,6 +152,69 @@ def segment_hand_nir(
         if area > 0:
             return HandSegmentationResult(mask=mask, contour=contour)
     return HandSegmentationResult(mask=np.zeros((h, w), dtype=np.uint8), contour=None)
+
+
+def segment_hand_nir(
+    frame_gray: np.ndarray,
+    min_area_ratio: float = 0.01,
+    max_area_ratio: float = 0.95,
+    blur_ksize: int = 5,
+    canny_sigma: float = 0.33,
+    edge_dilate_iters: int = 2,
+    edge_close_iters: int = 4,
+) -> HandSegmentationResult:
+    """
+    Segment hand/arm in NIR via **outline then fill** (no background subtraction).
+
+    Canny edges on blurred luminance, dilate + close to bridge gaps, then take the
+    largest contour in area bounds and fill it. If that yields an empty mask, falls
+    back to Otsu intensity segmentation.
+    """
+    _require_cv2()
+    if frame_gray.ndim == 2:
+        g = np.ascontiguousarray(frame_gray.astype(np.uint8, copy=False))
+    else:
+        g = _to_gray_u8(frame_gray)
+    k = max(3, blur_ksize | 1)
+    blur = cv2.GaussianBlur(g, (k, k), 0)
+    h, w = blur.shape
+    area_img = float(h * w)
+    amin = min_area_ratio * area_img
+    amax = max_area_ratio * area_img
+
+    med = float(np.median(blur))
+    sig = float(canny_sigma)
+    lo = int(max(0.0, (1.0 - sig) * med))
+    hi = int(min(255.0, (1.0 + sig) * med))
+    if lo >= hi:
+        lo, hi = 0, 255
+    edges = cv2.Canny(blur, lo, hi)
+
+    k_edge = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (5, 5))
+    thick = cv2.dilate(edges, k_edge, iterations=max(1, int(edge_dilate_iters)))
+    closed = cv2.morphologyEx(
+        thick, cv2.MORPH_CLOSE, k_edge, iterations=max(1, int(edge_close_iters))
+    )
+
+    contours, _ = cv2.findContours(closed, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
+    best: Optional[np.ndarray] = None
+    best_c: Optional[np.ndarray] = None
+    best_fill = 0.0
+    for c in contours:
+        m_try = np.zeros((h, w), dtype=np.uint8)
+        cv2.drawContours(m_try, [c], -1, 255, thickness=cv2.FILLED)
+        fill = float(cv2.countNonZero(m_try))
+        if fill < amin or fill > amax:
+            continue
+        if fill > best_fill:
+            best_fill = fill
+            best = m_try
+            best_c = c
+
+    if best is not None and best_c is not None and best_fill > 0:
+        return HandSegmentationResult(mask=best, contour=best_c)
+
+    return _segment_hand_nir_otsu_fallback(blur, min_area_ratio, max_area_ratio)
 
 
 def blend_overlay_rgb(
