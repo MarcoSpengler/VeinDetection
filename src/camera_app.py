@@ -16,6 +16,13 @@ from hand_segmentation import (
     segment_hand_rgb,
 )
 
+# Fullscreen projector window: screen index from QGuiApplication.screens() (0 = primary).
+# Use 1 when the projector is the second monitor; falls back to 0 if only one screen exists.
+PROJECTOR_SCREEN_INDEX = 1
+
+# Default left margin (px) on the projector image for alignment with camera crops.
+PROJECTOR_LEFT_MARGIN_DEFAULT_PX = 0
+
 
 def _numpy_to_qimage(frame: np.ndarray) -> QtGui.QImage:
     """QImage wants bytes + bytes-per-line; numpy only gives a memoryview on some builds."""
@@ -38,6 +45,7 @@ class ProjectorOverlayWindow(QtWidgets.QWidget):
             | QtCore.Qt.WindowMinMaxButtonsHint
         )
         self.setWindowTitle("Projektor: Hand-Maske (NIR)")
+        self.setStyleSheet("background-color: black;")
         self._label = QtWidgets.QLabel()
         self._label.setAlignment(QtCore.Qt.AlignCenter)
         self._label.setStyleSheet("background-color: black;")
@@ -46,11 +54,16 @@ class ProjectorOverlayWindow(QtWidgets.QWidget):
             QtWidgets.QSizePolicy.Expanding,
             QtWidgets.QSizePolicy.Expanding,
         )
-        layout = QtWidgets.QVBoxLayout()
-        layout.setContentsMargins(0, 0, 0, 0)
-        layout.addWidget(self._label)
-        self.setLayout(layout)
+        self._layout = QtWidgets.QVBoxLayout()
+        self._layout.setContentsMargins(0, 0, 0, 0)
+        self._layout.addWidget(self._label)
+        self.setLayout(self._layout)
         self.resize(1280, 720)
+
+    def set_left_margin_px(self, px: int):
+        """Empty black strip on the left so the mask can line up with physical projection."""
+        px = max(0, int(px))
+        self._layout.setContentsMargins(px, 0, 0, 0)
 
     def set_image_rgb(self, rgb: np.ndarray):
         if rgb.size == 0:
@@ -170,6 +183,16 @@ class CameraApp(QtWidgets.QWidget):
             "Zweites Fenster nur mit Hand-Maske (grün auf schwarz), z. B. für Beamer-Anpassung."
         )
 
+        self.projector_left_margin_slider = QtWidgets.QSlider(QtCore.Qt.Horizontal)
+        self.projector_left_margin_slider.setRange(0, 1000)
+        self.projector_left_margin_slider.setValue(PROJECTOR_LEFT_MARGIN_DEFAULT_PX)
+        self.projector_left_margin_slider.setMinimumWidth(160)
+        self.projector_left_margin_slider.setToolTip(
+            "Linker Rand auf dem Projektor (Pixel), zur Ausrichtung mit den Kamera-Crops."
+        )
+        self.projector_left_margin_value_label = QtWidgets.QLabel()
+        self._update_projector_margin_value_label()
+
         # ------------------------------------------------------------------
         # Unified button styling
         # ------------------------------------------------------------------
@@ -226,6 +249,7 @@ class CameraApp(QtWidgets.QWidget):
         self.start_record_button.clicked.connect(self.start_record)
         self.stop_record_button.clicked.connect(self.stop_record)
         self.projector_overlay_button.toggled.connect(self._on_projector_toggled)
+        self.projector_left_margin_slider.valueChanged.connect(self._on_projector_left_margin_changed)
         self.bg_capture_button.clicked.connect(self._capture_background)
         self.bg_clear_button.clicked.connect(self._clear_background)
 
@@ -253,6 +277,12 @@ class CameraApp(QtWidgets.QWidget):
         bg_layout.addWidget(self.bg_status_label)
         bg_layout.addStretch(1)
 
+        projector_align_layout = QtWidgets.QHBoxLayout()
+        projector_align_layout.addWidget(QtWidgets.QLabel("Projektor Rand links:"))
+        projector_align_layout.addWidget(self.projector_left_margin_slider)
+        projector_align_layout.addWidget(self.projector_left_margin_value_label)
+        projector_align_layout.addStretch(1)
+
         # Horizontal layout for image displays
         image_layout = QtWidgets.QHBoxLayout()
         image_layout.addWidget(self.label1)
@@ -276,6 +306,7 @@ class CameraApp(QtWidgets.QWidget):
         main_layout = QtWidgets.QVBoxLayout()
         main_layout.addLayout(button_layout)
         main_layout.addLayout(bg_layout)
+        main_layout.addLayout(projector_align_layout)
         main_layout.addLayout(image_layout)
         main_layout.addWidget(crop_container)
         self.setLayout(main_layout)
@@ -651,15 +682,40 @@ class CameraApp(QtWidgets.QWidget):
         )
         label.setPixmap(pix)
 
+    def _update_projector_margin_value_label(self):
+        v = self.projector_left_margin_slider.value()
+        self.projector_left_margin_value_label.setText(f"{v} px")
+
+    def _apply_projector_left_margin(self):
+        if self._projector_window is None:
+            return
+        self._projector_window.set_left_margin_px(self.projector_left_margin_slider.value())
+
+    def _on_projector_left_margin_changed(self, _value: int):
+        self._update_projector_margin_value_label()
+        self._apply_projector_left_margin()
+
+    def _show_projector_fullscreen_on_configured_screen(self):
+        """Place the projector window on the chosen monitor and make it fullscreen."""
+        w = self._projector_window
+        if w is None:
+            return
+        screens = QtGui.QGuiApplication.screens()
+        if screens:
+            idx = min(max(0, PROJECTOR_SCREEN_INDEX), len(screens) - 1)
+            w.setGeometry(screens[idx].geometry())
+        self._apply_projector_left_margin()
+        w.showFullScreen()
+        w.raise_()
+        w.activateWindow()
+
     def _on_projector_toggled(self, checked: bool):
         if checked:
             if self._projector_window is None:
                 w = ProjectorOverlayWindow()
                 w._owner = self
                 self._projector_window = w
-            self._projector_window.show()
-            self._projector_window.raise_()
-            self._projector_window.activateWindow()
+            self._show_projector_fullscreen_on_configured_screen()
         else:
             if self._projector_window is not None:
                 self._projector_window.hide()
