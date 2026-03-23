@@ -174,7 +174,8 @@ def segment_hand_rgb(
     _require_cv2()
     if frame_rgb.ndim != 3 or frame_rgb.shape[2] != 3:
         raise ValueError("segment_hand_rgb expects H×W×3 RGB uint8")
-    hsv = cv2.cvtColor(frame_rgb, cv2.COLOR_RGB2HSV)
+    # HSV from R/B only (G zeroed)
+    hsv = cv2.cvtColor(frame_rgb * np.uint8([1, 0, 1]), cv2.COLOR_RGB2HSV)
     lower = np.array([0, 40, 50], dtype=np.uint8)
     upper = np.array([25, 255, 255], dtype=np.uint8)
     m = cv2.inRange(hsv, lower, upper)
