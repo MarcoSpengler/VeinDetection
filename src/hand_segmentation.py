@@ -219,9 +219,11 @@ def blend_overlay_rgb(
 def mask_preview_rgb(
     mask: np.ndarray,
     color_rgb: Tuple[int, int, int] = (0, 255, 100),
+    color_bg: Tuple[int, int, int] = (100, 100, 100)
 ) -> np.ndarray:
     """Solid color on black — for projector-only window."""
     h, w = mask.shape[:2]
     out = np.zeros((h, w, 3), dtype=np.uint8)
     out[mask > 0] = color_rgb
+    out[mask == 0] = color_bg 
     return out

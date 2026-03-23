@@ -21,7 +21,7 @@ from hand_segmentation import (
 PROJECTOR_SCREEN_INDEX = 1
 
 # Default left margin (px) on the projector image for alignment with camera crops.
-PROJECTOR_LEFT_MARGIN_DEFAULT_PX = 0
+PROJECTOR_LEFT_MARGIN_DEFAULT_PX = 254
 
 
 def _numpy_to_qimage(frame: np.ndarray) -> QtGui.QImage:
@@ -183,10 +183,10 @@ class CameraApp(QtWidgets.QWidget):
             "Zweites Fenster nur mit Hand-Maske (grün auf schwarz), z. B. für Beamer-Anpassung."
         )
 
-        self.projector_left_margin_slider = QtWidgets.QSlider(QtCore.Qt.Horizontal)
-        self.projector_left_margin_slider.setRange(0, 1000)
+        self.projector_left_margin_slider = QtWidgets.QSpinBox()
+        self.projector_left_margin_slider.setRange(0, 500)
         self.projector_left_margin_slider.setValue(PROJECTOR_LEFT_MARGIN_DEFAULT_PX)
-        self.projector_left_margin_slider.setMinimumWidth(160)
+       
         self.projector_left_margin_slider.setToolTip(
             "Linker Rand auf dem Projektor (Pixel), zur Ausrichtung mit den Kamera-Crops."
         )
