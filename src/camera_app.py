@@ -113,8 +113,8 @@ class CameraApp(QtWidgets.QWidget):
         # ------------------------------------------------------------------
         self._crop_max = 1000
         # Defaults: pixels trimmed per side (left, right, top, bottom); UI hidden for now.
-        self._crop1 = {"left": 490, "right": 168, "top": 160, "bottom": 206}  # RGB
-        self._crop2 = {"left": 0, "right": 686, "top": 660, "bottom": 486}  # NIR
+        self._crop1 = {"left": 0, "right": 649, "top": 175, "bottom": 195}  # RGB
+        self._crop2 = {"left": 475, "right": 194, "top": 649, "bottom": 481}  # NIR
         self._projector_window = None
 
         # Last frames (for background capture) and reference backgrounds
