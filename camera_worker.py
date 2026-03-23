@@ -4,6 +4,11 @@ import numpy as np
 from PyQt5.QtCore import QObject, QThread, QTimer, pyqtSignal, pyqtSlot, Qt
 import time
 
+try:
+    from PIL import Image
+except ImportError:
+    Image = None
+
 
 def _bytes_to_frame(buf: bytes, w: int, h: int, ch: int) -> np.ndarray:
     """
@@ -109,6 +114,9 @@ class CameraWorker(QObject):
         self.cam_id = cam_id
         self.dir = dir
         self.config = config
+        self._record_dir = dir
+        self._record_ext = "raw"
+        self._frame_count = 0
 
         # Read static camera properties once
         self._h = self.cam.get_height()
@@ -270,15 +278,29 @@ class CameraWorker(QObject):
         flags :
             Additional SDK-specific flags.
         """
-        # Ignore frames if live display is currently disabled
-        if not self._live_enabled:
+        need_frame = self._live_enabled or (self._recording and self._record_ext == "png")
+        if not need_frame:
             return
 
         # Convert raw bytes into NumPy image
         img = _bytes_to_frame(data, self._w, self._h, self._ch)
 
-        if img is not None:
+        if img is None:
+            return
+
+        if self._live_enabled:
             self._queue.append(img)
+
+        if self._recording and self._record_ext == "png" and Image is not None and self._record_dir:
+            try:
+                path = os.path.join(self._record_dir, f"frame_{self._frame_count:06d}.png")
+                if self._ch == 1:
+                    Image.fromarray(img, mode="L").save(path)
+                else:
+                    Image.fromarray(img, mode="RGB").save(path)
+                self._frame_count += 1
+            except Exception as e:
+                self.error_occurred.emit(f"PNG save: {e}")
 
     # ------------------------------------------------------------------
     # Public API
@@ -320,12 +342,15 @@ class CameraWorker(QObject):
         directory : str
             Target directory.
         ext : str
-            File extension or format identifier.
+            File extension: "raw" (SDK writes raw) or "png" (worker writes PNGs).
         """
         try:
+            self._record_dir = directory
+            self._record_ext = (ext or "raw").lower()
             if directory:
                 os.makedirs(directory, exist_ok=True)
-                self.cam.set_file_path(directory, ext)
+            if self._record_ext == "raw":
+                self.cam.set_file_path(directory, "raw")
         except Exception as e:
             self.error_occurred.emit(f"set_file_path: {e}")
 
@@ -360,11 +385,18 @@ class CameraWorker(QObject):
     def _start_record_impl(self):
         """
         Start recording if not already active.
+        For raw: use SDK. For PNG: write frames in callback.
         """
         try:
             if not self._recording:
+                if self._record_ext == "png" and Image is None:
+                    self.error_occurred.emit("PNG export requires Pillow. Install with: pip install Pillow")
+                    return
                 self._ensure_capturing()
-                self.cam.start_recording()
+                if self._record_ext == "raw":
+                    self.cam.start_recording()
+                else:
+                    self._frame_count = 0
                 self._recording = True
         except Exception as e:
             self.error_occurred.emit(f"start_record: {e}")
@@ -376,7 +408,8 @@ class CameraWorker(QObject):
         """
         try:
             if self._recording:
-                self.cam.stop_recording()
+                if self._record_ext == "raw":
+                    self.cam.stop_recording()
                 self._recording = False
         except Exception as e:
             self.error_occurred.emit(f"stop_record: {e}")

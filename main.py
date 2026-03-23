@@ -22,8 +22,8 @@ def main():
     # CamManager erzeugen
     manager = mycam.create_cam_manager()
     count = manager.get_cam_count()
-    if count < 1:
-        QtWidgets.QMessageBox.critical(None, "Fehler", f"Es wird eine Kamera benötigt (gefunden: {count}).")
+    if count < 2:
+        QtWidgets.QMessageBox.critical(None, "Fehler", f"Es werden zwei Kameras benötigt (gefunden: {count}).")
         try:
             mycam.destroy_cam_manager(manager)
         except Exception:

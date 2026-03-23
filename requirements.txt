@@ -1,0 +1,6 @@
+# GUI and camera (IDS SDK is separate)
+PyQt5>=5.15
+numpy>=1.20
+
+# PNG export (optional but recommended for smaller recordings)
+Pillow>=9.0

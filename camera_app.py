@@ -38,7 +38,7 @@ class CameraApp(QtWidgets.QWidget):
         # Window configuration
         self.setWindowTitle("Kamera GUI")
         self.setStyleSheet("background-color: #A7C7E7;")
-        self.resize(1400, 600)
+        self.resize(1920, 780)
 
         # ------------------------------------------------------------------
         # Image display labels for the two camera streams
@@ -47,9 +47,17 @@ class CameraApp(QtWidgets.QWidget):
         self.label1.setFixedSize(940, 720)
         self.label1.setStyleSheet("border: 2px white")
 
-        #self.label2 = QtWidgets.QLabel("Kein Bild")
-        #self.label2.setFixedSize(940, 720)
-        #self.label2.setStyleSheet("border: 2px white")
+        self.label2 = QtWidgets.QLabel("Kein Bild")
+        self.label2.setFixedSize(940, 720)
+        self.label2.setStyleSheet("border: 2px white")
+
+        # ------------------------------------------------------------------
+        # Crop/offset (pixels from each side) for alignment with projector
+        # Order: left, right, top, bottom. Applied before rotation.
+        # ------------------------------------------------------------------
+        self._crop_max = 1000
+        self._crop1 = {"left": 0, "right": 0, "top": 0, "bottom": 0}
+        self._crop2 = {"left": 0, "right": 0, "top": 0, "bottom": 0}
 
         # ------------------------------------------------------------------
         # Control buttons for live view and recording
@@ -62,6 +70,12 @@ class CameraApp(QtWidgets.QWidget):
 
         self.stop_record_button = QtWidgets.QPushButton("Stop Aufnahme")
         self.stop_record_button.setEnabled(False)
+
+        # Record format: Raw (SDK) or PNG (smaller files)
+        self.record_format_combo = QtWidgets.QComboBox()
+        self.record_format_combo.addItems(["Raw", "PNG"])
+        self.record_format_combo.setToolTip("Raw: large uncompressed. PNG: compressed, smaller.")
+        format_label = QtWidgets.QLabel("Aufnahme-Format:")
 
         # ------------------------------------------------------------------
         # Unified button styling
@@ -107,14 +121,6 @@ class CameraApp(QtWidgets.QWidget):
             shadow.setColor(QtGui.QColor(0, 0, 0, 60))
             btn.setGraphicsEffect(shadow)
 
-        # NOTE:
-        # This block is redundant because the last button in the loop
-        # already received a shadow effect above.
-        shadow = QtWidgets.QGraphicsDropShadowEffect()
-        shadow.setBlurRadius(20)
-        shadow.setOffset(0, 5)
-        shadow.setColor(QtGui.QColor(0, 0, 0, 60))
-        btn.setGraphicsEffect(shadow)
 
         # ------------------------------------------------------------------
         # Connect button signals to application logic
@@ -134,16 +140,30 @@ class CameraApp(QtWidgets.QWidget):
         button_layout.addWidget(self.stop_live_button)
         button_layout.addWidget(self.start_record_button)
         button_layout.addWidget(self.stop_record_button)
+        button_layout.addWidget(format_label)
+        button_layout.addWidget(self.record_format_combo)
+        self.record_format_combo.currentTextChanged.connect(self._on_record_format_changed)
 
         # Horizontal layout for image displays
         image_layout = QtWidgets.QHBoxLayout()
         image_layout.addWidget(self.label1)
-        #image_layout.addWidget(self.label2)
+        image_layout.addWidget(self.label2)
 
-        # Main layout: buttons above images
+        # ------------------------------------------------------------------
+        # Crop sliders: 4 per camera (left, right, top, bottom), value in px
+        # ------------------------------------------------------------------
+        self._crop_sliders_1 = self._make_crop_panel("Cam1", self._crop1)
+        self._crop_sliders_2 = self._make_crop_panel("Cam2 (NIR)", self._crop2)
+
+        crop_row = QtWidgets.QHBoxLayout()
+        crop_row.addLayout(self._crop_sliders_1)
+        crop_row.addLayout(self._crop_sliders_2)
+
+        # Main layout: buttons, then images, then crop controls
         main_layout = QtWidgets.QVBoxLayout()
         main_layout.addLayout(button_layout)
         main_layout.addLayout(image_layout)
+        main_layout.addLayout(crop_row)
         self.setLayout(main_layout)
 
         # ------------------------------------------------------------------
@@ -154,16 +174,16 @@ class CameraApp(QtWidgets.QWidget):
 
         # Two cameras are required
         self.cam_id1 = 0
-        #self.cam_id2 = 1
+        self.cam_id2 = 1
 
         print(f"[APP] Number of cameras detected: {cam_count}")
 
-        #if cam_count < 2:
-        #    raise RuntimeError("Two cameras are required.")
+        if cam_count < 2:
+            raise RuntimeError("Two cameras are required.")
 
         # Retrieve camera objects from the manager
         self.cam1 = self.cam_manager.get_cam(self.cam_id1)
-        #self.cam2 = self.cam_manager.get_cam(self.cam_id2)
+        self.cam2 = self.cam_manager.get_cam(self.cam_id2)
 
         # ------------------------------------------------------------------
         # Camera configuration parameters
@@ -175,8 +195,8 @@ class CameraApp(QtWidgets.QWidget):
         }
 
         config2 = {
-            "fps": 10,
-            "exp_time": 5000,
+            "fps": 5,
+            "exp_time": 10000,
             "gain": [1.0, 0]
         }
 
@@ -201,17 +221,16 @@ class CameraApp(QtWidgets.QWidget):
             config=config1
         )
 
-        #self.cam_thread2 = CameraWorker(
-        #    cam=self.cam2,
-        #    cam_id=self.cam_id2,
-        #    parent=self,
-        #    dir=path2,
-        #    config=config2
-        #)
+        self.cam_thread2 = CameraWorker(
+            cam=self.cam2,
+            cam_id=self.cam_id2,
+            parent=self,
+            dir=path2,
+            config=config2
+        )
 
-        # Set base file path for saving frames
-        self.cam_thread1.set_file_path(path1, "raw")
-        #self.cam_thread2.set_file_path(path2, "raw")
+        # Set base file path and format for saving frames
+        self._apply_record_format()
 
         # ------------------------------------------------------------------
         # Connect worker signals to GUI slots
@@ -220,7 +239,8 @@ class CameraApp(QtWidgets.QWidget):
         self.cam_thread1.frame_captured.connect(self.update_image1, QtCore.Qt.QueuedConnection)
         self.cam_thread1.error_occurred.connect(self.show_error, QtCore.Qt.QueuedConnection)
 
-        #self.cam_thread2.frame_captured.connect(self.update_image2, QtCore.Qt.QueuedConnection)
+        self.cam_thread2.frame_captured.connect(self.update_image2, QtCore.Qt.QueuedConnection)
+        self.cam_thread2.error_occurred.connect(self.show_error, QtCore.Qt.QueuedConnection)
 
         # ------------------------------------------------------------------
         # Internal state flags for UI logic
@@ -228,6 +248,56 @@ class CameraApp(QtWidgets.QWidget):
         self._live_on = False
         self._rec_on = False
         self._update_buttons()
+
+    def _apply_record_format(self):
+        """Apply current record format (Raw/PNG) to both camera workers."""
+        ext = self.record_format_combo.currentText().strip().lower()
+        path1 = os.path.join(self.output_dir, "cam1")
+        path2 = os.path.join(self.output_dir, "cam2")
+        self.cam_thread1.set_file_path(path1, ext)
+        self.cam_thread2.set_file_path(path2, ext)
+
+    def _on_record_format_changed(self):
+        """When user changes format, update both workers (only when not recording)."""
+        if not self._rec_on:
+            self._apply_record_format()
+
+    def _make_crop_panel(self, title: str, crop_dict: dict):
+        """
+        Build a panel with 4 sliders (left, right, top, bottom) and value labels in px.
+        Returns the layout; slider changes update crop_dict and the displayed value.
+        """
+        group = QtWidgets.QGroupBox(title)
+        group.setStyleSheet("QGroupBox { font-weight: bold; }")
+        layout = QtWidgets.QVBoxLayout(group)
+        sides = ("left", "right", "top", "bottom")
+        for side in sides:
+            row = QtWidgets.QHBoxLayout()
+            name = QtWidgets.QLabel(side.capitalize() + ":")
+            name.setMinimumWidth(50)
+            slider = QtWidgets.QSlider(QtCore.Qt.Horizontal)
+            slider.setRange(0, self._crop_max)
+            slider.setValue(crop_dict[side])
+            slider.setTickPosition(QtWidgets.QSlider.TicksBelow)
+            slider.setTickInterval(100)
+            value_lbl = QtWidgets.QLabel(f"{crop_dict[side]} px")
+            value_lbl.setMinimumWidth(60)
+
+            def make_handler(s=side, v_lbl=value_lbl):
+                def on_change(val):
+                    crop_dict[s] = val
+                    v_lbl.setText(f"{val} px")
+                return on_change
+
+            slider.valueChanged.connect(make_handler())
+            row.addWidget(name)
+            row.addWidget(slider, 1)
+            row.addWidget(value_lbl)
+            layout.addLayout(row)
+        group.setLayout(layout)
+        out = QtWidgets.QHBoxLayout()
+        out.addWidget(group)
+        return out
 
     # ------------------------------------------------------------------
     # Helper function to update button states
@@ -254,7 +324,7 @@ class CameraApp(QtWidgets.QWidget):
         conflicts or hardware load peaks.
         """
         self.cam_thread1.start_live()
-        #QtCore.QTimer.singleShot(300, self.cam_thread2.start_live)
+        QtCore.QTimer.singleShot(300, self.cam_thread2.start_live)
 
         self._live_on = True
         self._update_buttons()
@@ -262,7 +332,7 @@ class CameraApp(QtWidgets.QWidget):
     def stop_stream(self):
         """Stop live streaming on both cameras."""
         self.cam_thread1.stop_live()
-        #self.cam_thread2.stop_live()
+        self.cam_thread2.stop_live()
 
         self._live_on = False
         self._update_buttons()
@@ -277,7 +347,7 @@ class CameraApp(QtWidgets.QWidget):
         Camera 1 is started first, followed by camera 2 after a short delay.
         """
         self.cam_thread1.start_record()
-        #QtCore.QTimer.singleShot(300, self.cam_thread2.start_record)
+        QtCore.QTimer.singleShot(300, self.cam_thread2.start_record)
 
         self._rec_on = True
         self._update_buttons()
@@ -287,7 +357,7 @@ class CameraApp(QtWidgets.QWidget):
         Stop recording on both cameras.
         """
         self.cam_thread1.stop_record()
-        #QtCore.QTimer.singleShot(100, self.cam_thread2.stop_record)
+        QtCore.QTimer.singleShot(100, self.cam_thread2.stop_record)
 
         self._rec_on = False
         self._update_buttons()
@@ -296,17 +366,20 @@ class CameraApp(QtWidgets.QWidget):
     # Image display
     # ------------------------------------------------------------------
     def update_image1(self, frame: np.ndarray):
-        """Update GUI image for camera 1."""
-        self._set_label_image(self.label1, frame, 180)
+        """Update GUI image for camera 1 (RGB, 270°)."""
+        c = self._crop1
+        self._set_label_image(self.label1, frame, 270, (c["left"], c["right"], c["top"], c["bottom"]))
 
-    #def update_image2(self, frame: np.ndarray):
-    #    """Update GUI image for camera 2."""
-    #    self._set_label_image(self.label2, frame, 90)
+    def update_image2(self, frame: np.ndarray):
+        """Update GUI image for camera 2 (NIR, 90° clockwise)."""
+        c = self._crop2
+        self._set_label_image(self.label2, frame, 90, (c["left"], c["right"], c["top"], c["bottom"]))
 
     @staticmethod
-    def _set_label_image(label: QtWidgets.QLabel, frame: np.ndarray, img_rot: int):
+    def _set_label_image(label: QtWidgets.QLabel, frame: np.ndarray, img_rot: int, crop=(0, 0, 0, 0)):
         """
-        Convert a NumPy frame to QPixmap and display it inside a QLabel.
+        Convert to QPixmap, rotate, then crop and display.
+        Crop is applied after rotation so left/right/top/bottom match the displayed image.
 
         Parameters
         ----------
@@ -315,9 +388,15 @@ class CameraApp(QtWidgets.QWidget):
         frame : ndarray
             Image data from the camera.
         img_rot : int
-            Rotation angle in degrees.
+            Rotation angle in degrees (270 = cam1, 90 = cam2 NIR).
+        crop : tuple of int
+            (left, right, top, bottom) pixels to remove from each side of the rotated image.
         """
+        left, right, top, bottom = crop
         h, w = frame.shape[:2]
+
+        if frame.size == 0:
+            return
 
         if frame.ndim == 2:
             qimg = QtGui.QImage(
@@ -325,8 +404,6 @@ class CameraApp(QtWidgets.QWidget):
                 QtGui.QImage.Format_Grayscale8
             ).copy()
         else:
-            # If the camera SDK returns BGR images (OpenCV style),
-            # Format_BGR888 would be appropriate.
             qimg = QtGui.QImage(
                 frame.data, w, h, frame.strides[0],
                 QtGui.QImage.Format_RGB888
@@ -334,13 +411,25 @@ class CameraApp(QtWidgets.QWidget):
 
         pix = QtGui.QPixmap.fromImage(qimg)
 
-        # Apply rotation if required
+        # Rotate first
         if img_rot != 0:
             transform = QtGui.QTransform()
             transform.rotate(img_rot)
             pix = pix.transformed(transform, QtCore.Qt.SmoothTransformation)
 
-        # Scale image to fit label while preserving aspect ratio
+        # Crop after rotation so sliders match the displayed orientation
+        pw, ph = pix.width(), pix.height()
+        if left or right or top or bottom:
+            left = min(left, pw - 1)
+            right = min(right, pw - 1)
+            top = min(top, ph - 1)
+            bottom = min(bottom, ph - 1)
+            cw = pw - left - right
+            ch = ph - top - bottom
+            if cw > 0 and ch > 0:
+                pix = pix.copy(int(left), int(top), int(cw), int(ch))
+
+        # Scale to fit label
         pix = pix.scaled(
             label.size(),
             QtCore.Qt.KeepAspectRatio,
@@ -366,14 +455,14 @@ class CameraApp(QtWidgets.QWidget):
         """
         try:
             self.cam_thread1.stop_record()
-            #self.cam_thread2.stop_record()
+            self.cam_thread2.stop_record()
 
             self.cam_thread1.stop_live()
-            #self.cam_thread2.stop_live()
+            self.cam_thread2.stop_live()
 
             # Wait for worker threads to finish
             self.cam_thread1.wait(2000)
-            #self.cam_thread2.wait(2000)
+            self.cam_thread2.wait(2000)
 
         except Exception as e:
             print(f"[APP] closeEvent: {e}")
