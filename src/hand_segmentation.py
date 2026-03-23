@@ -196,8 +196,8 @@ def blend_overlay_rgb(
 
 def mask_preview_rgb(
     mask: np.ndarray,
-    color_rgb: Tuple[int, int, int] = (0, 255, 100),
-    color_bg: Tuple[int, int, int] = (100, 100, 100)
+    color_rgb: Tuple[int, int, int] = (0, 255, 0),
+    color_bg: Tuple[int, int, int] = (255, 255, 255)
 ) -> np.ndarray:
     """Solid color on black — for projector-only window."""
     h, w = mask.shape[:2]
@@ -221,7 +221,7 @@ def blend_rgb_mask_on_nir(
     nir_crop_height: int,
     nir_crop_width: int,
     offset_x: int,
-    color_rgb: Tuple[int, int, int] = (0, 255, 100),
+    color_rgb: Tuple[int, int, int] = (0, 255, 0),
     alpha: float = 0.35,
 ) -> np.ndarray:
     """
