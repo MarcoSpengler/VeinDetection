@@ -9,6 +9,15 @@ from PyQt5 import QtWidgets, QtGui, QtCore
 from camera_worker import CameraWorker
 
 
+def _numpy_to_qimage(frame: np.ndarray) -> QtGui.QImage:
+    """QImage wants bytes + bytes-per-line; numpy only gives a memoryview on some builds."""
+    a = np.ascontiguousarray(frame)
+    h, w = a.shape[:2]
+    bpl = w if a.ndim == 2 else w * a.shape[2]
+    fmt = QtGui.QImage.Format_Grayscale8 if a.ndim == 2 else QtGui.QImage.Format_RGB888
+    return QtGui.QImage(a.tobytes(), w, h, bpl, fmt).copy()
+
+
 class CameraApp(QtWidgets.QWidget):
     """
     Main GUI for controlling and displaying two cameras.
@@ -215,20 +224,21 @@ class CameraApp(QtWidgets.QWidget):
         # ------------------------------------------------------------------
         # Initialize camera workers (each runs in its own QThread)
         # ------------------------------------------------------------------
+        # Workers must not have a QObject parent: moveToThread() is invalid otherwise.
         self.cam_thread1 = CameraWorker(
             cam=self.cam1,
             cam_id=self.cam_id1,
-            parent=self,
+            parent=None,
             dir=path1,
-            config=config1
+            config=config1,
         )
 
         self.cam_thread2 = CameraWorker(
             cam=self.cam2,
             cam_id=self.cam_id2,
-            parent=self,
+            parent=None,
             dir=path2,
-            config=config2
+            config=config2,
         )
 
         # Set base file path and format for saving frames
@@ -414,23 +424,11 @@ class CameraApp(QtWidgets.QWidget):
             (left, right, top, bottom) pixels to remove from each side.
         """
         left, right, top, bottom = crop
-        h, w = frame.shape[:2]
 
         if frame.size == 0:
             return
 
-        if frame.ndim == 2:
-            qimg = QtGui.QImage(
-                frame.data, w, h, frame.strides[0],
-                QtGui.QImage.Format_Grayscale8
-            ).copy()
-        else:
-            qimg = QtGui.QImage(
-                frame.data, w, h, frame.strides[0],
-                QtGui.QImage.Format_RGB888
-            ).copy()
-
-        pix = QtGui.QPixmap.fromImage(qimg)
+        pix = QtGui.QPixmap.fromImage(_numpy_to_qimage(frame))
 
         # Crop
         pw, ph = pix.width(), pix.height()
