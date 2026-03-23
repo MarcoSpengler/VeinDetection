@@ -65,8 +65,9 @@ class CameraApp(QtWidgets.QWidget):
         # Order: left, right, top, bottom — matches the on-screen image (same as sliders).
         # ------------------------------------------------------------------
         self._crop_max = 1000
-        self._crop1 = {"left": 0, "right": 0, "top": 0, "bottom": 0}
-        self._crop2 = {"left": 0, "right": 0, "top": 0, "bottom": 0}
+        # Defaults: pixels trimmed per side (left, right, top, bottom); UI hidden for now.
+        self._crop1 = {"left": 490, "right": 168, "top": 160, "bottom": 206}  # RGB
+        self._crop2 = {"left": 0, "right": 686, "top": 660, "bottom": 486}  # NIR
 
         # ------------------------------------------------------------------
         # Control buttons for live view and recording
@@ -168,11 +169,15 @@ class CameraApp(QtWidgets.QWidget):
         crop_row.addLayout(self._crop_sliders_1)
         crop_row.addLayout(self._crop_sliders_2)
 
+        crop_container = QtWidgets.QWidget()
+        crop_container.setLayout(crop_row)
+        crop_container.setVisible(False)  # sliders hidden; defaults above still apply
+
         # Main layout: buttons, images, crop (frames are already 180°-corrected in worker)
         main_layout = QtWidgets.QVBoxLayout()
         main_layout.addLayout(button_layout)
         main_layout.addLayout(image_layout)
-        main_layout.addLayout(crop_row)
+        main_layout.addWidget(crop_container)
         self.setLayout(main_layout)
 
         # ------------------------------------------------------------------
