@@ -17,3 +17,5 @@ docs/latex_documentation/out
 *.toc
 *.upa
 *.upb
+
+src/__pycache__
