@@ -77,6 +77,37 @@ def build_charuco_board_image(
     return img, board, dictionary
 
 
+def _gray_u8(img: np.ndarray) -> np.ndarray:
+    if img.ndim == 2:
+        return img
+    # Prefer caller passing gray; if 3-channel, assume BGR (OpenCV) unless small heuristic fails
+    return cv.cvtColor(img, cv.COLOR_BGR2GRAY)
+
+
+def _normalize_charuco_output(
+    charuco_corners,
+    charuco_ids,
+) -> Tuple[Optional[np.ndarray], Optional[np.ndarray]]:
+    """Ensure corners Nx1x2 float32, ids (N,1) int32 — matches legacy OpenCV layout."""
+    if charuco_corners is None or charuco_ids is None:
+        return None, None
+    cc = np.asarray(charuco_corners, dtype=np.float32)
+    ci = np.asarray(charuco_ids, dtype=np.int32)
+    if cc.size == 0 or ci.size == 0 or len(cc) < 4:
+        return None, None
+    if cc.ndim == 3 and cc.shape[1] == 1:
+        pass
+    elif cc.ndim == 2 and cc.shape[1] == 2:
+        cc = cc.reshape(-1, 1, 2)
+    elif cc.ndim == 3:
+        cc = cc.reshape(-1, 1, 2)
+    else:
+        return None, None
+    if ci.ndim == 1:
+        ci = ci.reshape(-1, 1)
+    return cc, ci
+
+
 def _detect_charuco(
     gray: np.ndarray,
     board: cv.aruco.CharucoBoard,
@@ -85,19 +116,43 @@ def _detect_charuco(
     """Return (charucoCorners Nx1x2 float32, charucoIds Nx1 int) or (None, None)."""
     if gray.size == 0:
         return None, None
-    if gray.ndim == 3:
-        gray = cv.cvtColor(gray, cv.COLOR_BGR2GRAY)
+    gray = _gray_u8(gray)
 
-    corners, ids, rejected = cv.aruco.detectMarkers(gray, dictionary)
-    if ids is None or len(corners) == 0:
-        return None, None
+    charuco_corners = None
+    charuco_ids = None
 
-    ret, charuco_corners, charuco_ids = cv.aruco.interpolateCornersCharuco(
-        corners, ids, gray, board
-    )
-    if not ret or charuco_corners is None or charuco_ids is None or len(charuco_corners) < 4:
-        return None, None
-    return charuco_corners, charuco_ids
+    # OpenCV 4.7+: CharucoDetector (recommended)
+    if hasattr(cv.aruco, "CharucoDetector"):
+        try:
+            ch_det = cv.aruco.CharucoDetector(board)
+            det_out = ch_det.detectBoard(gray)
+            if det_out is not None and len(det_out) >= 2:
+                charuco_corners, charuco_ids = det_out[0], det_out[1]
+        except Exception:
+            charuco_corners, charuco_ids = None, None
+
+    # Legacy: detectMarkers + interpolateCornersCharuco
+    if charuco_corners is None and hasattr(cv.aruco, "detectMarkers"):
+        corners, ids, _rej = cv.aruco.detectMarkers(gray, dictionary)
+        if ids is not None and len(corners) > 0 and hasattr(cv.aruco, "interpolateCornersCharuco"):
+            ret, charuco_corners, charuco_ids = cv.aruco.interpolateCornersCharuco(
+                corners, ids, gray, board
+            )
+            if not ret:
+                charuco_corners, charuco_ids = None, None
+
+    # OpenCV 4.7+ without module-level detectMarkers: ArucoDetector + interpolateCornersCharuco
+    if charuco_corners is None and hasattr(cv.aruco, "ArucoDetector"):
+        ar_det = cv.aruco.ArucoDetector(dictionary, cv.aruco.DetectorParameters())
+        corners, ids, _rej = ar_det.detectMarkers(gray)
+        if ids is not None and len(corners) > 0 and hasattr(cv.aruco, "interpolateCornersCharuco"):
+            ret, charuco_corners, charuco_ids = cv.aruco.interpolateCornersCharuco(
+                corners, ids, gray, board
+            )
+            if not ret:
+                charuco_corners, charuco_ids = None, None
+
+    return _normalize_charuco_output(charuco_corners, charuco_ids)
 
 
 def build_projector_corner_map(
