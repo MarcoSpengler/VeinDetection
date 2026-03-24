@@ -37,6 +37,7 @@ def apply_mask(nir: np.ndarray, mask: np.ndarray) -> np.ndarray:
     return masked_nir
 
 
+
 def apply_clahe(nir: np.ndarray, clip_limit: int, grid_size: int) -> np.ndarray:
     """
     applies clahe algorithm for contrast enhancement to nir image
