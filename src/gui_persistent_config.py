@@ -1,9 +1,11 @@
-"""GUI defaults in ~/.config/vein-segmentation/camera_gui.json (or $XDG_CONFIG_HOME)."""
+"""GUI defaults: JSON in the project root (next to `src/`)."""
 
 import json
-import os
 from copy import deepcopy
 from pathlib import Path
+
+_PROJECT_ROOT = Path(__file__).resolve().parent.parent
+CONFIG_PATH = _PROJECT_ROOT / "camera_gui.json"
 
 DEFAULT_GUI_CONFIG = {
     "crop1": {"left": 0, "right": 649, "top": 175, "bottom": 195},
@@ -33,15 +35,8 @@ DEFAULT_GUI_CONFIG = {
 }
 
 
-def _path() -> Path:
-    xdg = os.environ.get("XDG_CONFIG_HOME", "").strip()
-    root = Path(xdg) if xdg else Path.home() / ".config"
-    return root / "vein-segmentation" / "camera_gui.json"
-
-
 def config_file_path() -> str:
-    """Absolute path to the JSON file (for UI messages)."""
-    return str(_path().resolve())
+    return str(CONFIG_PATH)
 
 
 def _merge(base: dict, patch: dict) -> None:
@@ -56,26 +51,24 @@ def _merge(base: dict, patch: dict) -> None:
 
 def load_gui_config() -> dict:
     c = deepcopy(DEFAULT_GUI_CONFIG)
-    p = _path()
-    if p.is_file():
-        try:
-            with open(p, encoding="utf-8") as f:
-                data = json.load(f)
-            if isinstance(data, dict):
-                _merge(c, data)
-        except (json.JSONDecodeError, OSError) as e:
-            print(f"[GUI config] load failed: {e}")
+    if not CONFIG_PATH.is_file():
+        return c
+    try:
+        with open(CONFIG_PATH, encoding="utf-8") as f:
+            data = json.load(f)
+        if isinstance(data, dict):
+            _merge(c, data)
+    except (json.JSONDecodeError, OSError) as e:
+        print(f"[GUI config] load failed: {e}")
     return c
 
 
 def save_gui_config(c: dict) -> bool:
-    p = _path()
     try:
-        p.parent.mkdir(parents=True, exist_ok=True)
-        with open(p, "w", encoding="utf-8") as f:
+        with open(CONFIG_PATH, "w", encoding="utf-8") as f:
             json.dump(c, f, indent=2)
             f.write("\n")
         return True
     except (OSError, TypeError, ValueError) as e:
-        print(f"[GUI config] save failed ({p}): {e}")
+        print(f"[GUI config] save failed ({CONFIG_PATH}): {e}")
         return False
