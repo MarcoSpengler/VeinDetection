@@ -30,7 +30,11 @@ def apply_mask(nir: np.ndarray, mask: np.ndarray) -> np.ndarray:
     applies mask to nir image to ignore non-area of interest pixels in future steps
     """
     # TODO: apply mask to nir image
-    return nir
+    nir_x = nir.shape[1]
+    nir_y = nir.shape[0]
+    resized_mask = cv2.resize(mask, (nir_x, nir_y))
+    masked_nir = nir * resized_mask
+    return masked_nir
 
 
 def apply_clahe(nir: np.ndarray, clip_limit: int, grid_size: int) -> np.ndarray:
