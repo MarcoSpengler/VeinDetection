@@ -150,9 +150,7 @@ class CameraApp(QtWidgets.QWidget):
         self.hand_overlay_check = QtWidgets.QCheckBox("Hand-Overlay")
         self.hand_overlay_check.setChecked(True)
         self.hand_overlay_check.setToolTip(
-            "Hand-Maske einblenden. RGB: Differenz zum gespeicherten Leerbild. "
-            "NIR: Kanten (Canny) + größte Fläche füllen + Löcher schließen "
-            "(Fallback: Otsu)."
+            "Hand-Maske auf der RGB-Vorschau. Differenz zum gespeicherten Leerbild."
         )
 
         self.bg_capture_button = QtWidgets.QPushButton("Hintergrund aufnehmen")
@@ -400,9 +398,6 @@ class CameraApp(QtWidgets.QWidget):
         self._seg_worker.projector_preview_ready.connect(
             self._apply_projector_preview, QtCore.Qt.QueuedConnection
         )
-        self._seg_worker.nir_preview_ready.connect(
-            self._apply_nir_preview, QtCore.Qt.QueuedConnection
-        )
         self._seg_worker.error_occurred.connect(
             self._on_seg_error, QtCore.Qt.QueuedConnection
         )
@@ -513,37 +508,25 @@ class CameraApp(QtWidgets.QWidget):
         """Small dict only — background lives on HandSegmentationWorker (set_background)."""
         return {
             "crop1": {k: int(v) for k, v in self._crop1.items()},
-            "crop2": {k: int(v) for k, v in self._crop2.items()},
             "diff_threshold": int(self.bg_diff_spin.value()),
             "overlay": self.hand_overlay_check.isChecked(),
             "projector": self.projector_overlay_button.isChecked(),
         }
 
-    def _segmentation_meta_nir(self) -> dict:
-        return {"crop2": {k: int(v) for k, v in self._crop2.items()}}
-
     def _on_seg_params_changed(self, *_args):
-        """Push last frames when thresholds, overlay, crops, or projector mode change."""
+        """Re-run RGB segmentation or NIR raw preview when params / crops change."""
         if self._last_frame_rgb is not None:
             self._seg_worker.publish_rgb(
                 np.ascontiguousarray(self._last_frame_rgb).copy(),
                 self._segmentation_meta_rgb(),
             )
         if self._last_frame_nir is not None:
-            self._seg_worker.publish_nir(
-                np.ascontiguousarray(self._last_frame_nir).copy(),
-                self._segmentation_meta_nir(),
-            )
+            self._update_nir_label()
 
     def _apply_rgb_preview(self, rgb: np.ndarray):
         if rgb.size == 0:
             return
         self._set_label_rgb(self.label1, rgb)
-
-    def _apply_nir_preview(self, rgb: np.ndarray):
-        if rgb.size == 0:
-            return
-        self._set_label_rgb(self.label2, rgb)
 
     def _apply_projector_preview(self, rgb: np.ndarray):
         if rgb.size == 0:
@@ -626,17 +609,19 @@ class CameraApp(QtWidgets.QWidget):
         self._seg_worker.publish_rgb(frame, self._segmentation_meta_rgb())
 
     def update_image2(self, frame: np.ndarray):
-        """Update GUI image for camera 2 (NIR); frame is already 180°-corrected in the worker."""
+        """Update GUI image for camera 2 (NIR); raw crop only (no RGB mask overlay)."""
         self._last_frame_nir = np.ascontiguousarray(frame)
-        self._seg_worker.publish_nir(frame, self._segmentation_meta_nir())
+        self._update_nir_label()
 
-    def _refresh_nir_preview(self):
+    def _update_nir_label(self):
         if self._last_frame_nir is None:
             return
-        self._seg_worker.publish_nir(
-            np.ascontiguousarray(self._last_frame_nir).copy(),
-            self._segmentation_meta_nir(),
-        )
+        c = self._crop2
+        crop_tuple = (c["left"], c["right"], c["top"], c["bottom"])
+        self._set_label_nir(self.label2, self._last_frame_nir, crop_tuple)
+
+    def _refresh_nir_preview(self):
+        self._update_nir_label()
 
     def _on_toggle_crop_sliders(self, checked: bool):
         self.crop_container.setVisible(bool(checked))
@@ -683,6 +668,39 @@ class CameraApp(QtWidgets.QWidget):
         if rgb.size == 0:
             return
         pix = QtGui.QPixmap.fromImage(_numpy_to_qimage(rgb))
+        pix = pix.scaled(
+            label.size(),
+            QtCore.Qt.KeepAspectRatio,
+            QtCore.Qt.SmoothTransformation,
+        )
+        label.setPixmap(pix)
+
+    @staticmethod
+    def _set_label_nir(label: QtWidgets.QLabel, frame: np.ndarray, crop=(0, 0, 0, 0)):
+        """Crop full-sensor NIR to label, grayscale → RGB for display."""
+        left, right, top, bottom = crop
+        if frame.size == 0:
+            return
+        h, w = frame.shape[:2]
+        if left or right or top or bottom:
+            left = min(left, w - 1)
+            right = min(right, w - 1)
+            top = min(top, h - 1)
+            bottom = min(bottom, h - 1)
+            x0 = int(left)
+            x1 = int(w - right)
+            y0 = int(top)
+            y1 = int(h - bottom)
+            if x1 > x0 and y1 > y0:
+                frame = frame[y0:y1, x0:x1]
+        if frame.ndim == 2:
+            vis = np.stack([frame, frame, frame], axis=-1)
+        elif frame.ndim == 3 and frame.shape[2] >= 3:
+            vis = frame[:, :, :3]
+        else:
+            vis = frame
+        vis = np.ascontiguousarray(vis, dtype=np.uint8)
+        pix = QtGui.QPixmap.fromImage(_numpy_to_qimage(vis))
         pix = pix.scaled(
             label.size(),
             QtCore.Qt.KeepAspectRatio,
