@@ -1,5 +1,6 @@
 import os
 import numpy as np
+import time
 from datetime import datetime  # currently unused in this file
 
 # PyQt modules for GUI, images and Qt core functionality
@@ -30,7 +31,8 @@ def _numpy_to_qimage(frame: np.ndarray) -> QtGui.QImage:
     h, w = a.shape[:2]
     bpl = w if a.ndim == 2 else w * a.shape[2]
     fmt = QtGui.QImage.Format_Grayscale8 if a.ndim == 2 else QtGui.QImage.Format_RGB888
-    return QtGui.QImage(a.tobytes(), w, h, bpl, fmt).copy()
+    # Avoid creating an extra Python bytes object for each frame.
+    return QtGui.QImage(a.data, w, h, bpl, fmt).copy()
 
 
 class ProjectorOverlayWindow(QtWidgets.QWidget):
@@ -136,6 +138,9 @@ class CameraApp(QtWidgets.QWidget):
         self._bg_rgb = None
         self._bg_nir = None
         self._last_rgb_mask_cropped = None
+        self._ui_min_interval_s = 1.0 / 15.0
+        self._last_ui_ts_rgb = 0.0
+        self._last_ui_ts_nir = 0.0
 
         # ------------------------------------------------------------------
         # Control buttons for live view and recording
@@ -556,7 +561,11 @@ class CameraApp(QtWidgets.QWidget):
     # ------------------------------------------------------------------
     def update_image1(self, frame: np.ndarray):
         """Update GUI image for camera 1 (RGB); frame is already 180°-corrected in the worker."""
-        self._last_frame_rgb = np.ascontiguousarray(frame).copy()
+        self._last_frame_rgb = np.ascontiguousarray(frame)
+        now = time.perf_counter()
+        if (now - self._last_ui_ts_rgb) < self._ui_min_interval_s:
+            return
+        self._last_ui_ts_rgb = now
         c = self._crop1
         crop_tuple = (c["left"], c["right"], c["top"], c["bottom"])
         crop_rect = CropRect.from_dict(c)
@@ -595,7 +604,11 @@ class CameraApp(QtWidgets.QWidget):
 
     def update_image2(self, frame: np.ndarray):
         """Update GUI image for camera 2 (NIR); frame is already 180°-corrected in the worker."""
-        self._last_frame_nir = np.ascontiguousarray(frame).copy()
+        self._last_frame_nir = np.ascontiguousarray(frame)
+        now = time.perf_counter()
+        if (now - self._last_ui_ts_nir) < self._ui_min_interval_s:
+            return
+        self._last_ui_ts_nir = now
         c = self._crop2
         crop_tuple = (c["left"], c["right"], c["top"], c["bottom"])
         if self._last_rgb_mask_cropped is not None:
@@ -716,19 +729,20 @@ class CameraApp(QtWidgets.QWidget):
         if frame.size == 0:
             return
 
-        pix = QtGui.QPixmap.fromImage(_numpy_to_qimage(frame))
-
-        # Crop
-        pw, ph = pix.width(), pix.height()
+        h, w = frame.shape[:2]
         if left or right or top or bottom:
-            left = min(left, pw - 1)
-            right = min(right, pw - 1)
-            top = min(top, ph - 1)
-            bottom = min(bottom, ph - 1)
-            cw = pw - left - right
-            ch = ph - top - bottom
-            if cw > 0 and ch > 0:
-                pix = pix.copy(int(left), int(top), int(cw), int(ch))
+            left = min(left, w - 1)
+            right = min(right, w - 1)
+            top = min(top, h - 1)
+            bottom = min(bottom, h - 1)
+            x0 = int(left)
+            x1 = int(w - right)
+            y0 = int(top)
+            y1 = int(h - bottom)
+            if x1 > x0 and y1 > y0:
+                frame = frame[y0:y1, x0:x1]
+
+        pix = QtGui.QPixmap.fromImage(_numpy_to_qimage(frame))
 
         # Scale to fit label
         pix = pix.scaled(
@@ -825,6 +839,9 @@ class CameraApp(QtWidgets.QWidget):
 
             self.cam_thread1.stop_live()
             self.cam_thread2.stop_live()
+
+            self.cam_thread1.shutdown()
+            self.cam_thread2.shutdown()
 
             # Wait for worker threads to finish
             self.cam_thread1.wait(2000)
