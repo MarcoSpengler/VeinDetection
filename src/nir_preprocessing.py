@@ -11,7 +11,8 @@ import cv2
 
 
 def preprocess_nir(nir: np.ndarray, mask: np.ndarray, clip_limit: int = 4, grid_size: int = 11,
-                   gauss_kernel_size: int = 13) -> np.ndarray:
+                   gauss_kernel_size: int = 13, bilateral_d: int = 5, bilateral_sigma_color=25,
+                   bilateral_sigma_space=25, median_kernel_size=5, morph_close_kernel_size=5) -> np.ndarray:
     """
     `nir` is a normal image array (uint8), suitable as input to cv2 functions.
 
@@ -21,6 +22,7 @@ def preprocess_nir(nir: np.ndarray, mask: np.ndarray, clip_limit: int = 4, grid_
 
     processed_nir = nir
     processed_nir = apply_mask(processed_nir, mask)
+    processed_nir = apply_gauss(processed_nir, gauss_kernel_size)
     processed_nir = apply_clahe(processed_nir, clip_limit, grid_size)
     processed_nir = apply_gauss(processed_nir, gauss_kernel_size)
 
@@ -31,7 +33,6 @@ def apply_mask(nir: np.ndarray, mask: np.ndarray) -> np.ndarray:
     """
     applies mask to nir image to ignore non-area of interest pixels in future steps
     """
-    # TODO: apply mask to nir image
     nir_x = nir.shape[1]
     nir_y = nir.shape[0]
     resized_mask = cv2.resize(mask, (nir_x, nir_y))
@@ -46,7 +47,6 @@ def apply_clahe(nir: np.ndarray, clip_limit: int, grid_size: int) -> np.ndarray:
     """
     clahe = cv2.createCLAHE(clipLimit=clip_limit, tileGridSize=(grid_size, grid_size))
     clahe_img = np.clip(clahe.apply(nir), 0, 255).astype(np.uint8)
-
     return np.ascontiguousarray(clahe_img)
 
 
@@ -55,5 +55,29 @@ def apply_gauss(nir: np.ndarray, kernel_size: int) -> np.ndarray:
     applies gaussian blur to nir image
     """
     gauss_image = cv2.GaussianBlur(nir, (kernel_size, kernel_size), 0)
-
     return np.ascontiguousarray(gauss_image)
+
+
+def apply_bilateral(nir: np.ndarray, d: int, sigma_color: int, sigma_space: int) -> np.ndarray:
+    """
+    applies bilateral filter to nir image
+    """
+    bilateral_image = cv2.bilateralFilter(nir, d, sigma_color, sigma_space)
+    return np.ascontiguousarray(bilateral_image)
+
+
+def apply_median(nir: np.ndarray, kernel_size: int) -> np.ndarray:
+    """
+    applies median filter to nir image
+    """
+    median_image = cv2.medianBlur(nir, kernel_size)
+    return np.ascontiguousarray(median_image)
+
+
+def apply_morph_close(nir: np.ndarray, kernel_size: int) -> np.ndarray:
+    """
+    applies morphological close to nir image
+    """
+    kernel = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (kernel_size, kernel_size))
+    morph_close_nir = cv2.morphologyEx(nir, cv2.MORPH_CLOSE, kernel)
+    return np.ascontiguousarray(morph_close_nir)
