@@ -3,7 +3,6 @@ import numpy as np
 
 # PyQt modules for GUI, images and Qt core functionality
 from PyQt5 import QtWidgets, QtGui, QtCore
-from PyQt5.QtCore import pyqtSignal
 
 # Custom camera worker handling acquisition in a separate thread
 from camera_worker import CameraWorker
@@ -84,11 +83,6 @@ class CameraApp(QtWidgets.QWidget):
     - Handle camera errors
     - Cleanly shut down camera workers and the camera manager
     """
-
-    # Queued to HandSegmentationWorker thread (must not call worker slots directly from GUI).
-    _submit_rgb_for_seg = pyqtSignal(np.ndarray, object)
-    _submit_nir_for_seg = pyqtSignal(np.ndarray, object)
-    _request_seg_clear_mask = pyqtSignal()
 
     def __init__(self, cam_manager, parent=None):
         """
@@ -400,15 +394,6 @@ class CameraApp(QtWidgets.QWidget):
         self._seg_worker = HandSegmentationWorker()
         self._seg_worker.moveToThread(self._seg_thread)
         self._seg_thread.started.connect(self._seg_worker.start)
-        self._submit_rgb_for_seg.connect(
-            self._seg_worker.enqueue_rgb, QtCore.Qt.QueuedConnection
-        )
-        self._submit_nir_for_seg.connect(
-            self._seg_worker.enqueue_nir, QtCore.Qt.QueuedConnection
-        )
-        self._request_seg_clear_mask.connect(
-            self._seg_worker.clear_mask_state, QtCore.Qt.QueuedConnection
-        )
         self._seg_worker.rgb_preview_ready.connect(
             self._apply_rgb_preview, QtCore.Qt.QueuedConnection
         )
@@ -519,41 +504,33 @@ class CameraApp(QtWidgets.QWidget):
         """Re-run display from last RGB frame (e.g. after clearing background) without waiting for Cam1."""
         if self._last_frame_rgb is None:
             return
-        self._submit_rgb_for_seg.emit(
+        self._seg_worker.publish_rgb(
             np.ascontiguousarray(self._last_frame_rgb).copy(),
             self._segmentation_meta_rgb(),
         )
 
     def _segmentation_meta_rgb(self) -> dict:
-        bg = self._bg_rgb
-        if bg is not None:
-            bg = np.ascontiguousarray(bg).copy()
+        """Small dict only — background lives on HandSegmentationWorker (set_background)."""
         return {
             "crop1": {k: int(v) for k, v in self._crop1.items()},
             "crop2": {k: int(v) for k, v in self._crop2.items()},
-            "bg_rgb": bg,
             "diff_threshold": int(self.bg_diff_spin.value()),
             "overlay": self.hand_overlay_check.isChecked(),
             "projector": self.projector_overlay_button.isChecked(),
-            "need_mask": (
-                self.hand_overlay_check.isChecked()
-                or self.projector_overlay_button.isChecked()
-                or self._last_frame_nir is not None
-            ),
         }
 
     def _segmentation_meta_nir(self) -> dict:
         return {"crop2": {k: int(v) for k, v in self._crop2.items()}}
 
     def _on_seg_params_changed(self, *_args):
-        """Re-submit last frames when thresholds, overlay, crops, or projector mode change."""
+        """Push last frames when thresholds, overlay, crops, or projector mode change."""
         if self._last_frame_rgb is not None:
-            self._submit_rgb_for_seg.emit(
+            self._seg_worker.publish_rgb(
                 np.ascontiguousarray(self._last_frame_rgb).copy(),
                 self._segmentation_meta_rgb(),
             )
         if self._last_frame_nir is not None:
-            self._submit_nir_for_seg.emit(
+            self._seg_worker.publish_nir(
                 np.ascontiguousarray(self._last_frame_nir).copy(),
                 self._segmentation_meta_nir(),
             )
@@ -646,17 +623,17 @@ class CameraApp(QtWidgets.QWidget):
     def update_image1(self, frame: np.ndarray):
         """Update GUI image for camera 1 (RGB); frame is already 180°-corrected in the worker."""
         self._last_frame_rgb = np.ascontiguousarray(frame)
-        self._submit_rgb_for_seg.emit(frame, self._segmentation_meta_rgb())
+        self._seg_worker.publish_rgb(frame, self._segmentation_meta_rgb())
 
     def update_image2(self, frame: np.ndarray):
         """Update GUI image for camera 2 (NIR); frame is already 180°-corrected in the worker."""
         self._last_frame_nir = np.ascontiguousarray(frame)
-        self._submit_nir_for_seg.emit(frame, self._segmentation_meta_nir())
+        self._seg_worker.publish_nir(frame, self._segmentation_meta_nir())
 
     def _refresh_nir_preview(self):
         if self._last_frame_nir is None:
             return
-        self._submit_nir_for_seg.emit(
+        self._seg_worker.publish_nir(
             np.ascontiguousarray(self._last_frame_nir).copy(),
             self._segmentation_meta_nir(),
         )
@@ -677,6 +654,7 @@ class CameraApp(QtWidgets.QWidget):
             return
         if self._last_frame_rgb is not None:
             self._bg_rgb = np.ascontiguousarray(self._last_frame_rgb).copy()
+            self._seg_worker.set_background(self._bg_rgb)
         if self._last_frame_nir is not None:
             self._bg_nir = np.ascontiguousarray(self._last_frame_nir).copy()
         self._refresh_bg_status()
@@ -685,7 +663,7 @@ class CameraApp(QtWidgets.QWidget):
         self._bg_rgb = None
         self._bg_nir = None
         self._refresh_bg_status()
-        self._request_seg_clear_mask.emit()
+        self._seg_worker.clear_background()
         self._refresh_rgb_preview()
 
     def _refresh_bg_status(self):
