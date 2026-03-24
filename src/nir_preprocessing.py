@@ -9,7 +9,7 @@ import cv2
 # cv2.cvtColor, note the GUI path uses RGB order for multi-channel frames.
 
 
-def preprocess_nir(nir: np.ndarray, mask: np.ndarray, clip_limit: int = 40, grid_size: int = 8, gauss_kernel_size: int = 5) -> np.ndarray:
+def preprocess_nir(nir: np.ndarray, mask: np.ndarray, clip_limit: int = 4, grid_size: int =11, gauss_kernel_size: int = 13) -> np.ndarray:
     """
     `nir` is a normal image array (uint8), suitable as input to cv2 functions.
 
