@@ -28,7 +28,6 @@
 | 4 | Live-Vorschau des vorverarbeiteten NIR-Bildes in GUI integrieren (Marco)           |
 | 5 | Kameraparameter (Belichtung, FPS, Crop) über Config-Datei anpassbar machen (Marco) |
 | 6 | Bildregistrierung (Marco)                                                          |
-| 7 | Performance Issues (Marco)                                                         |
 
 ---
 
