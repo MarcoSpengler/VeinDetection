@@ -9,7 +9,7 @@ import cv2
 # cv2.cvtColor, note the GUI path uses RGB order for multi-channel frames.
 
 
-def preprocess_nir(nir: np.ndarray, clip_limit: int = 40, grid_size: int = 8) -> np.ndarray:
+def preprocess_nir(nir: np.ndarray, mask: np.ndarray, clip_limit: int = 40, grid_size: int = 8, gauss_kernel_size: int = 5) -> np.ndarray:
     """
     `nir` is a normal image array (uint8), suitable as input to cv2 functions.
 
@@ -18,12 +18,22 @@ def preprocess_nir(nir: np.ndarray, clip_limit: int = 40, grid_size: int = 8) ->
     """
 
     processed_nir = nir
-    processed_nir = apply_clahe(nir, clip_limit, grid_size)
+    processed_nir = apply_mask(processed_nir, mask)
+    processed_nir = apply_clahe(processed_nir, clip_limit, grid_size)
+    processed_nir = apply_gauss(processed_nir, gauss_kernel_size)
 
     return np.ascontiguousarray(processed_nir)
 
 
-def apply_clahe(nir: np.ndarray, clip_limit: int, grid_size: int):
+def apply_mask(nir: np.ndarray, mask: np.ndarray) -> np.ndarray:
+    """
+    applies mask to nir image to ignore non-area of interest pixels in future steps
+    """
+    # TODO: apply mask to nir image
+    return nir
+
+
+def apply_clahe(nir: np.ndarray, clip_limit: int, grid_size: int) -> np.ndarray:
     """
     applies clahe algorithm for contrast enhancement to nir image
     """
@@ -31,3 +41,12 @@ def apply_clahe(nir: np.ndarray, clip_limit: int, grid_size: int):
     clahe_img = np.clip(clahe.apply(nir), 0, 255).astype(np.uint8)
 
     return np.ascontiguousarray(clahe_img)
+
+
+def apply_gauss(nir: np.ndarray, kernel_size: int) -> np.ndarray:
+    """
+    applies gaussian blur to nir image
+    """
+    gauss_image = cv2.GaussianBlur(nir, (kernel_size, kernel_size), 0)
+
+    return np.ascontiguousarray(gauss_image)
