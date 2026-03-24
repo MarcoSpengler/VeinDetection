@@ -33,8 +33,9 @@ def apply_mask(nir: np.ndarray, mask: np.ndarray) -> np.ndarray:
     nir_x = nir.shape[1]
     nir_y = nir.shape[0]
     resized_mask = cv2.resize(mask, (nir_x, nir_y))
-    masked_nir = nir * resized_mask
-    return masked_nir
+    # Binary 0/255 mask; avoid uint8 multiply overflow (e.g. 200 * 255).
+    m = (resized_mask > 127).astype(np.float32)
+    return np.clip(nir.astype(np.float32) * m, 0, 255).astype(np.uint8)
 
 
 

@@ -5,7 +5,9 @@ import numpy as np
 from PyQt5 import QtWidgets, QtGui, QtCore
 
 # Custom camera worker handling acquisition in a separate thread
+from camera_calibration import CropRect, apply_crop
 from camera_worker import CameraWorker
+from hand_segmentation import segment_hand_from_background
 from nir_preprocessing import preprocess_nir
 from segmentation_worker import HandSegmentationWorker
 
@@ -647,11 +649,38 @@ class CameraApp(QtWidgets.QWidget):
         """Update GUI image for camera 1 (RGB); frame is already 180°-corrected in the worker."""
         self._last_frame_rgb = np.ascontiguousarray(frame)
         self._seg_worker.publish_rgb(frame, self._segmentation_meta_rgb())
+        if self._last_frame_nir is not None:
+            self._update_nir_label()
 
     def update_image2(self, frame: np.ndarray):
-        """Update GUI image for camera 2 (NIR); raw crop only (no RGB mask overlay)."""
+        """Update GUI image for camera 2 (NIR); raw crop unmasked; processed view uses RGB hand mask."""
         self._last_frame_nir = np.ascontiguousarray(frame)
         self._update_nir_label()
+
+    def _rgb_hand_mask_for_nir_preprocess(self, nir_hw: tuple) -> np.ndarray:
+        """
+        Same hand mask as RGB segmentation (bg diff + Cam1 crop), for NIR preprocess.
+
+        `preprocess_nir` resizes the mask to the NIR frame; when no mask is available,
+        use all-foreground so CLAHE/Gauss still run on the full NIR crop.
+        """
+        h, w = int(nir_hw[0]), int(nir_hw[1])
+        if (
+            self._last_frame_rgb is None
+            or self._bg_rgb is None
+            or self._last_frame_rgb.shape[:2] != self._bg_rgb.shape[:2]
+        ):
+            return np.full((h, w), 255, dtype=np.uint8)
+        seg = segment_hand_from_background(
+            np.ascontiguousarray(self._last_frame_rgb),
+            np.ascontiguousarray(self._bg_rgb),
+            diff_threshold=int(self.bg_diff_spin.value()),
+        )
+        crop_rect = CropRect.from_dict(self._crop1)
+        rgb_mask_cropped, _ = apply_crop(seg.mask, crop_rect)
+        if rgb_mask_cropped is None or rgb_mask_cropped.size == 0:
+            return np.full((h, w), 255, dtype=np.uint8)
+        return np.ascontiguousarray(rgb_mask_cropped)
 
     def _update_nir_label(self):
         if self._last_frame_nir is None:
@@ -662,9 +691,10 @@ class CameraApp(QtWidgets.QWidget):
         if cropped.size == 0:
             return
         self._set_label_nir(self.label_nir_raw, cropped)
+        mask = self._rgb_hand_mask_for_nir_preprocess(cropped.shape[:2])
         proc = preprocess_nir(
             np.ascontiguousarray(cropped),
-            np.zeros(cropped.shape[:2], dtype=np.uint8),
+            mask,
             int(self.nir_clip_spin.value()),
             int(self.nir_grid_spin.value()),
             int(self.nir_gauss_spin.value()),
@@ -694,6 +724,8 @@ class CameraApp(QtWidgets.QWidget):
         if self._last_frame_nir is not None:
             self._bg_nir = np.ascontiguousarray(self._last_frame_nir).copy()
         self._refresh_bg_status()
+        if self._last_frame_nir is not None:
+            self._update_nir_label()
 
     def _clear_background(self):
         self._bg_rgb = None
