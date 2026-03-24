@@ -43,5 +43,6 @@
       0
     ],
     "rotate_180": true
-  }
+  },
+  "overlap_homographies": null
 }
