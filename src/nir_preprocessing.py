@@ -6,7 +6,7 @@ import cv2
 # OpenCV `cv2` uses NumPy arrays as images: dtype uint8, shape (H, W) grayscale
 # or (H, W, 3) for color. That is exactly what the camera hands you after crop,
 # so you can use `nir` directly with cv2 (CLAHE, GaussianBlur, …). If you use
-# cv2.cvtColor, note the GUI path uses RGB order for multi-channel frames.
+# cv2.cvtColor, note the GUI path uses RGB order for multichannel frames.
 
 
 def preprocess_nir(nir: np.ndarray, mask: np.ndarray, clip_limit: int = 4, grid_size: int =11, gauss_kernel_size: int = 13) -> np.ndarray:
