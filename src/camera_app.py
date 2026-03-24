@@ -14,7 +14,6 @@ from hand_segmentation import (
     blend_rgb_mask_on_nir,
     mask_preview_rgb,
     segment_hand_from_background,
-    segment_hand_nir,
 )
 
 # Fullscreen projector window: screen index from QGuiApplication.screens() (0 = primary).
@@ -136,7 +135,7 @@ class CameraApp(QtWidgets.QWidget):
         self._last_frame_nir = None
         self._bg_rgb = None
         self._bg_nir = None
-        self._last_rgb_mask_cropped = None  # for RGB→NIR alignment preview
+        self._last_rgb_mask_cropped = None
 
         # ------------------------------------------------------------------
         # Control buttons for live view and recording
@@ -188,16 +187,8 @@ class CameraApp(QtWidgets.QWidget):
         self.projector_overlay_button = QtWidgets.QPushButton("Projektor-Fenster")
         self.projector_overlay_button.setCheckable(True)
         self.projector_overlay_button.setToolTip(
-            "Zweites Fenster nur mit Hand-Maske (grün auf grau), z. B. für Beamer-Anpassung. "
-            "Quelle wählen: NIR passt zur NIR-Kalibrierung; RGB zur sichtbaren Kamera."
-        )
-
-        self.projector_source_combo = QtWidgets.QComboBox()
-        self.projector_source_combo.addItems(["NIR-Maske", "RGB-Maske"])
-        self.projector_source_combo.setMinimumWidth(140)
-        self.projector_source_combo.setToolTip(
-            "Welche Segmentierung auf den Projektor geht. NIR: oft robuster, Rand/Crop wie Cam2. "
-            "RGB: näher am sichtbaren Bild (Cam1), kann andere Bildgröße haben."
+            "Zweites Fenster nur mit RGB-Hand-Maske (grün auf grau), "
+            "z. B. für Beamer-Anpassung."
         )
 
         self.projector_left_margin_slider = QtWidgets.QSpinBox()
@@ -210,24 +201,12 @@ class CameraApp(QtWidgets.QWidget):
         self.projector_left_margin_value_label = QtWidgets.QLabel()
         self._update_projector_margin_value_label()
 
-        self.rgb_mask_on_nir_check = QtWidgets.QCheckBox("RGB-Maske auf NIR (Vorschau)")
-        self.rgb_mask_on_nir_check.setToolTip(
-            "Zeigt die RGB-Segmentierung über dem NIR-Bild (Kalibrierung der seitlichen "
-            "Verschiebung zwischen RGB- und NIR-Kamera / Projektor). "
-            "Wenn aktiv: die NIR-eigene Hand-Maske wird hier nicht angezeigt — "
-            "dafür Häkchen bei „RGB-Maske auf NIR“ deaktivieren."
+        self.toggle_crop_button = QtWidgets.QPushButton("Cam-Crop anzeigen")
+        self.toggle_crop_button.setCheckable(True)
+        self.toggle_crop_button.setChecked(False)
+        self.toggle_crop_button.setToolTip(
+            "Crop-Slider ein-/ausblenden."
         )
-        self.rgb_nir_offset_slider = QtWidgets.QSlider(QtCore.Qt.Horizontal)
-        self.rgb_nir_offset_slider.setRange(-50, 50)
-        self.rgb_nir_offset_slider.setValue(0)
-        self.rgb_nir_offset_slider.setMinimumWidth(180)
-        self.rgb_nir_offset_slider.setToolTip(
-            "Horizontaler Versatz der RGB-Maske auf dem NIR-Bild (Pixel): "
-            "positiv = Maske nach rechts, negativ = nach links."
-        )
-        self.rgb_nir_offset_slider.setEnabled(False)
-        self.rgb_nir_offset_value_label = QtWidgets.QLabel("0 px")
-        self.rgb_nir_offset_value_label.setMinimumWidth(56)
 
         # ------------------------------------------------------------------
         # Unified button styling
@@ -267,6 +246,7 @@ class CameraApp(QtWidgets.QWidget):
             self.bg_capture_button,
             self.bg_clear_button,
             self.projector_overlay_button,
+            self.toggle_crop_button,
         ]:
             btn.setStyleSheet(button_style)
 
@@ -285,10 +265,8 @@ class CameraApp(QtWidgets.QWidget):
         self.start_record_button.clicked.connect(self.start_record)
         self.stop_record_button.clicked.connect(self.stop_record)
         self.projector_overlay_button.toggled.connect(self._on_projector_toggled)
-        self.projector_source_combo.currentIndexChanged.connect(self._on_projector_source_changed)
         self.projector_left_margin_slider.valueChanged.connect(self._on_projector_left_margin_changed)
-        self.rgb_mask_on_nir_check.toggled.connect(self._on_rgb_mask_on_nir_toggled)
-        self.rgb_nir_offset_slider.valueChanged.connect(self._on_rgb_nir_offset_changed)
+        self.toggle_crop_button.toggled.connect(self._on_toggle_crop_sliders)
         self.bg_capture_button.clicked.connect(self._capture_background)
         self.bg_clear_button.clicked.connect(self._clear_background)
 
@@ -306,8 +284,7 @@ class CameraApp(QtWidgets.QWidget):
         button_layout.addWidget(self.record_format_combo)
         button_layout.addWidget(self.hand_overlay_check)
         button_layout.addWidget(self.projector_overlay_button)
-        button_layout.addWidget(QtWidgets.QLabel("Projektor:"))
-        button_layout.addWidget(self.projector_source_combo)
+        button_layout.addWidget(self.toggle_crop_button)
         self.record_format_combo.currentTextChanged.connect(self._on_record_format_changed)
 
         bg_layout = QtWidgets.QHBoxLayout()
@@ -324,13 +301,6 @@ class CameraApp(QtWidgets.QWidget):
         projector_align_layout.addWidget(self.projector_left_margin_value_label)
         projector_align_layout.addStretch(1)
 
-        rgb_nir_align_layout = QtWidgets.QHBoxLayout()
-        rgb_nir_align_layout.addWidget(self.rgb_mask_on_nir_check)
-        rgb_nir_align_layout.addWidget(QtWidgets.QLabel("Versatz X:"))
-        rgb_nir_align_layout.addWidget(self.rgb_nir_offset_slider)
-        rgb_nir_align_layout.addWidget(self.rgb_nir_offset_value_label)
-        rgb_nir_align_layout.addStretch(1)
-
         # Horizontal layout for image displays
         image_layout = QtWidgets.QHBoxLayout()
         image_layout.addWidget(self.label1)
@@ -346,18 +316,17 @@ class CameraApp(QtWidgets.QWidget):
         crop_row.addLayout(self._crop_sliders_1)
         crop_row.addLayout(self._crop_sliders_2)
 
-        crop_container = QtWidgets.QWidget()
-        crop_container.setLayout(crop_row)
-        crop_container.setVisible(True)  # sliders hidden; defaults above still apply
+        self.crop_container = QtWidgets.QWidget()
+        self.crop_container.setLayout(crop_row)
+        self.crop_container.setVisible(False)
 
         # Main layout: buttons, images, crop (frames are already 180°-corrected in worker)
         main_layout = QtWidgets.QVBoxLayout()
         main_layout.addLayout(button_layout)
         main_layout.addLayout(bg_layout)
         main_layout.addLayout(projector_align_layout)
-        main_layout.addLayout(rgb_nir_align_layout)
         main_layout.addLayout(image_layout)
-        main_layout.addWidget(crop_container)
+        main_layout.addWidget(self.crop_container)
         self.setLayout(main_layout)
 
         # ------------------------------------------------------------------
@@ -593,11 +562,8 @@ class CameraApp(QtWidgets.QWidget):
         crop_rect = CropRect.from_dict(c)
         need_rgb_mask = (
             self.hand_overlay_check.isChecked()
-            or (
-                self.projector_overlay_button.isChecked()
-                and self._projector_source_is_rgb()
-            )
-            or self.rgb_mask_on_nir_check.isChecked()
+            or self.projector_overlay_button.isChecked()
+            or self._last_frame_nir is not None
         )
         rgb_mask_cropped = None
         if need_rgb_mask:
@@ -619,13 +585,12 @@ class CameraApp(QtWidgets.QWidget):
         else:
             self._set_label_image(self.label1, frame, crop_tuple)
 
-        # RGB often runs faster than NIR; re-blend so the NIR preview shows the latest
-        # RGB mask on the last NIR frame without waiting for the next Cam2 tick.
-        if self.rgb_mask_on_nir_check.isChecked() and self._last_frame_nir is not None:
+        # Keep NIR preview synced with the latest RGB segmentation.
+        if self._last_frame_nir is not None:
             self._redraw_rgb_mask_on_nir_only()
 
         if self.projector_overlay_button.isChecked() and self._projector_window is not None:
-            if rgb_mask_cropped is not None and self._projector_source_is_rgb():
+            if rgb_mask_cropped is not None:
                 self._projector_window.set_image_rgb(mask_preview_rgb(rgb_mask_cropped))
 
     def update_image2(self, frame: np.ndarray):
@@ -633,24 +598,9 @@ class CameraApp(QtWidgets.QWidget):
         self._last_frame_nir = np.ascontiguousarray(frame).copy()
         c = self._crop2
         crop_tuple = (c["left"], c["right"], c["top"], c["bottom"])
-        crop_rect = CropRect.from_dict(c)
-        need_nir_mask = self.hand_overlay_check.isChecked() or (
-            self.projector_overlay_button.isChecked() and not self._projector_source_is_rgb()
-        )
-        nir_mask_cropped = None
-        if need_nir_mask:
+        if self._last_rgb_mask_cropped is not None:
             try:
-                seg = self._segment_nir(frame)
-                nir_mask_cropped, _ = apply_crop(seg.mask, crop_rect)
-            except Exception as e:
-                print(f"[APP] Hand-Overlay NIR: {e}")
-
-        rgb_on_nir = (
-            self.rgb_mask_on_nir_check.isChecked()
-            and self._last_rgb_mask_cropped is not None
-        )
-        if rgb_on_nir:
-            try:
+                crop_rect = CropRect.from_dict(c)
                 fr, _ = apply_crop(frame, crop_rect)
                 if fr.size == 0:
                     self._set_label_image(self.label2, frame, crop_tuple)
@@ -661,32 +611,14 @@ class CameraApp(QtWidgets.QWidget):
                         self._last_rgb_mask_cropped,
                         fh,
                         fw,
-                        self.rgb_nir_offset_slider.value(),
+                        0,
                     )
                     self._set_label_rgb(self.label2, blended)
             except Exception as e:
                 print(f"[APP] RGB-Maske auf NIR: {e}")
                 self._set_label_image(self.label2, frame, crop_tuple)
-        elif need_nir_mask and nir_mask_cropped is not None:
-            try:
-                fr, _ = apply_crop(frame, crop_rect)
-                if self.hand_overlay_check.isChecked():
-                    if fr.ndim == 2:
-                        vis = np.stack([fr, fr, fr], axis=-1)
-                    else:
-                        vis = fr
-                    self._set_label_rgb(self.label2, blend_overlay_rgb(vis, nir_mask_cropped))
-                else:
-                    self._set_label_image(self.label2, frame, crop_tuple)
-            except Exception as e:
-                print(f"[APP] NIR preview: {e}")
-                self._set_label_image(self.label2, frame, crop_tuple)
         else:
             self._set_label_image(self.label2, frame, crop_tuple)
-
-        if self.projector_overlay_button.isChecked() and self._projector_window is not None:
-            if nir_mask_cropped is not None and not self._projector_source_is_rgb():
-                self._projector_window.set_image_rgb(mask_preview_rgb(nir_mask_cropped))
 
     def _refresh_nir_preview(self):
         if self._last_frame_nir is None:
@@ -694,10 +626,9 @@ class CameraApp(QtWidgets.QWidget):
         self.update_image2(self._last_frame_nir)
 
     def _redraw_rgb_mask_on_nir_only(self):
-        """Re-blend RGB mask on last NIR frame (no NIR re-segmentation); used for offset slider and RGB updates."""
+        """Re-blend RGB mask on last NIR frame (no extra segmentation)."""
         if (
-            not self.rgb_mask_on_nir_check.isChecked()
-            or self._last_rgb_mask_cropped is None
+            self._last_rgb_mask_cropped is None
             or self._last_frame_nir is None
         ):
             return
@@ -714,19 +645,17 @@ class CameraApp(QtWidgets.QWidget):
                 self._last_rgb_mask_cropped,
                 fh,
                 fw,
-                self.rgb_nir_offset_slider.value(),
+                0,
             )
             self._set_label_rgb(self.label2, blended)
         except Exception as e:
             print(f"[APP] RGB-Maske auf NIR (Vorschau): {e}")
 
-    def _on_rgb_nir_offset_changed(self, value: int):
-        self.rgb_nir_offset_value_label.setText(f"{int(value)} px")
-        self._redraw_rgb_mask_on_nir_only()
-
-    def _on_rgb_mask_on_nir_toggled(self, checked: bool):
-        self.rgb_nir_offset_slider.setEnabled(checked)
-        self._refresh_nir_preview()
+    def _on_toggle_crop_sliders(self, checked: bool):
+        self.crop_container.setVisible(bool(checked))
+        self.toggle_crop_button.setText(
+            "Cam-Crop ausblenden" if checked else "Cam-Crop anzeigen"
+        )
 
     def _segment_rgb(self, frame: np.ndarray):
         if self._bg_rgb is not None and self._bg_rgb.shape[:2] == frame.shape[:2]:
@@ -735,10 +664,6 @@ class CameraApp(QtWidgets.QWidget):
             )
         h, w = frame.shape[:2]
         return HandSegmentationResult(mask=np.zeros((h, w), dtype=np.uint8), contour=None)
-
-    def _segment_nir(self, frame: np.ndarray):
-        # NIR: outline (Canny) + morph close + fill largest contour — not absdiff vs bg.
-        return segment_hand_nir(frame)
 
     def _capture_background(self):
         if self._last_frame_rgb is None and self._last_frame_nir is None:
@@ -827,21 +752,11 @@ class CameraApp(QtWidgets.QWidget):
         )
         label.setPixmap(pix)
 
-    def _projector_source_is_rgb(self) -> bool:
-        return self.projector_source_combo.currentIndex() == 1
-
     def _update_projector_window_title(self):
         w = self._projector_window
         if w is None:
             return
-        w.setWindowTitle(
-            "Projektor: Hand-Maske (RGB)"
-            if self._projector_source_is_rgb()
-            else "Projektor: Hand-Maske (NIR)"
-        )
-
-    def _on_projector_source_changed(self, _index: int):
-        self._update_projector_window_title()
+        w.setWindowTitle("Projektor: Hand-Maske (RGB)")
 
     def _update_projector_margin_value_label(self):
         v = self.projector_left_margin_slider.value()
