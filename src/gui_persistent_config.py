@@ -39,6 +39,11 @@ def _path() -> Path:
     return root / "vein-segmentation" / "camera_gui.json"
 
 
+def config_file_path() -> str:
+    """Absolute path to the JSON file (for UI messages)."""
+    return str(_path().resolve())
+
+
 def _merge(base: dict, patch: dict) -> None:
     for k, v in patch.items():
         if k not in base:
@@ -63,12 +68,14 @@ def load_gui_config() -> dict:
     return c
 
 
-def save_gui_config(c: dict) -> None:
+def save_gui_config(c: dict) -> bool:
     p = _path()
     try:
         p.parent.mkdir(parents=True, exist_ok=True)
         with open(p, "w", encoding="utf-8") as f:
             json.dump(c, f, indent=2)
             f.write("\n")
-    except OSError as e:
-        print(f"[GUI config] save failed: {e}")
+        return True
+    except (OSError, TypeError, ValueError) as e:
+        print(f"[GUI config] save failed ({p}): {e}")
+        return False

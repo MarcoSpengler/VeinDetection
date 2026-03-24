@@ -8,7 +8,7 @@ from PyQt5 import QtWidgets, QtGui, QtCore
 # Custom camera worker handling acquisition in a separate thread
 from camera_calibration import CropRect, apply_crop
 from camera_worker import CameraWorker
-from gui_persistent_config import load_gui_config, save_gui_config
+from gui_persistent_config import config_file_path, load_gui_config, save_gui_config
 from hand_segmentation import segment_hand_from_background
 from nir_preprocessing import preprocess_nir
 from segmentation_worker import HandSegmentationWorker
@@ -242,6 +242,12 @@ class CameraApp(QtWidgets.QWidget):
             "Crop-Slider ein-/ausblenden."
         )
 
+        self.save_settings_button = QtWidgets.QPushButton("Einstellungen speichern")
+        self.save_settings_button.setToolTip(
+            "Crops, NIR-Parameter, Fenstergröße u. a. als Standard speichern "
+            f"({config_file_path()})."
+        )
+
         # ------------------------------------------------------------------
         # Unified button styling
         # ------------------------------------------------------------------
@@ -281,6 +287,7 @@ class CameraApp(QtWidgets.QWidget):
             self.bg_clear_button,
             self.projector_overlay_button,
             self.toggle_crop_button,
+            self.save_settings_button,
         ]:
             btn.setStyleSheet(button_style)
 
@@ -303,6 +310,7 @@ class CameraApp(QtWidgets.QWidget):
         self.toggle_crop_button.toggled.connect(self._on_toggle_crop_sliders)
         self.bg_capture_button.clicked.connect(self._capture_background)
         self.bg_clear_button.clicked.connect(self._clear_background)
+        self.save_settings_button.clicked.connect(self._on_save_settings_clicked)
 
         # ------------------------------------------------------------------
         # Layout configuration
@@ -319,6 +327,7 @@ class CameraApp(QtWidgets.QWidget):
         button_layout.addWidget(self.hand_overlay_check)
         button_layout.addWidget(self.projector_overlay_button)
         button_layout.addWidget(self.toggle_crop_button)
+        button_layout.addWidget(self.save_settings_button)
         self.record_format_combo.currentTextChanged.connect(self._on_record_format_changed)
 
         bg_layout = QtWidgets.QHBoxLayout()
@@ -466,6 +475,40 @@ class CameraApp(QtWidgets.QWidget):
         self.bg_diff_spin.valueChanged.connect(self._on_seg_params_changed)
         self.hand_overlay_check.stateChanged.connect(self._on_seg_params_changed)
         self.projector_overlay_button.toggled.connect(self._on_seg_params_changed)
+
+    def _on_save_settings_clicked(self):
+        ok, err = self._persist_gui_settings()
+        if ok:
+            QtWidgets.QMessageBox.information(
+                self,
+                "Einstellungen",
+                f"Gespeichert unter:\n{config_file_path()}",
+            )
+        else:
+            QtWidgets.QMessageBox.critical(
+                self,
+                "Einstellungen",
+                f"Speichern fehlgeschlagen:\n{err}",
+            )
+
+    def _persist_gui_settings(self):
+        """
+        Write current GUI state to disk.
+
+        Returns
+        -------
+        (ok, err_msg) : (bool, str)
+            err_msg is empty on success.
+        """
+        try:
+            data = self._gui_config_dict()
+        except Exception as e:
+            msg = str(e)
+            print(f"[GUI config] build dict failed: {msg}")
+            return False, msg
+        if save_gui_config(data):
+            return True, ""
+        return False, f"Konnte Datei nicht schreiben (siehe Konsole).\n{config_file_path()}"
 
     def _gui_config_dict(self) -> dict:
         geo = self.geometry()
@@ -882,8 +925,6 @@ class CameraApp(QtWidgets.QWidget):
         Ensure proper shutdown of camera threads and the camera manager
         when the application window is closed.
         """
-        save_gui_config(self._gui_config_dict())
-
         try:
             self.cam_thread1.stop_record()
             self.cam_thread2.stop_record()
