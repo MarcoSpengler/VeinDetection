@@ -94,6 +94,7 @@ class CameraWorker(QObject):
     _sig_start_record = pyqtSignal()
     _sig_stop_record = pyqtSignal()
     _sig_init = pyqtSignal()
+    _sig_shutdown = pyqtSignal()
     _sig_set_auto_exp = pyqtSignal()
 
     def __init__(self, cam, cam_id: int, parent=None, dir=None, config=None):
@@ -162,6 +163,7 @@ class CameraWorker(QObject):
         self._sig_stop_live.connect(self._stop_live_impl, Qt.QueuedConnection)
         self._sig_start_record.connect(self._start_record_impl, Qt.QueuedConnection)
         self._sig_stop_record.connect(self._stop_record_impl, Qt.QueuedConnection)
+        self._sig_shutdown.connect(self._shutdown_impl, Qt.QueuedConnection)
 
         # Thread-start hook
         self._thread.started.connect(self._on_thread_started)
@@ -342,6 +344,11 @@ class CameraWorker(QObject):
         """Request recording stop."""
         self._sig_stop_record.emit()
 
+    def shutdown(self):
+        """Request full worker shutdown and stop thread event loop."""
+        self._sig_shutdown.emit()
+        self._thread.quit()
+
     def set_file_path(self, directory: str, ext: str = "raw"):
         """
         Set the output path for recorded files.
@@ -422,6 +429,29 @@ class CameraWorker(QObject):
                 self._recording = False
         except Exception as e:
             self.error_occurred.emit(f"stop_record: {e}")
+
+    @pyqtSlot()
+    def _shutdown_impl(self):
+        """Stop recording/live/capture and detach callback for safe teardown."""
+        try:
+            self._live_enabled = False
+            if self._timer is not None:
+                self._timer.stop()
+            self._queue.clear()
+            if self._recording:
+                if self._record_ext == "raw":
+                    self.cam.stop_recording()
+                self._recording = False
+            if self._capturing:
+                self.cam.stop_capturing()
+                self._capturing = False
+            try:
+                self.cam.unbind_callback()
+            except Exception:
+                pass
+            self._cb_ref = None
+        except Exception as e:
+            self.error_occurred.emit(f"shutdown: {e}")
 
     # ------------------------------------------------------------------
     # Frame emission
