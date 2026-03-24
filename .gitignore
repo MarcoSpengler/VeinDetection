@@ -19,3 +19,6 @@ docs/latex_documentation/out
 *.upb
 
 src/__pycache__
+
+#Jetbrains stuff
+.idea
