@@ -203,16 +203,16 @@ class CameraApp(QtWidgets.QWidget):
         # NIR preprocessing (e.g. CLAHE): clip limit & tile grid
         self.nir_clip_spin = QtWidgets.QSpinBox()
         self.nir_clip_spin.setRange(1, 100)
-        self.nir_clip_spin.setValue(40)
+        self.nir_clip_spin.setValue(4)
         self.nir_clip_spin.setToolTip("CLAHE Clip-Limit (Kontrastbegrenzung).")
         self.nir_grid_spin = QtWidgets.QSpinBox()
         self.nir_grid_spin.setRange(2, 64)
-        self.nir_grid_spin.setValue(8)
+        self.nir_grid_spin.setValue(11)
         self.nir_grid_spin.setToolTip("CLAHE Kachel-Raster (Breite/Höhe in Zellen).")
         self.nir_gauss_spin = QtWidgets.QSpinBox()
         self.nir_gauss_spin.setRange(1, 31)
         self.nir_gauss_spin.setSingleStep(2)
-        self.nir_gauss_spin.setValue(5)
+        self.nir_gauss_spin.setValue(13)
         self.nir_gauss_spin.setToolTip(
             "GaussianBlur-Kernel (ungerade Kantenlänge; bei geradem Wert wird intern aufgerundet)."
         )
