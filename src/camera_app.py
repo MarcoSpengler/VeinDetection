@@ -1,21 +1,13 @@
 import os
 import numpy as np
-import time
-from datetime import datetime  # currently unused in this file
 
 # PyQt modules for GUI, images and Qt core functionality
 from PyQt5 import QtWidgets, QtGui, QtCore
+from PyQt5.QtCore import pyqtSignal
 
 # Custom camera worker handling acquisition in a separate thread
 from camera_worker import CameraWorker
-from camera_calibration import CropRect, apply_crop
-from hand_segmentation import (
-    HandSegmentationResult,
-    blend_overlay_rgb,
-    blend_rgb_mask_on_nir,
-    mask_preview_rgb,
-    segment_hand_from_background,
-)
+from segmentation_worker import HandSegmentationWorker
 
 # Fullscreen projector window: screen index from QGuiApplication.screens() (0 = primary).
 # Use 1 when the projector is the second monitor; falls back to 0 if only one screen exists.
@@ -93,6 +85,11 @@ class CameraApp(QtWidgets.QWidget):
     - Cleanly shut down camera workers and the camera manager
     """
 
+    # Queued to HandSegmentationWorker thread (must not call worker slots directly from GUI).
+    _submit_rgb_for_seg = pyqtSignal(np.ndarray, object)
+    _submit_nir_for_seg = pyqtSignal(np.ndarray, object)
+    _request_seg_clear_mask = pyqtSignal()
+
     def __init__(self, cam_manager, parent=None):
         """
         Initialize the GUI with an existing camera manager.
@@ -137,10 +134,6 @@ class CameraApp(QtWidgets.QWidget):
         self._last_frame_nir = None
         self._bg_rgb = None
         self._bg_nir = None
-        self._last_rgb_mask_cropped = None
-        self._ui_min_interval_s = 1.0 / 15.0
-        self._last_ui_ts_rgb = 0.0
-        self._last_ui_ts_nir = 0.0
 
         # ------------------------------------------------------------------
         # Control buttons for live view and recording
@@ -400,6 +393,36 @@ class CameraApp(QtWidgets.QWidget):
             config=config2,
         )
 
+        # ------------------------------------------------------------------
+        # Hand segmentation + preview blending (image processing pipeline thread)
+        # ------------------------------------------------------------------
+        self._seg_thread = QtCore.QThread()
+        self._seg_worker = HandSegmentationWorker()
+        self._seg_worker.moveToThread(self._seg_thread)
+        self._seg_thread.started.connect(self._seg_worker.start)
+        self._submit_rgb_for_seg.connect(
+            self._seg_worker.enqueue_rgb, QtCore.Qt.QueuedConnection
+        )
+        self._submit_nir_for_seg.connect(
+            self._seg_worker.enqueue_nir, QtCore.Qt.QueuedConnection
+        )
+        self._request_seg_clear_mask.connect(
+            self._seg_worker.clear_mask_state, QtCore.Qt.QueuedConnection
+        )
+        self._seg_worker.rgb_preview_ready.connect(
+            self._apply_rgb_preview, QtCore.Qt.QueuedConnection
+        )
+        self._seg_worker.projector_preview_ready.connect(
+            self._apply_projector_preview, QtCore.Qt.QueuedConnection
+        )
+        self._seg_worker.nir_preview_ready.connect(
+            self._apply_nir_preview, QtCore.Qt.QueuedConnection
+        )
+        self._seg_worker.error_occurred.connect(
+            self._on_seg_error, QtCore.Qt.QueuedConnection
+        )
+        self._seg_thread.start()
+
         # Set base file path and format for saving frames
         self._apply_record_format()
 
@@ -419,6 +442,10 @@ class CameraApp(QtWidgets.QWidget):
         self._live_on = False
         self._rec_on = False
         self._update_buttons()
+
+        self.bg_diff_spin.valueChanged.connect(self._on_seg_params_changed)
+        self.hand_overlay_check.stateChanged.connect(self._on_seg_params_changed)
+        self.projector_overlay_button.toggled.connect(self._on_seg_params_changed)
 
     def _apply_record_format(self):
         """Apply current record format (Raw/PNG) to both camera workers."""
@@ -476,6 +503,7 @@ class CameraApp(QtWidgets.QWidget):
 
             def on_val(val, s=side):
                 crop_dict[s] = int(val)
+                self._on_seg_params_changed()
 
             self._link_slider_spin_int(slider, spin, on_val)
             row.addWidget(name)
@@ -491,7 +519,63 @@ class CameraApp(QtWidgets.QWidget):
         """Re-run display from last RGB frame (e.g. after clearing background) without waiting for Cam1."""
         if self._last_frame_rgb is None:
             return
-        self.update_image1(self._last_frame_rgb)
+        self._submit_rgb_for_seg.emit(
+            np.ascontiguousarray(self._last_frame_rgb).copy(),
+            self._segmentation_meta_rgb(),
+        )
+
+    def _segmentation_meta_rgb(self) -> dict:
+        bg = self._bg_rgb
+        if bg is not None:
+            bg = np.ascontiguousarray(bg).copy()
+        return {
+            "crop1": {k: int(v) for k, v in self._crop1.items()},
+            "crop2": {k: int(v) for k, v in self._crop2.items()},
+            "bg_rgb": bg,
+            "diff_threshold": int(self.bg_diff_spin.value()),
+            "overlay": self.hand_overlay_check.isChecked(),
+            "projector": self.projector_overlay_button.isChecked(),
+            "need_mask": (
+                self.hand_overlay_check.isChecked()
+                or self.projector_overlay_button.isChecked()
+                or self._last_frame_nir is not None
+            ),
+        }
+
+    def _segmentation_meta_nir(self) -> dict:
+        return {"crop2": {k: int(v) for k, v in self._crop2.items()}}
+
+    def _on_seg_params_changed(self, *_args):
+        """Re-submit last frames when thresholds, overlay, crops, or projector mode change."""
+        if self._last_frame_rgb is not None:
+            self._submit_rgb_for_seg.emit(
+                np.ascontiguousarray(self._last_frame_rgb).copy(),
+                self._segmentation_meta_rgb(),
+            )
+        if self._last_frame_nir is not None:
+            self._submit_nir_for_seg.emit(
+                np.ascontiguousarray(self._last_frame_nir).copy(),
+                self._segmentation_meta_nir(),
+            )
+
+    def _apply_rgb_preview(self, rgb: np.ndarray):
+        if rgb.size == 0:
+            return
+        self._set_label_rgb(self.label1, rgb)
+
+    def _apply_nir_preview(self, rgb: np.ndarray):
+        if rgb.size == 0:
+            return
+        self._set_label_rgb(self.label2, rgb)
+
+    def _apply_projector_preview(self, rgb: np.ndarray):
+        if rgb.size == 0:
+            return
+        if self.projector_overlay_button.isChecked() and self._projector_window is not None:
+            self._projector_window.set_image_rgb(rgb)
+
+    def _on_seg_error(self, msg: str):
+        print(f"[SEG] {msg}")
 
     # ------------------------------------------------------------------
     # Helper function to update button states
@@ -562,121 +646,26 @@ class CameraApp(QtWidgets.QWidget):
     def update_image1(self, frame: np.ndarray):
         """Update GUI image for camera 1 (RGB); frame is already 180°-corrected in the worker."""
         self._last_frame_rgb = np.ascontiguousarray(frame)
-        now = time.perf_counter()
-        if (now - self._last_ui_ts_rgb) < self._ui_min_interval_s:
-            return
-        self._last_ui_ts_rgb = now
-        c = self._crop1
-        crop_tuple = (c["left"], c["right"], c["top"], c["bottom"])
-        crop_rect = CropRect.from_dict(c)
-        need_rgb_mask = (
-            self.hand_overlay_check.isChecked()
-            or self.projector_overlay_button.isChecked()
-            or self._last_frame_nir is not None
-        )
-        rgb_mask_cropped = None
-        if need_rgb_mask:
-            try:
-                seg = self._segment_rgb(frame)
-                fr, _ = apply_crop(frame, crop_rect)
-                rgb_mask_cropped, _ = apply_crop(seg.mask, crop_rect)
-                self._last_rgb_mask_cropped = np.ascontiguousarray(rgb_mask_cropped)
-                if self.hand_overlay_check.isChecked():
-                    if fr.ndim == 3 and fr.shape[2] == 3:
-                        self._set_label_rgb(self.label1, blend_overlay_rgb(fr, rgb_mask_cropped))
-                    else:
-                        self._set_label_image(self.label1, frame, crop_tuple)
-                else:
-                    self._set_label_image(self.label1, frame, crop_tuple)
-            except Exception as e:
-                print(f"[APP] Hand-Overlay RGB: {e}")
-                self._set_label_image(self.label1, frame, crop_tuple)
-        else:
-            self._set_label_image(self.label1, frame, crop_tuple)
-
-        # Keep NIR preview synced with the latest RGB segmentation.
-        if self._last_frame_nir is not None:
-            self._redraw_rgb_mask_on_nir_only()
-
-        if self.projector_overlay_button.isChecked() and self._projector_window is not None:
-            if rgb_mask_cropped is not None:
-                self._projector_window.set_image_rgb(mask_preview_rgb(rgb_mask_cropped))
+        self._submit_rgb_for_seg.emit(frame, self._segmentation_meta_rgb())
 
     def update_image2(self, frame: np.ndarray):
         """Update GUI image for camera 2 (NIR); frame is already 180°-corrected in the worker."""
         self._last_frame_nir = np.ascontiguousarray(frame)
-        now = time.perf_counter()
-        if (now - self._last_ui_ts_nir) < self._ui_min_interval_s:
-            return
-        self._last_ui_ts_nir = now
-        c = self._crop2
-        crop_tuple = (c["left"], c["right"], c["top"], c["bottom"])
-        if self._last_rgb_mask_cropped is not None:
-            try:
-                crop_rect = CropRect.from_dict(c)
-                fr, _ = apply_crop(frame, crop_rect)
-                if fr.size == 0:
-                    self._set_label_image(self.label2, frame, crop_tuple)
-                else:
-                    fh, fw = int(fr.shape[0]), int(fr.shape[1])
-                    blended = blend_rgb_mask_on_nir(
-                        fr,
-                        self._last_rgb_mask_cropped,
-                        fh,
-                        fw,
-                        0,
-                    )
-                    self._set_label_rgb(self.label2, blended)
-            except Exception as e:
-                print(f"[APP] RGB-Maske auf NIR: {e}")
-                self._set_label_image(self.label2, frame, crop_tuple)
-        else:
-            self._set_label_image(self.label2, frame, crop_tuple)
+        self._submit_nir_for_seg.emit(frame, self._segmentation_meta_nir())
 
     def _refresh_nir_preview(self):
         if self._last_frame_nir is None:
             return
-        self.update_image2(self._last_frame_nir)
-
-    def _redraw_rgb_mask_on_nir_only(self):
-        """Re-blend RGB mask on last NIR frame (no extra segmentation)."""
-        if (
-            self._last_rgb_mask_cropped is None
-            or self._last_frame_nir is None
-        ):
-            return
-        c = self._crop2
-        crop_rect = CropRect.from_dict(c)
-        frame = self._last_frame_nir
-        try:
-            fr, _ = apply_crop(frame, crop_rect)
-            if fr.size == 0:
-                return
-            fh, fw = int(fr.shape[0]), int(fr.shape[1])
-            blended = blend_rgb_mask_on_nir(
-                fr,
-                self._last_rgb_mask_cropped,
-                fh,
-                fw,
-                0,
-            )
-            self._set_label_rgb(self.label2, blended)
-        except Exception as e:
-            print(f"[APP] RGB-Maske auf NIR (Vorschau): {e}")
+        self._submit_nir_for_seg.emit(
+            np.ascontiguousarray(self._last_frame_nir).copy(),
+            self._segmentation_meta_nir(),
+        )
 
     def _on_toggle_crop_sliders(self, checked: bool):
         self.crop_container.setVisible(bool(checked))
         self.toggle_crop_button.setText(
             "Cam-Crop ausblenden" if checked else "Cam-Crop anzeigen"
         )
-
-    def _segment_rgb(self, frame: np.ndarray):
-        if self._bg_rgb is not None and self._bg_rgb.shape[:2] == frame.shape[:2]:
-            return segment_hand_from_background(
-                frame, self._bg_rgb, diff_threshold=self.bg_diff_spin.value()
-            )
-        h, w = frame.shape[:2]
-        return HandSegmentationResult(mask=np.zeros((h, w), dtype=np.uint8), contour=None)
 
     def _capture_background(self):
         if self._last_frame_rgb is None and self._last_frame_nir is None:
@@ -696,6 +685,7 @@ class CameraApp(QtWidgets.QWidget):
         self._bg_rgb = None
         self._bg_nir = None
         self._refresh_bg_status()
+        self._request_seg_clear_mask.emit()
         self._refresh_rgb_preview()
 
     def _refresh_bg_status(self):
@@ -708,50 +698,6 @@ class CameraApp(QtWidgets.QWidget):
             self.bg_status_label.setText("Hintergrund: " + "+".join(parts))
         else:
             self.bg_status_label.setText("Hintergrund: —")
-
-    @staticmethod
-    def _set_label_image(label: QtWidgets.QLabel, frame: np.ndarray, crop=(0, 0, 0, 0)):
-        """
-        Convert to QPixmap, crop, scale, and display.
-        Frames arrive already oriented (180° applied in CameraWorker).
-
-        Parameters
-        ----------
-        label : QLabel
-            Target label for displaying the image.
-        frame : ndarray
-            Image data from the camera.
-        crop : tuple of int
-            (left, right, top, bottom) pixels to remove from each side.
-        """
-        left, right, top, bottom = crop
-
-        if frame.size == 0:
-            return
-
-        h, w = frame.shape[:2]
-        if left or right or top or bottom:
-            left = min(left, w - 1)
-            right = min(right, w - 1)
-            top = min(top, h - 1)
-            bottom = min(bottom, h - 1)
-            x0 = int(left)
-            x1 = int(w - right)
-            y0 = int(top)
-            y1 = int(h - bottom)
-            if x1 > x0 and y1 > y0:
-                frame = frame[y0:y1, x0:x1]
-
-        pix = QtGui.QPixmap.fromImage(_numpy_to_qimage(frame))
-
-        # Scale to fit label
-        pix = pix.scaled(
-            label.size(),
-            QtCore.Qt.KeepAspectRatio,
-            QtCore.Qt.SmoothTransformation
-        )
-
-        label.setPixmap(pix)
 
     @staticmethod
     def _set_label_rgb(label: QtWidgets.QLabel, rgb: np.ndarray):
@@ -839,6 +785,14 @@ class CameraApp(QtWidgets.QWidget):
 
             self.cam_thread1.stop_live()
             self.cam_thread2.stop_live()
+
+            QtCore.QMetaObject.invokeMethod(
+                self._seg_worker,
+                "stop",
+                QtCore.Qt.BlockingQueuedConnection,
+            )
+            self._seg_thread.quit()
+            self._seg_thread.wait(3000)
 
             self.cam_thread1.shutdown()
             self.cam_thread2.shutdown()
