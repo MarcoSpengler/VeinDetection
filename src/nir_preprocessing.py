@@ -21,9 +21,9 @@ def preprocess_nir(nir: np.ndarray, mask: np.ndarray, clip_limit: int = 4, grid_
 
     processed_nir = nir
     processed_nir = apply_mask(processed_nir, mask)
-    processed_nir = apply_clahe(processed_nir, clip_limit, grid_size)
     processed_nir = apply_gauss(processed_nir, gauss_kernel_size)
     processed_nir = apply_clahe(processed_nir, clip_limit, grid_size)
+    processed_nir = apply_gauss(processed_nir, gauss_kernel_size)
 
     return np.ascontiguousarray(processed_nir)
 
