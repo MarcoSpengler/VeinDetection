@@ -200,6 +200,18 @@ class CameraApp(QtWidgets.QWidget):
         self.projector_left_margin_value_label = QtWidgets.QLabel()
         self._update_projector_margin_value_label()
 
+        # NIR preprocessing (e.g. CLAHE): clip limit & tile grid
+        self.nir_clip_spin = QtWidgets.QSpinBox()
+        self.nir_clip_spin.setRange(1, 100)
+        self.nir_clip_spin.setValue(40)
+        self.nir_clip_spin.setToolTip("CLAHE Clip-Limit (Kontrastbegrenzung).")
+        self.nir_grid_spin = QtWidgets.QSpinBox()
+        self.nir_grid_spin.setRange(2, 64)
+        self.nir_grid_spin.setValue(8)
+        self.nir_grid_spin.setToolTip("CLAHE Kachel-Raster (Breite/Höhe in Zellen).")
+        self.nir_clip_spin.valueChanged.connect(self._refresh_nir_preview)
+        self.nir_grid_spin.valueChanged.connect(self._refresh_nir_preview)
+
         self.toggle_crop_button = QtWidgets.QPushButton("Cam-Crop anzeigen")
         self.toggle_crop_button.setCheckable(True)
         self.toggle_crop_button.setChecked(False)
@@ -300,6 +312,13 @@ class CameraApp(QtWidgets.QWidget):
         projector_align_layout.addWidget(self.projector_left_margin_value_label)
         projector_align_layout.addStretch(1)
 
+        nir_pre_layout = QtWidgets.QHBoxLayout()
+        nir_pre_layout.addWidget(QtWidgets.QLabel("NIR Clip-Limit:"))
+        nir_pre_layout.addWidget(self.nir_clip_spin)
+        nir_pre_layout.addWidget(QtWidgets.QLabel("NIR Raster:"))
+        nir_pre_layout.addWidget(self.nir_grid_spin)
+        nir_pre_layout.addStretch(1)
+
         # Horizontal layout for image displays
         image_layout = QtWidgets.QHBoxLayout()
         image_layout.addWidget(self.label_rgb)
@@ -325,6 +344,7 @@ class CameraApp(QtWidgets.QWidget):
         main_layout.addLayout(button_layout)
         main_layout.addLayout(bg_layout)
         main_layout.addLayout(projector_align_layout)
+        main_layout.addLayout(nir_pre_layout)
         main_layout.addLayout(image_layout)
         main_layout.addWidget(self.crop_container)
         self.setLayout(main_layout)
@@ -632,7 +652,11 @@ class CameraApp(QtWidgets.QWidget):
         if cropped.size == 0:
             return
         self._set_label_nir(self.label_nir_raw, cropped)
-        proc = preprocess_nir(np.ascontiguousarray(cropped))
+        proc = preprocess_nir(
+            np.ascontiguousarray(cropped),
+            int(self.nir_clip_spin.value()),
+            int(self.nir_grid_spin.value()),
+        )
         self._set_label_nir(self.label_nir_proc, proc)
 
     def _refresh_nir_preview(self):
