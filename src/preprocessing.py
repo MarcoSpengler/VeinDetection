@@ -20,3 +20,8 @@ clahe_img = np.clip(clahe.apply(image_bw) + 30, 0, 255).astype(np.uint8)
 _, threshold_img = cv2.threshold(image_bw, 155, 255, cv2.THRESH_BINARY)
 display_image("Ordinary Threshold", threshold_img)
 display_image("CLAHE Image", clahe_img)
+
+npframe = np.random.randint(low=0, high=255, size=(500, 600, 1))
+npclahe = cv2.createCLAHE(clipLimit=5)
+npclahe_img = np.clip(npclahe.apply(npframe) + 30, 0, 255).astype(np.uint8)
+display_image(npclahe_img)
