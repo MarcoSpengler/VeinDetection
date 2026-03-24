@@ -6,6 +6,7 @@ from PyQt5 import QtWidgets, QtGui, QtCore
 
 # Custom camera worker handling acquisition in a separate thread
 from camera_worker import CameraWorker
+from nir_preprocessing import preprocess_nir
 from segmentation_worker import HandSegmentationWorker
 
 # Fullscreen projector window: screen index from QGuiApplication.screens() (0 = primary).
@@ -100,18 +101,26 @@ class CameraApp(QtWidgets.QWidget):
         # Window configuration
         self.setWindowTitle("Kamera GUI")
         self.setStyleSheet("background-color: #A7C7E7;")
-        self.resize(1920, 780)
+        self.resize(1960, 780)
 
         # ------------------------------------------------------------------
-        # Image display labels for the two camera streams
+        # Image display: RGB | NIR raw (SDK) | NIR processed (CLAHE, etc.)
         # ------------------------------------------------------------------
-        self.label1 = QtWidgets.QLabel("Kein Bild")
-        self.label1.setFixedSize(940, 720)
-        self.label1.setStyleSheet("border: 2px white")
+        preview_w, preview_h = 620, 720
+        self.label_rgb = QtWidgets.QLabel("Kein Bild")
+        self.label_rgb.setFixedSize(preview_w, preview_h)
+        self.label_rgb.setStyleSheet("border: 2px white")
+        self.label_rgb.setToolTip("RGB (Cam 1)")
 
-        self.label2 = QtWidgets.QLabel("Kein Bild")
-        self.label2.setFixedSize(940, 720)
-        self.label2.setStyleSheet("border: 2px white")
+        self.label_nir_raw = QtWidgets.QLabel("Kein Bild")
+        self.label_nir_raw.setFixedSize(preview_w, preview_h)
+        self.label_nir_raw.setStyleSheet("border: 2px white")
+        self.label_nir_raw.setToolTip("NIR unverarbeitet (Cam 2)")
+
+        self.label_nir_proc = QtWidgets.QLabel("Kein Bild")
+        self.label_nir_proc.setFixedSize(preview_w, preview_h)
+        self.label_nir_proc.setStyleSheet("border: 2px white")
+        self.label_nir_proc.setToolTip("NIR nach Vorverarbeitung (z. B. CLAHE)")
 
         # ------------------------------------------------------------------
         # Crop/offset (pixels from each side) for alignment with projector.
@@ -293,8 +302,9 @@ class CameraApp(QtWidgets.QWidget):
 
         # Horizontal layout for image displays
         image_layout = QtWidgets.QHBoxLayout()
-        image_layout.addWidget(self.label1)
-        image_layout.addWidget(self.label2)
+        image_layout.addWidget(self.label_rgb)
+        image_layout.addWidget(self.label_nir_raw)
+        image_layout.addWidget(self.label_nir_proc)
 
         # ------------------------------------------------------------------
         # Crop sliders: 4 per camera (left, right, top, bottom), value in px
@@ -526,7 +536,7 @@ class CameraApp(QtWidgets.QWidget):
     def _apply_rgb_preview(self, rgb: np.ndarray):
         if rgb.size == 0:
             return
-        self._set_label_rgb(self.label1, rgb)
+        self._set_label_rgb(self.label_rgb, rgb)
 
     def _apply_projector_preview(self, rgb: np.ndarray):
         if rgb.size == 0:
@@ -618,7 +628,12 @@ class CameraApp(QtWidgets.QWidget):
             return
         c = self._crop2
         crop_tuple = (c["left"], c["right"], c["top"], c["bottom"])
-        self._set_label_nir(self.label2, self._last_frame_nir, crop_tuple)
+        cropped = self._crop_nir_frame(self._last_frame_nir, crop_tuple)
+        if cropped.size == 0:
+            return
+        self._set_label_nir(self.label_nir_raw, cropped)
+        proc = preprocess_nir(np.ascontiguousarray(cropped))
+        self._set_label_nir(self.label_nir_proc, proc)
 
     def _refresh_nir_preview(self):
         self._update_nir_label()
@@ -676,23 +691,30 @@ class CameraApp(QtWidgets.QWidget):
         label.setPixmap(pix)
 
     @staticmethod
-    def _set_label_nir(label: QtWidgets.QLabel, frame: np.ndarray, crop=(0, 0, 0, 0)):
-        """Crop full-sensor NIR to label, grayscale → RGB for display."""
+    def _crop_nir_frame(frame: np.ndarray, crop=(0, 0, 0, 0)) -> np.ndarray:
+        """Apply Cam2 crop (left, right, top, bottom) to a full-sensor NIR frame."""
         left, right, top, bottom = crop
         if frame.size == 0:
-            return
+            return frame
         h, w = frame.shape[:2]
         if left or right or top or bottom:
-            left = min(left, w - 1)
-            right = min(right, w - 1)
-            top = min(top, h - 1)
-            bottom = min(bottom, h - 1)
-            x0 = int(left)
-            x1 = int(w - right)
-            y0 = int(top)
-            y1 = int(h - bottom)
+            left = min(int(left), w - 1)
+            right = min(int(right), w - 1)
+            top = min(int(top), h - 1)
+            bottom = min(int(bottom), h - 1)
+            x0 = left
+            x1 = w - right
+            y0 = top
+            y1 = h - bottom
             if x1 > x0 and y1 > y0:
-                frame = frame[y0:y1, x0:x1]
+                return np.ascontiguousarray(frame[y0:y1, x0:x1])
+        return np.ascontiguousarray(frame)
+
+    @staticmethod
+    def _set_label_nir(label: QtWidgets.QLabel, frame: np.ndarray):
+        """Display NIR (already cropped or full frame), grayscale → RGB for QLabel."""
+        if frame.size == 0:
+            return
         if frame.ndim == 2:
             vis = np.stack([frame, frame, frame], axis=-1)
         elif frame.ndim == 3 and frame.shape[2] >= 3:
