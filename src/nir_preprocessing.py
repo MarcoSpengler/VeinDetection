@@ -9,7 +9,7 @@ import cv2
 # cv2.cvtColor, note the GUI path uses RGB order for multi-channel frames.
 
 
-def preprocess_nir(nir: np.ndarray, mask: np.ndarray, clip_limit: int = 40, grid_size: int = 8, gauss_kernel_size: int = 5) -> np.ndarray:
+def preprocess_nir(nir: np.ndarray, mask: np.ndarray, clip_limit: int = 4, grid_size: int = 8, gauss_kernel_size: int = 5) -> np.ndarray:
     """
     `nir` is a normal image array (uint8), suitable as input to cv2 functions.
 
@@ -47,6 +47,9 @@ def apply_gauss(nir: np.ndarray, kernel_size: int) -> np.ndarray:
     """
     applies gaussian blur to nir image
     """
-    gauss_image = cv2.GaussianBlur(nir, (kernel_size, kernel_size), 0)
+    k = max(1, int(kernel_size))
+    if k % 2 == 0:
+        k += 1
+    gauss_image = cv2.GaussianBlur(nir, (k, k), 0)
 
     return np.ascontiguousarray(gauss_image)

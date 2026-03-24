@@ -209,8 +209,16 @@ class CameraApp(QtWidgets.QWidget):
         self.nir_grid_spin.setRange(2, 64)
         self.nir_grid_spin.setValue(8)
         self.nir_grid_spin.setToolTip("CLAHE Kachel-Raster (Breite/Höhe in Zellen).")
+        self.nir_gauss_spin = QtWidgets.QSpinBox()
+        self.nir_gauss_spin.setRange(1, 31)
+        self.nir_gauss_spin.setSingleStep(2)
+        self.nir_gauss_spin.setValue(5)
+        self.nir_gauss_spin.setToolTip(
+            "GaussianBlur-Kernel (ungerade Kantenlänge; bei geradem Wert wird intern aufgerundet)."
+        )
         self.nir_clip_spin.valueChanged.connect(self._refresh_nir_preview)
         self.nir_grid_spin.valueChanged.connect(self._refresh_nir_preview)
+        self.nir_gauss_spin.valueChanged.connect(self._refresh_nir_preview)
 
         self.toggle_crop_button = QtWidgets.QPushButton("Cam-Crop anzeigen")
         self.toggle_crop_button.setCheckable(True)
@@ -317,6 +325,8 @@ class CameraApp(QtWidgets.QWidget):
         nir_pre_layout.addWidget(self.nir_clip_spin)
         nir_pre_layout.addWidget(QtWidgets.QLabel("NIR Raster:"))
         nir_pre_layout.addWidget(self.nir_grid_spin)
+        nir_pre_layout.addWidget(QtWidgets.QLabel("NIR Gauss:"))
+        nir_pre_layout.addWidget(self.nir_gauss_spin)
         nir_pre_layout.addStretch(1)
 
         # Horizontal layout for image displays
@@ -654,8 +664,10 @@ class CameraApp(QtWidgets.QWidget):
         self._set_label_nir(self.label_nir_raw, cropped)
         proc = preprocess_nir(
             np.ascontiguousarray(cropped),
+            np.zeros(cropped.shape[:2], dtype=np.uint8),
             int(self.nir_clip_spin.value()),
             int(self.nir_grid_spin.value()),
+            int(self.nir_gauss_spin.value()),
         )
         self._set_label_nir(self.label_nir_proc, proc)
 
