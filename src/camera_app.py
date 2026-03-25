@@ -16,6 +16,7 @@ from projector_overlap_calibration import (
 from gui_persistent_config import config_file_path, load_gui_config, save_gui_config
 from hand_segmentation import segment_hand_from_background
 from nir_preprocessing import preprocess_nir
+from processing_pipeline import extract_veins
 from segmentation_worker import HandSegmentationWorker
 
 
@@ -822,7 +823,8 @@ class CameraApp(QtWidgets.QWidget):
             int(self.nir_grid_spin.value()),
             int(self.nir_gauss_spin.value()),
         )
-        self._set_label_nir(self.label_nir_proc, proc)
+        veins = extract_veins(proc)
+        self._set_label_nir(self.label_nir_proc, veins if veins is not None else proc)
 
     def _refresh_nir_preview(self):
         self._update_nir_label()
