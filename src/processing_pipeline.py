@@ -45,12 +45,17 @@ def process_images(nir: np.ndarray, mask: np.ndarray, frangi_sigmas=None, meijer
     if frangi_sigmas is None:
         frangi_sigmas = [4]
 
-    f, m, s, ms, fsm = apply_tube_filters(preprocessed_nir, frangi_sigmas, meijering_sigmas, sato_sigmas, scale_step,
+    f, m, s, ms, fms = apply_tube_filters(preprocessed_nir, frangi_sigmas, meijering_sigmas, sato_sigmas, scale_step,
                                         alpha, beta, gamma)
 
+    frangi_mask = (f > threshold).astype(np.float32)
+    meijering_mask = (m > threshold).astype(np.float32)
+    sato_mask = (s > threshold).astype(np.float32)
+    fms_mask = (ms > threshold).astype(np.float32)
+    ms_mask = (fms > threshold).astype(np.float32)
 
-    return np.ascontiguousarray(fr), np.ascontiguousarray(me), np.ascontiguousarray(sa), np.ascontiguousarray(
-        sm), np.ascontiguousarray(fsm)
+    return np.ascontiguousarray(frangi_mask), np.ascontiguousarray(meijering_mask), np.ascontiguousarray(sato_mask), np.ascontiguousarray(
+        fms_mask), np.ascontiguousarray(ms_mask)
 
 
 def mask_to_image (mask: np.ndarray) -> np.ndarray:
@@ -64,11 +69,11 @@ def mask_to_image (mask: np.ndarray) -> np.ndarray:
 image = cv2.imread("../save_dir/cam2/marco_nir.png")
 image = cv2.cvtColor(image, cv2.COLOR_BGR2GRAY)
 mask = np.full_like(image, 255, dtype=np.uint8)
-frangi, meijering, sato, sm, fsm = process_images(image, mask, frangi_sigmas=[4])
+frangi, meijering, sato, fsm, sm = process_images(image, mask, frangi_sigmas=[4])
 image = preprocess_nir(image, mask)
-cv2.imwrite("../save_dir/processed_images/frangi.png", frangi)
-cv2.imwrite("../save_dir/processed_images/meijering.png", meijering)
-cv2.imwrite("../save_dir/processed_images/sato.png", sato)
+cv2.imwrite("../save_dir/processed_images/frangi.png", mask_to_image(frangi))
+cv2.imwrite("../save_dir/processed_images/meijering.png", mask_to_image(meijering))
+cv2.imwrite("../save_dir/processed_images/sato.png", mask_to_image(sato))
 cv2.imwrite("../save_dir/processed_images/input.png", image)
-cv2.imwrite("../save_dir/processed_images/sm.png", sm)
-cv2.imwrite("../save_dir/processed_images/fsm.png", fsm)
+cv2.imwrite("../save_dir/processed_images/sm.png", mask_to_image(sm))
+cv2.imwrite("../save_dir/processed_images/fsm.png", mask_to_image(fsm))

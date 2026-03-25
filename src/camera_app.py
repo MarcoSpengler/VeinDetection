@@ -15,7 +15,7 @@ from projector_overlap_calibration import (
 )
 from gui_persistent_config import config_file_path, load_gui_config, save_gui_config
 from hand_segmentation import segment_hand_from_background
-from nir_preprocessing import preprocess_nir
+from processing_pipeline import process_images
 from segmentation_worker import HandSegmentationWorker
 
 
@@ -815,7 +815,7 @@ class CameraApp(QtWidgets.QWidget):
             return
         self._set_label_nir(self.label_nir_raw, cropped)
         mask = self._rgb_hand_mask_for_nir_preprocess(cropped.shape[:2])
-        proc = preprocess_nir(
+        proc = process_images(
             np.ascontiguousarray(cropped),
             mask,
             int(self.nir_clip_spin.value()),
