@@ -29,6 +29,32 @@ def _numpy_to_qimage(frame: np.ndarray) -> QtGui.QImage:
     return QtGui.QImage(a.data, w, h, bpl, fmt).copy()
 
 
+def _nir_preview_with_mask_overlay(nir_gray: np.ndarray, mask01: np.ndarray) -> np.ndarray:
+    """RGB uint8 preview for QLabel (runs in pipeline thread or GUI)."""
+    g = np.ascontiguousarray(nir_gray, dtype=np.uint8)
+    if g.ndim == 3:
+        g = np.ascontiguousarray(g[:, :, 0])
+    m_u8 = (np.clip(mask01.astype(np.float64), 0.0, 1.0) * 255.0).astype(np.uint8)
+    rgb = np.stack([g, g, g], axis=-1)
+    return blend_overlay_rgb(rgb, m_u8, color_rgb=(0, 255, 100), alpha=0.35)
+
+
+class NirPipelineWorker(QtCore.QObject):
+    """Runs ``process_images`` off the GUI thread (Frangi / filters can take seconds)."""
+
+    preview_ready = QtCore.pyqtSignal(np.ndarray)
+    error_occurred = QtCore.pyqtSignal(str)
+
+    @QtCore.pyqtSlot(np.ndarray, np.ndarray, object)
+    def run(self, nir_u8: np.ndarray, mask: np.ndarray, kwargs: dict):
+        try:
+            vein_mask = process_images(nir_u8, mask, **kwargs)
+            vis = _nir_preview_with_mask_overlay(nir_u8, vein_mask)
+            self.preview_ready.emit(np.ascontiguousarray(vis))
+        except Exception as e:
+            self.error_occurred.emit(str(e))
+
+
 class ProjectorOverlayWindow(QtWidgets.QWidget):
     """Separate top-level window for the mask only (move to second monitor / projector)."""
 
@@ -95,6 +121,8 @@ class CameraApp(QtWidgets.QWidget):
     """
     Main GUI for controlling and displaying two cameras.
 
+    Heavy NIR vein processing runs in :class:`NirPipelineWorker` so the GUI thread stays responsive.
+
     Responsibilities:
     - Construct the graphical user interface
     - Start/stop live camera streaming
@@ -103,6 +131,8 @@ class CameraApp(QtWidgets.QWidget):
     - Handle camera errors
     - Cleanly shut down camera workers and the camera manager
     """
+
+    _request_nir_pipeline = QtCore.pyqtSignal(np.ndarray, np.ndarray, object)
 
     def __init__(self, cam_manager, parent=None):
         """
@@ -153,7 +183,7 @@ class CameraApp(QtWidgets.QWidget):
         self.label_nir_proc.setFixedSize(preview_w, preview_h)
         self.label_nir_proc.setStyleSheet("border: 2px white")
         self.label_nir_proc.setToolTip(
-            "NIR-Rohbild mit gewählter Venen-Maske (Parameter unten)."
+            "Ergebnis nach „NIR einfrieren & verarbeiten“ (kein Live-Processing)."
         )
 
         # ------------------------------------------------------------------
@@ -174,6 +204,9 @@ class CameraApp(QtWidgets.QWidget):
         self._last_frame_nir = None
         self._bg_rgb = None
         self._bg_nir = None
+        # Einzelbild-Test: eingefrorene Vollbilder (Pipeline läuft nicht live)
+        self._test_nir_full = None
+        self._test_rgb_full = None
 
         # ------------------------------------------------------------------
         # Control buttons for live view and recording
@@ -395,6 +428,16 @@ class CameraApp(QtWidgets.QWidget):
             f"({config_file_path()})."
         )
 
+        self.nir_test_capture_button = QtWidgets.QPushButton("NIR einfrieren & verarbeiten")
+        self.nir_test_capture_button.setToolTip(
+            "Aktuelle Live-Frames (NIR, optional RGB für Hand-Maske) einmal speichern "
+            "und die Pipeline ausführen. Kein kontinuierliches Live-Processing."
+        )
+        self.nir_test_clear_button = QtWidgets.QPushButton("Test zurücksetzen")
+        self.nir_test_clear_button.setToolTip(
+            "Eingefrorenes Einzelbild verwerfen; NIR-Maske-Vorschau leeren."
+        )
+
         # ------------------------------------------------------------------
         # Unified button styling
         # ------------------------------------------------------------------
@@ -436,6 +479,8 @@ class CameraApp(QtWidgets.QWidget):
             self.charuco_overlap_button,
             self.toggle_crop_button,
             self.save_settings_button,
+            self.nir_test_capture_button,
+            self.nir_test_clear_button,
         ]:
             btn.setStyleSheet(button_style)
 
@@ -460,6 +505,8 @@ class CameraApp(QtWidgets.QWidget):
         self.bg_capture_button.clicked.connect(self._capture_background)
         self.bg_clear_button.clicked.connect(self._clear_background)
         self.save_settings_button.clicked.connect(self._on_save_settings_clicked)
+        self.nir_test_capture_button.clicked.connect(self._on_nir_test_capture)
+        self.nir_test_clear_button.clicked.connect(self._on_nir_test_clear)
 
         # ------------------------------------------------------------------
         # Layout configuration
@@ -497,6 +544,8 @@ class CameraApp(QtWidgets.QWidget):
         nir_mask_row = QtWidgets.QHBoxLayout()
         nir_mask_row.addWidget(QtWidgets.QLabel("NIR-Vorschau: Maske"))
         nir_mask_row.addWidget(self.nir_mask_combo)
+        nir_mask_row.addWidget(self.nir_test_capture_button)
+        nir_mask_row.addWidget(self.nir_test_clear_button)
         nir_mask_row.addStretch(1)
 
         nir_pre_inner = QtWidgets.QWidget()
@@ -644,6 +693,28 @@ class CameraApp(QtWidgets.QWidget):
             self._on_seg_error, QtCore.Qt.QueuedConnection
         )
         self._seg_thread.start()
+
+        # NIR vein pipeline (Frangi, etc.) off the GUI thread — avoids freezes / crashes from blocking the event loop
+        self._nir_pipeline_busy = False
+        self._nir_rerun_pending = False
+        self._nir_preview_timer = QtCore.QTimer(self)
+        self._nir_preview_timer.setSingleShot(True)
+        self._nir_preview_timer.setInterval(220)
+        self._nir_preview_timer.timeout.connect(self._emit_nir_pipeline_job)
+
+        self._nir_pipeline_thread = QtCore.QThread(self)
+        self._nir_pipeline_worker = NirPipelineWorker()
+        self._nir_pipeline_worker.moveToThread(self._nir_pipeline_thread)
+        self._nir_pipeline_worker.preview_ready.connect(
+            self._on_nir_preview_ready, QtCore.Qt.QueuedConnection
+        )
+        self._nir_pipeline_worker.error_occurred.connect(
+            self._on_nir_preview_error, QtCore.Qt.QueuedConnection
+        )
+        self._request_nir_pipeline.connect(
+            self._nir_pipeline_worker.run, QtCore.Qt.QueuedConnection
+        )
+        self._nir_pipeline_thread.start()
 
         # Set base file path and format for saving frames
         self._apply_record_format()
@@ -861,7 +932,8 @@ class CameraApp(QtWidgets.QWidget):
                 self._segmentation_meta_rgb(),
             )
         if self._last_frame_nir is not None:
-            self._update_nir_label()
+            self._update_nir_raw_preview()
+            self._schedule_processed_nir_preview()
 
     def _apply_rgb_preview(self, rgb: np.ndarray):
         if rgb.size == 0:
@@ -951,26 +1023,39 @@ class CameraApp(QtWidgets.QWidget):
             self._update_nir_label()
 
     def update_image2(self, frame: np.ndarray):
-        """Update GUI image for camera 2 (NIR); raw crop unmasked; processed view uses RGB hand mask."""
+        """Update GUI image for camera 2 (NIR); raw crop updates live; mask preview is Einzelbild-only."""
         self._last_frame_nir = np.ascontiguousarray(frame)
         self._update_nir_label()
 
-    def _rgb_hand_mask_for_nir_preprocess(self, nir_hw: tuple) -> np.ndarray:
+    def _rgb_hand_mask_for_nir_preprocess(
+        self,
+        nir_hw: tuple,
+        rgb_frame=None,
+        *,
+        freeze_rgb: bool = False,
+    ) -> np.ndarray:
         """
         Same hand mask as RGB segmentation (bg diff + Cam1 crop), for NIR preprocess.
 
         `preprocess_nir` resizes the mask to the NIR frame; when no mask is available,
         use all-foreground so CLAHE/Gauss still run on the full NIR crop.
+
+        If ``freeze_rgb`` is True, only ``rgb_frame`` is used (no fallback to live RGB);
+        when it is None, the mask is all-foreground.
         """
         h, w = int(nir_hw[0]), int(nir_hw[1])
+        if freeze_rgb:
+            rgb_src = rgb_frame
+        else:
+            rgb_src = rgb_frame if rgb_frame is not None else self._last_frame_rgb
         if (
-            self._last_frame_rgb is None
+            rgb_src is None
             or self._bg_rgb is None
-            or self._last_frame_rgb.shape[:2] != self._bg_rgb.shape[:2]
+            or rgb_src.shape[:2] != self._bg_rgb.shape[:2]
         ):
             return np.full((h, w), 255, dtype=np.uint8)
         seg = segment_hand_from_background(
-            np.ascontiguousarray(self._last_frame_rgb),
+            np.ascontiguousarray(rgb_src),
             np.ascontiguousarray(self._bg_rgb),
             diff_threshold=int(self.bg_diff_spin.value()),
         )
@@ -1016,16 +1101,62 @@ class CameraApp(QtWidgets.QWidget):
             "mask_type": int(self.nir_mask_combo.currentIndex()),
         }
 
-    @staticmethod
-    def _nir_preview_with_mask_overlay(nir_gray: np.ndarray, mask01: np.ndarray) -> np.ndarray:
-        g = np.ascontiguousarray(nir_gray, dtype=np.uint8)
-        if g.ndim == 3:
-            g = np.ascontiguousarray(g[:, :, 0])
-        m_u8 = (np.clip(mask01.astype(np.float64), 0.0, 1.0) * 255.0).astype(np.uint8)
-        rgb = np.stack([g, g, g], axis=-1)
-        return blend_overlay_rgb(rgb, m_u8, color_rgb=(0, 255, 100), alpha=0.35)
+    def _snapshot_nir_pipeline_inputs(self):
+        """Return (nir_u8, hand_mask, kwargs) or None. Uses only frozen test frames (GUI thread)."""
+        if self._test_nir_full is None:
+            return None
+        c = self._crop2
+        crop_tuple = (c["left"], c["right"], c["top"], c["bottom"])
+        cropped = self._crop_nir_frame(self._test_nir_full, crop_tuple)
+        if cropped.size == 0:
+            return None
+        try:
+            mask = self._rgb_hand_mask_for_nir_preprocess(
+                cropped.shape[:2],
+                rgb_frame=self._test_rgb_full,
+                freeze_rgb=True,
+            )
+        except Exception as e:
+            print(f"[NIR] hand mask: {e}")
+            return None
+        nir_u8 = np.ascontiguousarray(cropped)
+        if nir_u8.ndim == 3:
+            nir_u8 = np.ascontiguousarray(nir_u8[:, :, 0])
+        return nir_u8, mask, self._nir_pipeline_kwargs()
 
-    def _update_nir_label(self):
+    def _emit_nir_pipeline_job(self):
+        """Debounced entry point; forwards a snapshot to :class:`NirPipelineWorker`."""
+        if self._nir_pipeline_busy:
+            self._nir_rerun_pending = True
+            return
+        snap = self._snapshot_nir_pipeline_inputs()
+        if snap is None:
+            return
+        nir_u8, mask, kwargs = snap
+        self._nir_pipeline_busy = True
+        self._request_nir_pipeline.emit(
+            np.ascontiguousarray(nir_u8),
+            np.ascontiguousarray(mask),
+            dict(kwargs),
+        )
+
+    def _on_nir_preview_ready(self, vis: np.ndarray):
+        self._nir_pipeline_busy = False
+        if self._test_nir_full is None:
+            return
+        self._set_label_nir(self.label_nir_proc, vis)
+        if self._nir_rerun_pending:
+            self._nir_rerun_pending = False
+            self._emit_nir_pipeline_job()
+
+    def _on_nir_preview_error(self, msg: str):
+        print(f"[NIR pipeline] {msg}")
+        self._nir_pipeline_busy = False
+        if self._nir_rerun_pending:
+            self._nir_rerun_pending = False
+            self._emit_nir_pipeline_job()
+
+    def _update_nir_raw_preview(self):
         if self._last_frame_nir is None:
             return
         c = self._crop2
@@ -1034,20 +1165,46 @@ class CameraApp(QtWidgets.QWidget):
         if cropped.size == 0:
             return
         self._set_label_nir(self.label_nir_raw, cropped)
-        mask = self._rgb_hand_mask_for_nir_preprocess(cropped.shape[:2])
-        nir_u8 = np.ascontiguousarray(cropped)
-        if nir_u8.ndim == 3:
-            nir_u8 = np.ascontiguousarray(nir_u8[:, :, 0])
-        try:
-            vein_mask = process_images(nir_u8, mask, **self._nir_pipeline_kwargs())
-        except Exception as e:
-            print(f"[NIR pipeline] {e}")
+
+    def _schedule_processed_nir_preview(self):
+        """Re-run pipeline on frozen test frame (debounced) when parameters change."""
+        if self._test_nir_full is None:
             return
-        vis = self._nir_preview_with_mask_overlay(nir_u8, vein_mask)
-        self._set_label_nir(self.label_nir_proc, vis)
+        self._nir_preview_timer.stop()
+        self._nir_preview_timer.start(220)
+
+    def _update_nir_label(self):
+        """Live: only update raw NIR crop; processed mask is single-shot via button."""
+        self._update_nir_raw_preview()
 
     def _refresh_nir_preview(self):
-        self._update_nir_label()
+        self._update_nir_raw_preview()
+        self._schedule_processed_nir_preview()
+
+    def _on_nir_test_capture(self):
+        if self._last_frame_nir is None:
+            QtWidgets.QMessageBox.warning(
+                self,
+                "Einzelbild",
+                "Kein NIR-Bild. Bitte „Start Live“ und kurz warten.",
+            )
+            return
+        self._test_nir_full = np.ascontiguousarray(self._last_frame_nir).copy()
+        self._test_rgb_full = (
+            np.ascontiguousarray(self._last_frame_rgb).copy()
+            if self._last_frame_rgb is not None
+            else None
+        )
+        self._nir_preview_timer.stop()
+        self._emit_nir_pipeline_job()
+
+    def _on_nir_test_clear(self):
+        self._test_nir_full = None
+        self._test_rgb_full = None
+        self._nir_rerun_pending = False
+        self._nir_pipeline_busy = False
+        self.label_nir_proc.clear()
+        self.label_nir_proc.setText("Kein Einzelbild")
 
     def _on_toggle_crop_sliders(self, checked: bool):
         self.crop_container.setVisible(bool(checked))
@@ -1070,7 +1227,8 @@ class CameraApp(QtWidgets.QWidget):
             self._bg_nir = np.ascontiguousarray(self._last_frame_nir).copy()
         self._refresh_bg_status()
         if self._last_frame_nir is not None:
-            self._update_nir_label()
+            self._update_nir_raw_preview()
+            self._schedule_processed_nir_preview()
 
     def _clear_background(self):
         self._bg_rgb = None
@@ -1311,6 +1469,9 @@ class CameraApp(QtWidgets.QWidget):
             )
             self._seg_thread.quit()
             self._seg_thread.wait(3000)
+
+            self._nir_pipeline_thread.quit()
+            self._nir_pipeline_thread.wait(5000)
 
             self.cam_thread1.shutdown()
             self.cam_thread2.shutdown()
