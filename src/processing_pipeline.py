@@ -79,6 +79,7 @@ def preprocess_nir(nir: np.ndarray, segmentation_mask: np.ndarray, clahe_clip_li
     processed_nir = apply_morph_close(processed_nir, morph_close_kernel_size)
     processed_nir = apply_gauss(processed_nir, gauss_kernel_size, gauss_std)
     processed_nir = apply_2dfilter(processed_nir)
+    processed_nir = np.clip(((1-hair_mask) * processed_nir), 0, 255).astype(np.uint8)
     processed_nir = inpaint_hair(processed_nir, hair_mask)
     processed_nir = apply_clahe(processed_nir, clahe_clip_limit, clahe_grid_size)
     processed_nir = apply_bilateral(processed_nir, bilateral_d, bilateral_sigma_color, bilateral_sigma_space)
@@ -115,21 +116,18 @@ def refine_binary_vein_mask(bin_u8: np.ndarray, close_k: int, min_component_area
     return out
 
 
-def inpaint_hair(nir: np.ndarray, hair_mask: np.ndarray | None) -> np.ndarray:
+def inpaint_hair(nir: np.ndarray, hair_mask: np.ndarray) -> np.ndarray:
     """
     Replace hair pixels with inpainted skin-like values so CLAHE tiles are not driven by hair contrast.
     hair_mask: same H×W as nir; >0.5 marks hair (already limited to hand / ROI if caller applies that).
     """
-    if hair_mask is None:
+
+    inpaint_mask = (hair_mask > 0.5).astype(np.uint8) * 255
+
+    if int(inpaint_mask.max()) == 0:
         return nir
-    h, w = nir.shape[:2]
-    hm = hair_mask
-    if hm.shape[:2] != (h, w):
-        hm = cv2.resize(hm.astype(np.float32), (w, h), interpolation=cv2.INTER_NEAREST)
-    mask_u8 = (hm > 0.5).astype(np.uint8) * 255
-    if int(mask_u8.max()) == 0:
-        return nir
-    return cv2.inpaint(nir, mask_u8, 3, cv2.INPAINT_TELEA)
+
+    return cv2.inpaint(nir, inpaint_mask, 3, cv2.INPAINT_TELEA)
 
 
 def generate_hair_mask(nir: np.ndarray, threshold: float = 0.2, dilate_iters: int = 1, kernel_size=3) -> np.ndarray:
@@ -213,9 +211,9 @@ if __name__ == "__main__":
     im = cv2.imread("../save_dir/cam2/marco_nir.png")
     im = cv2.cvtColor(im, cv2.COLOR_BGR2GRAY)
     seg = np.full_like(im, 255, dtype=np.uint8)
-    vm = process_images(im, seg, mask_type=2, sigma=2, vein_threshold=0.1)
+    vm = process_images(im, seg, mask_type=1, sigma=2, vein_threshold=0.1)
     hm = generate_hair_mask(im)
     im = preprocess_nir(im, seg)
     cv2.imwrite("../save_dir/processed_images/vein_mask.png", mask_to_image(vm))
     cv2.imwrite("../save_dir/processed_images/hair_mask.png", mask_to_image(hm))
-    cv2.imwrite("../save_dir/processed_images/processed_image.png", im)
+    cv2.imwrite("../save_dir/processed_images/processed_image2.png", im)
