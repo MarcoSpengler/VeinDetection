@@ -299,16 +299,11 @@ class CameraApp(QtWidgets.QWidget):
         self.nir_gauss_spin.setToolTip(
             "GaussianBlur-Kernel (ungerade Kantenlänge)."
         )
-        self.nir_gauss_std_x_spin = QtWidgets.QDoubleSpinBox()
-        self.nir_gauss_std_x_spin.setRange(0.1, 50.0)
-        self.nir_gauss_std_x_spin.setDecimals(2)
-        self.nir_gauss_std_x_spin.setSingleStep(0.5)
-        self.nir_gauss_std_x_spin.setValue(float(g["nir_gauss_std_x"]))
-        self.nir_gauss_std_y_spin = QtWidgets.QDoubleSpinBox()
-        self.nir_gauss_std_y_spin.setRange(0.1, 50.0)
-        self.nir_gauss_std_y_spin.setDecimals(2)
-        self.nir_gauss_std_y_spin.setSingleStep(0.5)
-        self.nir_gauss_std_y_spin.setValue(float(g["nir_gauss_std_y"]))
+        self.nir_gauss_std_spin = QtWidgets.QDoubleSpinBox()
+        self.nir_gauss_std_spin.setRange(0.1, 50.0)
+        self.nir_gauss_std_spin.setDecimals(2)
+        self.nir_gauss_std_spin.setSingleStep(0.5)
+        self.nir_gauss_std_spin.setValue(float(g.get("nir_gauss_std", 1.0)))
         self.nir_morph_close_spin = QtWidgets.QSpinBox()
         self.nir_morph_close_spin.setRange(1, 31)
         self.nir_morph_close_spin.setSingleStep(2)
@@ -329,14 +324,9 @@ class CameraApp(QtWidgets.QWidget):
         self.nir_bilateral_sigma_space_spin.setRange(1, 200)
         self.nir_bilateral_sigma_space_spin.setValue(int(g["nir_bilateral_sigma_space"]))
 
-        self.nir_frangi_min_spin = QtWidgets.QSpinBox()
-        self.nir_frangi_min_spin.setRange(1, 20)
-        self.nir_frangi_min_spin.setValue(int(g["nir_frangi_sigma_min"]))
-        self.nir_frangi_max_spin = QtWidgets.QSpinBox()
-        self.nir_frangi_max_spin.setRange(1, 20)
-        self.nir_frangi_max_spin.setValue(int(g["nir_frangi_sigma_max"]))
-        self.nir_frangi_min_spin.setToolTip("Frangi: minimale σ-Skala (Sigma-Liste min…max).")
-        self.nir_frangi_max_spin.setToolTip("Frangi: maximale σ-Skala.")
+        self.nir_frangi_sigma_spin = QtWidgets.QSpinBox()
+        self.nir_frangi_sigma_spin.setRange(1, 20)
+        self.nir_frangi_sigma_spin.setValue(int(g.get("nir_frangi_sigma", 3)))
 
         self.nir_meijering_1_spin = QtWidgets.QSpinBox()
         self.nir_meijering_1_spin.setRange(1, 15)
@@ -416,15 +406,13 @@ class CameraApp(QtWidgets.QWidget):
             self.nir_clip_spin,
             self.nir_grid_spin,
             self.nir_gauss_spin,
-            self.nir_gauss_std_x_spin,
-            self.nir_gauss_std_y_spin,
+            self.nir_gauss_std_spin,
             self.nir_morph_close_spin,
             self.nir_median_kernel_spin,
             self.nir_bilateral_d_spin,
             self.nir_bilateral_sigma_color_spin,
             self.nir_bilateral_sigma_space_spin,
-            self.nir_frangi_min_spin,
-            self.nir_frangi_max_spin,
+            self.nir_frangi_sigma_spin,
             self.nir_meijering_1_spin,
             self.nir_meijering_2_spin,
             self.nir_sato_1_spin,
@@ -610,7 +598,7 @@ class CameraApp(QtWidgets.QWidget):
         _nir_add("CLAHE Clip", self.nir_clip_spin)
         _nir_add("CLAHE Raster", self.nir_grid_spin)
         _nir_add("Gauss-Kernel", self.nir_gauss_spin)
-        _nir_add("Gauss σX / σY", _nir_pair(self.nir_gauss_std_x_spin, self.nir_gauss_std_y_spin))
+        _nir_add("Gauss σX / σY", self.nir_gauss_std_spin)
         _nir_add("Morph Close k", self.nir_morph_close_spin)
         _nir_add("Median k", self.nir_median_kernel_spin)
         _nir_add("Bilateral d", self.nir_bilateral_d_spin)
@@ -618,7 +606,7 @@ class CameraApp(QtWidgets.QWidget):
             "Bilateral σ",
             _nir_pair(self.nir_bilateral_sigma_color_spin, self.nir_bilateral_sigma_space_spin),
         )
-        _nir_add("Frangi σ", _nir_pair(self.nir_frangi_min_spin, self.nir_frangi_max_spin))
+        _nir_add("Frangi σ", self.nir_frangi_sigma_spin)
         _nir_add("Meijering σ", _nir_pair(self.nir_meijering_1_spin, self.nir_meijering_2_spin))
         _nir_add("Sato σ", _nir_pair(self.nir_sato_1_spin, self.nir_sato_2_spin))
         _nir_add("Scale step", self.nir_scale_step_spin)
@@ -834,8 +822,7 @@ class CameraApp(QtWidgets.QWidget):
             "nir_clip_limit": int(self.nir_clip_spin.value()),
             "nir_grid": int(self.nir_grid_spin.value()),
             "nir_gauss": int(self.nir_gauss_spin.value()),
-            "nir_frangi_sigma_min": int(self.nir_frangi_min_spin.value()),
-            "nir_frangi_sigma_max": int(self.nir_frangi_max_spin.value()),
+            "nir_frangi_sigma": int(self.nir_frangi_sigma_spin.value()),
             "nir_meijering_sigma_1": int(self.nir_meijering_1_spin.value()),
             "nir_meijering_sigma_2": int(self.nir_meijering_2_spin.value()),
             "nir_sato_sigma_1": int(self.nir_sato_1_spin.value()),
@@ -848,8 +835,7 @@ class CameraApp(QtWidgets.QWidget):
             "nir_hair_threshold": float(self.nir_hair_threshold_spin.value()),
             "nir_vein_bin_close": int(self.nir_vein_bin_close_spin.value()),
             "nir_vein_min_area": int(self.nir_vein_min_area_spin.value()),
-            "nir_gauss_std_x": float(self.nir_gauss_std_x_spin.value()),
-            "nir_gauss_std_y": float(self.nir_gauss_std_y_spin.value()),
+            "nir_gauss_std": float(self.nir_gauss_std_spin.value()),
             "nir_bilateral_d": int(self.nir_bilateral_d_spin.value()),
             "nir_bilateral_sigma_color": int(self.nir_bilateral_sigma_color_spin.value()),
             "nir_bilateral_sigma_space": int(self.nir_bilateral_sigma_space_spin.value()),
@@ -1114,35 +1100,19 @@ class CameraApp(QtWidgets.QWidget):
             return np.full((h, w), 255, dtype=np.uint8)
         return np.ascontiguousarray(rgb_mask_cropped)
 
-    def _frangi_sigmas_list(self):
-        lo = int(self.nir_frangi_min_spin.value())
-        hi = int(self.nir_frangi_max_spin.value())
-        if lo > hi:
-            lo, hi = hi, lo
-        return [float(x) for x in range(lo, hi + 1)]
 
     def _nir_pipeline_kwargs(self) -> dict:
         return {
-            "frangi_sigmas": self._frangi_sigmas_list(),
-            "meijering_sigmas": (
-                int(self.nir_meijering_1_spin.value()),
-                int(self.nir_meijering_2_spin.value()),
-            ),
-            "sato_sigmas": (
-                int(self.nir_sato_1_spin.value()),
-                int(self.nir_sato_2_spin.value()),
-            ),
-            "scale_step": float(self.nir_scale_step_spin.value()),
-            "alpha": float(self.nir_filter_alpha_spin.value()),
-            "beta": float(self.nir_filter_beta_spin.value()),
-            "gamma": float(self.nir_filter_gamma_spin.value()),
+            "sigma": int(self.nir_frangi_sigma_spin.value()),
+            "frangi_alpha": float(self.nir_filter_alpha_spin.value()),
+            "frangi_beta": float(self.nir_filter_beta_spin.value()),
+            "frangi_gamma": float(self.nir_filter_gamma_spin.value()),
             "vein_threshold": float(self.nir_vein_threshold_spin.value()),
             "hair_threshold": float(self.nir_hair_threshold_spin.value()),
-            "clip_limit": int(self.nir_clip_spin.value()),
-            "grid_size": int(self.nir_grid_spin.value()),
+            "clahe_clip_limit": int(self.nir_clip_spin.value()),
+            "clahe_grid_size": int(self.nir_grid_spin.value()),
             "gauss_kernel_size": int(self.nir_gauss_spin.value()),
-            "gauss_std_x": float(self.nir_gauss_std_x_spin.value()),
-            "gauss_std_y": float(self.nir_gauss_std_y_spin.value()),
+            "gauss_std": float(self.nir_gauss_std_spin.value()),
             "bilateral_d": int(self.nir_bilateral_d_spin.value()),
             "bilateral_sigma_color": int(self.nir_bilateral_sigma_color_spin.value()),
             "bilateral_sigma_space": int(self.nir_bilateral_sigma_space_spin.value()),
