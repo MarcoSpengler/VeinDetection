@@ -49,7 +49,7 @@ def process_images(nir: np.ndarray, mask: np.ndarray, sigma: int = 4, frangi_alp
     else:
         vein_mask = preprocessed_nir
 
-    vein_mask = apply_gauss(vein_mask, 11, 5, 5)
+    vein_mask = apply_gauss(vein_mask, 11, 5)
     vein_u8 = (vein_mask > vein_threshold).astype(np.uint8)
     vein_u8 = refine_binary_vein_mask(vein_u8, vein_bin_close_size, vein_min_component_area)
     vein_mask = vein_u8.astype(np.float32)
