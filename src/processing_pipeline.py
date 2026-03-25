@@ -10,7 +10,7 @@ from nir_preprocessing import preprocess_nir
 
 
 def apply_tube_filters(nir: np.ndarray, frangi_sigmas, meijering_sigmas: tuple, sato_sigmas: tuple, scale_step: float,
-                  alpha: float, beta: float, gamma: float):  # -> np.ndarray:
+                       alpha: float, beta: float, gamma: float):  # -> np.ndarray:
     """
     Vein map or enhanced NIR for detection; optional mask in NIR space.
     """
@@ -27,7 +27,8 @@ def apply_tube_filters(nir: np.ndarray, frangi_sigmas, meijering_sigmas: tuple, 
 
 def process_images(nir: np.ndarray, mask: np.ndarray, frangi_sigmas=None, meijering_sigmas: tuple = (1, 2),
                    sato_sigmas: tuple = (1, 2), scale_step: float = 1, alpha: float = 1, beta: float = 1,
-                   gamma: float = 1, threshold: float = 0.5, clip_limit: int = 2, grid_size: int = 11,
+                   gamma: float = 1, frangi_threshold: float = 0.10, meijering_threshold: float = 0.15,
+                   sato_threshold: float = 0.3, clip_limit: int = 2, grid_size: int = 11,
                    gauss_kernel_size: int = 13, gauss_std_x: float = 5, gauss_std_y: float = 5, bilateral_d: int = 5,
                    bilateral_sigma_color=25, bilateral_sigma_space=25, median_kernel_size=5,
                    morph_close_kernel_size=9):  # -> np.ndarray:
@@ -40,25 +41,24 @@ def process_images(nir: np.ndarray, mask: np.ndarray, frangi_sigmas=None, meijer
                                       bilateral_d, bilateral_sigma_color, bilateral_sigma_space, median_kernel_size,
                                       morph_close_kernel_size)
 
-
-
     if frangi_sigmas is None:
         frangi_sigmas = [4]
 
     f, m, s, ms, fms = apply_tube_filters(preprocessed_nir, frangi_sigmas, meijering_sigmas, sato_sigmas, scale_step,
-                                        alpha, beta, gamma)
+                                          alpha, beta, gamma)
 
-    frangi_mask = (f > threshold).astype(np.float32)
-    meijering_mask = (m > threshold).astype(np.float32)
-    sato_mask = (s > threshold).astype(np.float32)
-    fms_mask = (ms > threshold).astype(np.float32)
-    ms_mask = (fms > threshold).astype(np.float32)
+    frangi_mask = (f > frangi_threshold).astype(np.float32)
+    meijering_mask = (m > meijering_threshold).astype(np.float32)
+    sato_mask = (s > sato_threshold).astype(np.float32)
+    fms_mask = (fms > sato_threshold).astype(np.float32)
+    ms_mask = (ms > sato_threshold).astype(np.float32)
 
-    return np.ascontiguousarray(frangi_mask), np.ascontiguousarray(meijering_mask), np.ascontiguousarray(sato_mask), np.ascontiguousarray(
+    return np.ascontiguousarray(frangi_mask), np.ascontiguousarray(meijering_mask), np.ascontiguousarray(
+        sato_mask), np.ascontiguousarray(
         fms_mask), np.ascontiguousarray(ms_mask)
 
 
-def mask_to_image (mask: np.ndarray) -> np.ndarray:
+def mask_to_image(mask: np.ndarray) -> np.ndarray:
     """
     transforms a mask ranged 0-1 into a greyscale image ranged 0-255
     """
