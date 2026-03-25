@@ -20,5 +20,11 @@ docs/latex_documentation/out
 
 src/__pycache__
 
-#Jetbrains stuff
+# Jetbrains stuff
 .idea
+
+# Poetry
+poetry.lock
+
+# VSCode Pythan paths
+.vscode
