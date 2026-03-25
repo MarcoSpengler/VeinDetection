@@ -61,11 +61,9 @@ def process_images(nir: np.ndarray, mask: np.ndarray, frangi_sigmas=None, meijer
     vein_mask = apply_tube_filters(preprocessed_nir, frangi_sigmas, meijering_sigmas, sato_sigmas, scale_step,
                                           alpha, beta, gamma, mask_type)
     vein_mask = apply_gauss(vein_mask, 11, 5, 5)
-
     vein_mask = (vein_mask > vein_threshold).astype(np.float32)
 
     mask = vein_mask - hair_mask
-
     #mask = (mask > threshold).astype(np.float32)
 
     return np.ascontiguousarray(mask)
@@ -85,5 +83,5 @@ if __name__ == "__main__":
     seg = np.full_like(i, 255, dtype=np.uint8)
     ma = process_images(i, seg, frangi_sigmas=[4])
     i = preprocess_nir(i, seg)
-    cv2.imwrite("../save_dir/processed_images/mask3.png", mask_to_image(ma))
+    cv2.imwrite("../save_dir/processed_images/mask4.png", mask_to_image(ma))
     cv2.imwrite("../save_dir/processed_images/input.png", i)
