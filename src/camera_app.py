@@ -343,15 +343,17 @@ class CameraApp(QtWidgets.QWidget):
         self.nir_vein_threshold_spin.setValue(float(g["nir_vein_threshold"]))
 
         self.nir_mask_combo = QtWidgets.QComboBox()
-        self.nir_mask_combo.addItem("Frangi", "frangi")
-        self.nir_mask_combo.addItem("Meijering", "meijering")
-        self.nir_mask_combo.addItem("Sato", "sato")
-        self.nir_mask_combo.addItem("Frangi × Meijering × Sato", "fms")
-        self.nir_mask_combo.addItem("Meijering × Sato", "ms")
-        _mk = str(g.get("nir_mask_overlay", "frangi"))
-        _mi = self.nir_mask_combo.findData(_mk)
-        self.nir_mask_combo.setCurrentIndex(_mi if _mi >= 0 else 0)
-        self.nir_mask_combo.setToolTip("Welche Maske auf die NIR-Vorschau legen.")
+        # Indices 0…4 match process_images(mask_type=…)
+        self.nir_mask_combo.addItem("Frangi (0)")
+        self.nir_mask_combo.addItem("Meijering (1)")
+        self.nir_mask_combo.addItem("Sato (2)")
+        self.nir_mask_combo.addItem("Frangi × Meijering × Sato (3)")
+        self.nir_mask_combo.addItem("Meijering × Sato (4)")
+        _mt = int(g.get("nir_mask_type", 0))
+        self.nir_mask_combo.setCurrentIndex(max(0, min(4, _mt)))
+        self.nir_mask_combo.setToolTip(
+            "mask_type für die Pipeline: 0 Frangi, 1 Meijering, 2 Sato, 3 F×M×S, 4 M×S."
+        )
 
         self._nir_pipeline_refresh_widgets = [
             self.nir_clip_spin,
@@ -733,7 +735,7 @@ class CameraApp(QtWidgets.QWidget):
             "nir_bilateral_sigma_space": int(self.nir_bilateral_sigma_space_spin.value()),
             "nir_median_kernel": int(self.nir_median_kernel_spin.value()),
             "nir_morph_close": int(self.nir_morph_close_spin.value()),
-            "nir_mask_overlay": str(self.nir_mask_combo.currentData() or "frangi"),
+            "nir_mask_type": int(self.nir_mask_combo.currentIndex()),
             "show_crop_panel": self.toggle_crop_button.isChecked(),
             "window_geometry": [geo.x(), geo.y(), geo.width(), geo.height()],
             "cam1": copy.deepcopy(self._cam_worker_config1),
@@ -1011,6 +1013,7 @@ class CameraApp(QtWidgets.QWidget):
             "bilateral_sigma_space": int(self.nir_bilateral_sigma_space_spin.value()),
             "median_kernel_size": int(self.nir_median_kernel_spin.value()),
             "morph_close_kernel_size": int(self.nir_morph_close_spin.value()),
+            "mask_type": int(self.nir_mask_combo.currentIndex()),
         }
 
     @staticmethod
@@ -1036,24 +1039,11 @@ class CameraApp(QtWidgets.QWidget):
         if nir_u8.ndim == 3:
             nir_u8 = np.ascontiguousarray(nir_u8[:, :, 0])
         try:
-            frangi_m, meij_m, sato_m, fms_m, ms_m = process_images(
-                nir_u8,
-                mask,
-                **self._nir_pipeline_kwargs(),
-            )
+            vein_mask = process_images(nir_u8, mask, **self._nir_pipeline_kwargs())
         except Exception as e:
             print(f"[NIR pipeline] {e}")
             return
-        key = self.nir_mask_combo.currentData()
-        by_key = {
-            "frangi": frangi_m,
-            "meijering": meij_m,
-            "sato": sato_m,
-            "fms": fms_m,
-            "ms": ms_m,
-        }
-        sel = by_key.get(key, frangi_m)
-        vis = self._nir_preview_with_mask_overlay(nir_u8, sel)
+        vis = self._nir_preview_with_mask_overlay(nir_u8, vein_mask)
         self._set_label_nir(self.label_nir_proc, vis)
 
     def _refresh_nir_preview(self):

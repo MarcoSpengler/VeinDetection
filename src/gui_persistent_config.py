@@ -36,7 +36,8 @@ DEFAULT_GUI_CONFIG = {
     "nir_bilateral_sigma_space": 25,
     "nir_median_kernel": 5,
     "nir_morph_close": 9,
-    "nir_mask_overlay": "frangi",
+    # 0 Frangi, 1 Meijering, 2 Sato, 3 F×M×S, 4 M×S — passed to process_images(mask_type=…)
+    "nir_mask_type": 0,
     "show_crop_panel": False,
     "window_geometry": None,
     "cam1": {
@@ -79,6 +80,17 @@ def load_gui_config() -> dict:
             data = json.load(f)
         if isinstance(data, dict):
             _merge(c, data)
+            # Legacy string key → int mask_type (older camera_gui.json)
+            if "nir_mask_type" not in data and "nir_mask_overlay" in data:
+                legacy = data["nir_mask_overlay"]
+                if isinstance(legacy, str):
+                    c["nir_mask_type"] = {
+                        "frangi": 0,
+                        "meijering": 1,
+                        "sato": 2,
+                        "fms": 3,
+                        "ms": 4,
+                    }.get(legacy, 0)
     except (json.JSONDecodeError, OSError) as e:
         print(f"[GUI config] load failed: {e}")
     return c
