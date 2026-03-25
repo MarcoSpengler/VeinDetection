@@ -10,7 +10,7 @@ CONFIG_PATH = _PROJECT_ROOT / "camera_gui.json"
 DEFAULT_GUI_CONFIG = {
     "crop1": {"left": 0, "right": 649, "top": 175, "bottom": 195},
     "crop2": {"left": 475, "right": 194, "top": 649, "bottom": 481},
-    "record_format": "Raw",
+    "record_format": "PNG",
     "hand_overlay": True,
     "bg_diff_threshold": 15,
     "projector_left_margin_px": 254,

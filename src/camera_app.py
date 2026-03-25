@@ -468,6 +468,8 @@ class CameraApp(QtWidgets.QWidget):
             dir=path2,
             config=self._cam_worker_config2,
         )
+        self.cam_thread1.set_record_crop(self._crop1)
+        self.cam_thread2.set_record_crop(self._crop2)
 
         # ------------------------------------------------------------------
         # Hand segmentation + preview blending (image processing pipeline thread)
@@ -676,6 +678,8 @@ class CameraApp(QtWidgets.QWidget):
 
     def _on_seg_params_changed(self, *_args):
         """Re-run RGB segmentation or NIR raw preview when params / crops change."""
+        self.cam_thread1.set_record_crop(self._crop1)
+        self.cam_thread2.set_record_crop(self._crop2)
         if self._last_frame_rgb is not None:
             self._seg_worker.publish_rgb(
                 np.ascontiguousarray(self._last_frame_rgb).copy(),

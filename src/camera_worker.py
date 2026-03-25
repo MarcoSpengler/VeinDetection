@@ -10,6 +10,22 @@ except ImportError:
     Image = None
 
 
+def _crop_for_record(frame: np.ndarray, crop: dict) -> np.ndarray:
+    """Apply per-side crop (left/right/top/bottom) for saved images."""
+    if frame is None or frame.size == 0:
+        return frame
+    h, w = frame.shape[:2]
+    left = min(max(0, int(crop.get("left", 0))), w - 1)
+    right = min(max(0, int(crop.get("right", 0))), w - 1)
+    top = min(max(0, int(crop.get("top", 0))), h - 1)
+    bottom = min(max(0, int(crop.get("bottom", 0))), h - 1)
+    x0, x1 = left, w - right
+    y0, y1 = top, h - bottom
+    if x1 <= x0 or y1 <= y0:
+        return frame
+    return np.ascontiguousarray(frame[y0:y1, x0:x1])
+
+
 def _bytes_to_frame(buf: bytes, w: int, h: int, ch: int) -> np.ndarray:
     """
     Convert raw byte buffer from the SDK into a NumPy image array.
@@ -123,6 +139,7 @@ class CameraWorker(QObject):
         self._record_dir = dir
         self._record_ext = "raw"
         self._frame_count = 0
+        self._record_crop = {"left": 0, "right": 0, "top": 0, "bottom": 0}
         self._rotate_180 = bool((config or {}).get("rotate_180", True))
 
         # Read static camera properties once
@@ -304,11 +321,12 @@ class CameraWorker(QObject):
 
         if self._recording and self._record_ext == "png" and Image is not None and self._record_dir:
             try:
+                rec_img = _crop_for_record(img, self._record_crop)
                 path = os.path.join(self._record_dir, f"frame_{self._frame_count:06d}.png")
                 if self._ch == 1:
-                    Image.fromarray(img, mode="L").save(path)
+                    Image.fromarray(rec_img, mode="L").save(path)
                 else:
-                    Image.fromarray(img, mode="RGB").save(path)
+                    Image.fromarray(rec_img, mode="RGB").save(path)
                 self._frame_count += 1
             except Exception as e:
                 self.error_occurred.emit(f"PNG save: {e}")
@@ -369,6 +387,18 @@ class CameraWorker(QObject):
                 self.cam.set_file_path(directory, "raw")
         except Exception as e:
             self.error_occurred.emit(f"set_file_path: {e}")
+
+    def set_record_crop(self, crop: dict):
+        """Set per-side crop (left/right/top/bottom) applied to saved PNG frames."""
+        try:
+            self._record_crop = {
+                "left": int(crop.get("left", 0)),
+                "right": int(crop.get("right", 0)),
+                "top": int(crop.get("top", 0)),
+                "bottom": int(crop.get("bottom", 0)),
+            }
+        except Exception as e:
+            self.error_occurred.emit(f"set_record_crop: {e}")
 
     # ------------------------------------------------------------------
     # Internal implementations
