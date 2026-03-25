@@ -13,13 +13,15 @@ from __future__ import annotations
 import numpy as np
 import cv2
 import skimage.filters as skfilters
+from skimage.filters import meijering
 
 
-def process_images(nir: np.ndarray, mask: np.ndarray, frangi_sigmas=None, scale_step: float = 1,
+def process_images(nir: np.ndarray, mask: np.ndarray, sigma: int = 4, frangi_alpha: float = 0.5,
+                   frangi_beta: float = 0.5, frangi_gamma: float = None,
                    vein_threshold: float = 0.10, hair_threshold: float = 0.2,
                    hair_mask_dilate_iters: int = 1, hair_mask_kernel_size: int = 3, clahe_clip_limit: int = 2,
                    clahe_grid_size: int = 11,
-                   gauss_kernel_size: int = 13, gauss_std_x: float = 5, gauss_std_y: float = 5, bilateral_d: int = 5,
+                   gauss_kernel_size: int = 13, gauss_std: float = 5, bilateral_d: int = 5,
                    bilateral_sigma_color=25, bilateral_sigma_space=25, median_kernel_size=5,
                    morph_close_kernel_size=9, mask_type: int in [0, 1, 2] = 1,
                    vein_bin_close_size: int = 0, vein_min_component_area: int = 0):  # -> np.ndarray:
@@ -32,21 +34,18 @@ def process_images(nir: np.ndarray, mask: np.ndarray, frangi_sigmas=None, scale_
     TODO: reduce non-default input parameters to a minimum
     """
 
-    preprocessed_nir = preprocess_nir(nir, mask, clahe_clip_limit, clahe_grid_size, gauss_kernel_size, gauss_std_x,
-                                      gauss_std_y,
+    preprocessed_nir = preprocess_nir(nir, mask, clahe_clip_limit, clahe_grid_size, gauss_kernel_size, gauss_std,
                                       bilateral_d, bilateral_sigma_color, bilateral_sigma_space, median_kernel_size,
                                       morph_close_kernel_size, hair_mask_dilate_iters, hair_mask_kernel_size,
                                       hair_threshold)
 
-    if frangi_sigmas is None:
-        frangi_sigmas = [4]
-
     if mask_type == 0:
-        vein_mask = skfilters.frangi(preprocessed_nir, sigmas=frangi_sigmas, scale_step=scale_step)
+        vein_mask = skfilters.frangi(preprocessed_nir, sigmas=range(1, sigma, 1), alpha=frangi_alpha, beta=frangi_beta,
+                                     gamma=frangi_gamma)
     elif mask_type == 1:
-        vein_mask = skfilters.meijering(preprocessed_nir, (1, 2))
+        vein_mask = skfilters.meijering(preprocessed_nir, sigmas=range(1, sigma))
     elif mask_type == 2:
-        vein_mask = skfilters.sato(preprocessed_nir, (1, 2))
+        vein_mask = skfilters.sato(preprocessed_nir, sigmas=range(1, sigma))
     else:
         vein_mask = preprocessed_nir
 
@@ -59,7 +58,7 @@ def process_images(nir: np.ndarray, mask: np.ndarray, frangi_sigmas=None, scale_
 
 
 def preprocess_nir(nir: np.ndarray, segmentation_mask: np.ndarray, clahe_clip_limit: int = 2, clahe_grid_size: int = 11,
-                   gauss_kernel_size: int = 13, gauss_std_x: float = 5, gauss_std_y: float = 5, bilateral_d: int = 5,
+                   gauss_kernel_size: int = 13, gauss_std: float = 5, bilateral_d: int = 5,
                    bilateral_sigma_color: int = 25,
                    bilateral_sigma_space: int = 25, median_kernel_size: int = 5, morph_close_kernel_size: int = 5,
                    hair_dilation_iters: int = 1, hair_mask_kernel_size: int = 3,
@@ -78,7 +77,7 @@ def preprocess_nir(nir: np.ndarray, segmentation_mask: np.ndarray, clahe_clip_li
     # inpainting hair (apply hair mask and refill deleted pixels), clahe (contrast increase), bilateral blur
     processed_nir = cropped_nir
     processed_nir = apply_morph_close(processed_nir, morph_close_kernel_size)
-    processed_nir = apply_gauss(processed_nir, gauss_kernel_size, gauss_std_x, gauss_std_y)
+    processed_nir = apply_gauss(processed_nir, gauss_kernel_size, gauss_std)
     processed_nir = apply_2dfilter(processed_nir)
     processed_nir = inpaint_hair(processed_nir, hair_mask)
     processed_nir = apply_clahe(processed_nir, clahe_clip_limit, clahe_grid_size)
@@ -168,11 +167,11 @@ def apply_clahe(nir: np.ndarray, clip_limit: int, grid_size: int) -> np.ndarray:
     return np.ascontiguousarray(clahe_img)
 
 
-def apply_gauss(nir: np.ndarray, kernel_size: int, std_x: float, std_y: float) -> np.ndarray:
+def apply_gauss(nir: np.ndarray, kernel_size: int, std: float) -> np.ndarray:
     """
     applies gaussian blur to nir image
     """
-    gauss_image = cv2.GaussianBlur(nir, (kernel_size, kernel_size), std_x, std_y)
+    gauss_image = cv2.GaussianBlur(nir, (kernel_size, kernel_size), sigmaX=std)
     return np.ascontiguousarray(gauss_image)
 
 
@@ -214,7 +213,7 @@ if __name__ == "__main__":
     im = cv2.imread("../save_dir/cam2/marco_nir.png")
     im = cv2.cvtColor(im, cv2.COLOR_BGR2GRAY)
     seg = np.full_like(im, 255, dtype=np.uint8)
-    vm = process_images(im, seg, mask_type=1, vein_threshold=0.1)
+    vm = process_images(im, seg, mask_type=2, sigma=2, vein_threshold=0.1)
     hm = generate_hair_mask(im)
     im = preprocess_nir(im, seg)
     cv2.imwrite("../save_dir/processed_images/vein_mask.png", mask_to_image(vm))
