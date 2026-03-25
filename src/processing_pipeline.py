@@ -34,7 +34,7 @@ def process_images(nir: np.ndarray, mask: np.ndarray, sigma: int = 4, frangi_alp
     TODO: reduce non-default input parameters to a minimum
     """
 
-    preprocessed_nir = preprocess_nir(nir, mask, clahe_clip_limit, clahe_grid_size, gauss_kernel_size, gauss_std,
+    preprocessed_nir, hair_mask = preprocess_nir(nir, mask, clahe_clip_limit, clahe_grid_size, gauss_kernel_size, gauss_std,
                                       bilateral_d, bilateral_sigma_color, bilateral_sigma_space, median_kernel_size,
                                       morph_close_kernel_size, hair_mask_dilate_iters, hair_mask_kernel_size,
                                       hair_threshold)
@@ -54,6 +54,8 @@ def process_images(nir: np.ndarray, mask: np.ndarray, sigma: int = 4, frangi_alp
     vein_u8 = refine_binary_vein_mask(vein_u8, vein_bin_close_size, vein_min_component_area)
     vein_mask = vein_u8.astype(np.float32)
 
+    vein_mask = vein_mask - hair_mask
+
     return np.ascontiguousarray(vein_mask)
 
 
@@ -62,7 +64,7 @@ def preprocess_nir(nir: np.ndarray, segmentation_mask: np.ndarray, clahe_clip_li
                    bilateral_sigma_color: int = 25,
                    bilateral_sigma_space: int = 25, median_kernel_size: int = 5, morph_close_kernel_size: int = 5,
                    hair_dilation_iters: int = 1, hair_mask_kernel_size: int = 3,
-                   hair_mask_threshold: float = 0.2) -> np.ndarray:
+                   hair_mask_threshold: float = 0.2) -> (np.ndarray, np.ndarray):
     """
     Applies several pre-processing steps to the input frame and returns the processed image in the same shape and range.
     """
@@ -85,7 +87,7 @@ def preprocess_nir(nir: np.ndarray, segmentation_mask: np.ndarray, clahe_clip_li
     processed_nir = apply_bilateral(processed_nir, bilateral_d, bilateral_sigma_color, bilateral_sigma_space)
     # processed_nir = apply_median(processed_nir, median_kernel_size)
 
-    return np.ascontiguousarray(processed_nir)
+    return np.ascontiguousarray(processed_nir), np.ascontiguousarray(hair_mask)
 
 
 def mask_to_image(mask: np.ndarray) -> np.ndarray:
@@ -211,9 +213,8 @@ if __name__ == "__main__":
     im = cv2.imread("../save_dir/cam2/marco_nir.png")
     im = cv2.cvtColor(im, cv2.COLOR_BGR2GRAY)
     seg = np.full_like(im, 255, dtype=np.uint8)
-    vm = process_images(im, seg, mask_type=1, sigma=2, vein_threshold=0.1)
-    hm = generate_hair_mask(im)
-    im = preprocess_nir(im, seg)
+    vm = process_images(im, seg, mask_type=1, sigma=4, vein_threshold=0.1, hair_mask_dilate_iters=9)
+    im, hm = preprocess_nir(im, seg)
     cv2.imwrite("../save_dir/processed_images/vein_mask.png", mask_to_image(vm))
     cv2.imwrite("../save_dir/processed_images/hair_mask.png", mask_to_image(hm))
     cv2.imwrite("../save_dir/processed_images/processed_image2.png", im)
