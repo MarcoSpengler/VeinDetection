@@ -1,7 +1,6 @@
 """RGB + NIR pipeline — stubs matching the sequence diagram; fill in over time."""
 
 from __future__ import annotations
-from typing import Any, Optional
 import numpy as np
 import skimage.filters as skfilters
 import cv2
@@ -76,10 +75,11 @@ def mask_to_image(mask: np.ndarray) -> np.ndarray:
     return image
 
 
-i = cv2.imread("../save_dir/cam2/marco_nir.png")
-i = cv2.cvtColor(i, cv2.COLOR_BGR2GRAY)
-seg = np.full_like(i, 255, dtype=np.uint8)
-ma = process_images(i, seg, frangi_sigmas=[4])
-i = preprocess_nir(i, seg)
-cv2.imwrite("../save_dir/processed_images/mask.png", mask_to_image(ma))
-cv2.imwrite("../save_dir/processed_images/input.png", i)
+if __name__ == "__main__":
+    i = cv2.imread("../save_dir/cam2/marco_nir.png")
+    i = cv2.cvtColor(i, cv2.COLOR_BGR2GRAY)
+    seg = np.full_like(i, 255, dtype=np.uint8)
+    ma = process_images(i, seg, frangi_sigmas=[4])
+    i = preprocess_nir(i, seg)
+    cv2.imwrite("../save_dir/processed_images/mask.png", mask_to_image(ma))
+    cv2.imwrite("../save_dir/processed_images/input.png", i)
