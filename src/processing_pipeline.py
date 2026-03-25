@@ -5,7 +5,7 @@ import numpy as np
 import skimage.filters as skfilters
 import cv2
 
-from nir_preprocessing import preprocess_nir
+from nir_preprocessing import preprocess_nir, apply_gauss
 
 
 def apply_tube_filters(nir: np.ndarray, frangi_sigmas, meijering_sigmas: tuple, sato_sigmas: tuple, scale_step: float,
@@ -38,7 +38,7 @@ def apply_tube_filters(nir: np.ndarray, frangi_sigmas, meijering_sigmas: tuple, 
 
 def process_images(nir: np.ndarray, mask: np.ndarray, frangi_sigmas=None, meijering_sigmas: tuple = (1, 2),
                    sato_sigmas: tuple = (1, 2), scale_step: float = 1, alpha: float = 1, beta: float = 1,
-                   gamma: float = 1, threshold: float = 0.10, clip_limit: int = 2, grid_size: int = 11,
+                   gamma: float = 1, vein_threshold: float = 0.10, hair_threshold: float = 0.2, clip_limit: int = 2, grid_size: int = 11,
                    gauss_kernel_size: int = 13, gauss_std_x: float = 5, gauss_std_y: float = 5, bilateral_d: int = 5,
                    bilateral_sigma_color=25, bilateral_sigma_space=25, median_kernel_size=5,
                    morph_close_kernel_size=9, mask_type: int = 1):  # -> np.ndarray:
@@ -49,7 +49,7 @@ def process_images(nir: np.ndarray, mask: np.ndarray, frangi_sigmas=None, meijer
     preprocessed_nir = nir
     hair_mask = apply_tube_filters(preprocessed_nir, frangi_sigmas, meijering_sigmas, sato_sigmas, scale_step,
                                           alpha, beta, gamma, 1)
-    hair_mask = (hair_mask > threshold).astype(np.float32)
+    hair_mask = (hair_mask > hair_threshold).astype(np.float32)
 
     preprocessed_nir = preprocess_nir(nir, mask, clip_limit, grid_size, gauss_kernel_size, gauss_std_x, gauss_std_y,
                                       bilateral_d, bilateral_sigma_color, bilateral_sigma_space, median_kernel_size,
@@ -60,9 +60,13 @@ def process_images(nir: np.ndarray, mask: np.ndarray, frangi_sigmas=None, meijer
 
     vein_mask = apply_tube_filters(preprocessed_nir, frangi_sigmas, meijering_sigmas, sato_sigmas, scale_step,
                                           alpha, beta, gamma, mask_type)
-    vein_mask = (vein_mask > threshold).astype(np.float32)
+    vein_mask = apply_gauss(vein_mask, 11, 5, 5)
+
+    vein_mask = (vein_mask > vein_threshold).astype(np.float32)
 
     mask = vein_mask - hair_mask
+
+    #mask = (mask > threshold).astype(np.float32)
 
     return np.ascontiguousarray(mask)
 
@@ -81,5 +85,5 @@ if __name__ == "__main__":
     seg = np.full_like(i, 255, dtype=np.uint8)
     ma = process_images(i, seg, frangi_sigmas=[4])
     i = preprocess_nir(i, seg)
-    cv2.imwrite("../save_dir/processed_images/mask.png", mask_to_image(ma))
+    cv2.imwrite("../save_dir/processed_images/mask3.png", mask_to_image(ma))
     cv2.imwrite("../save_dir/processed_images/input.png", i)
