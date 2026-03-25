@@ -30,6 +30,9 @@ DEFAULT_GUI_CONFIG = {
     "nir_filter_gamma": 1.0,
     "nir_vein_threshold": 0.5,
     "nir_hair_threshold": 0.2,
+    # Nach Venen-Schwelle: Closing (0=aus) und Mindestfläche pro BLOB in px (0=aus).
+    "nir_vein_bin_close": 0,
+    "nir_vein_min_area": 0,
     "nir_gauss_std_x": 5.0,
     "nir_gauss_std_y": 5.0,
     "nir_bilateral_d": 5,

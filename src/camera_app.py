@@ -383,6 +383,21 @@ class CameraApp(QtWidgets.QWidget):
             "Meijering auf dem Roh-NIR: Haare als dünne Strukturen; "
             "Schwelle für die Abzugs-Maske (vor leichter Dilatation)."
         )
+        self.nir_vein_bin_close_spin = QtWidgets.QSpinBox()
+        self.nir_vein_bin_close_spin.setRange(0, 31)
+        self.nir_vein_bin_close_spin.setValue(int(g.get("nir_vein_bin_close", 0)))
+        self.nir_vein_bin_close_spin.setToolTip(
+            "Nach Frangi-Schwelle: morphologisches Closing auf der Venen-Maske (Ellipse k×k). "
+            "0 = aus, ≥3 verbindet kurze Lücken. Ungerade Kante wird erzwungen."
+        )
+        self.nir_vein_min_area_spin = QtWidgets.QSpinBox()
+        self.nir_vein_min_area_spin.setRange(0, 5000)
+        self.nir_vein_min_area_spin.setSingleStep(10)
+        self.nir_vein_min_area_spin.setValue(int(g.get("nir_vein_min_area", 0)))
+        self.nir_vein_min_area_spin.setToolTip(
+            "Nach Closing: zusammenhängende Bereiche unter dieser Pixelzahl entfernen "
+            "(Haar-/Rauschflecken). 0 = aus."
+        )
 
         self.nir_mask_combo = QtWidgets.QComboBox()
         # Indices 0…4 match process_images(mask_type=…)
@@ -420,6 +435,8 @@ class CameraApp(QtWidgets.QWidget):
             self.nir_filter_gamma_spin,
             self.nir_vein_threshold_spin,
             self.nir_hair_threshold_spin,
+            self.nir_vein_bin_close_spin,
+            self.nir_vein_min_area_spin,
         ]
         _nir_compact_max = 76
         _nir_compact_max_d = 88
@@ -609,6 +626,8 @@ class CameraApp(QtWidgets.QWidget):
         _nir_add("Frangi γ", self.nir_filter_gamma_spin)
         _nir_add("Venen-Schl.", self.nir_vein_threshold_spin)
         _nir_add("Haar-Schl.", self.nir_hair_threshold_spin)
+        _nir_add("Venen-Close k", self.nir_vein_bin_close_spin)
+        _nir_add("Venen min. px", self.nir_vein_min_area_spin)
 
         nir_pre_scroll = QtWidgets.QScrollArea()
         nir_pre_scroll.setWidgetResizable(True)
@@ -827,6 +846,8 @@ class CameraApp(QtWidgets.QWidget):
             "nir_filter_gamma": float(self.nir_filter_gamma_spin.value()),
             "nir_vein_threshold": float(self.nir_vein_threshold_spin.value()),
             "nir_hair_threshold": float(self.nir_hair_threshold_spin.value()),
+            "nir_vein_bin_close": int(self.nir_vein_bin_close_spin.value()),
+            "nir_vein_min_area": int(self.nir_vein_min_area_spin.value()),
             "nir_gauss_std_x": float(self.nir_gauss_std_x_spin.value()),
             "nir_gauss_std_y": float(self.nir_gauss_std_y_spin.value()),
             "nir_bilateral_d": int(self.nir_bilateral_d_spin.value()),
@@ -1128,6 +1149,8 @@ class CameraApp(QtWidgets.QWidget):
             "median_kernel_size": int(self.nir_median_kernel_spin.value()),
             "morph_close_kernel_size": int(self.nir_morph_close_spin.value()),
             "mask_type": int(self.nir_mask_combo.currentIndex()),
+            "vein_bin_close_size": int(self.nir_vein_bin_close_spin.value()),
+            "vein_min_component_area": int(self.nir_vein_min_area_spin.value()),
         }
 
     def _snapshot_nir_pipeline_inputs(self):
