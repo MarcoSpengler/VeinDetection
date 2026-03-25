@@ -1,10 +1,13 @@
 """RGB + NIR pipeline — receives NIR image and segmentation mask and returns vein mask
-preprocessing and vein-segmentation"""
+preprocessing and vein-segmentation
 
-# OpenCV `cv2` uses NumPy arrays as images: dtype uint8, shape (H, W) grayscale
-# or (H, W, 3) for color. That is exactly what the camera hands you after crop,
-# so you can use `nir` directly with cv2 (CLAHE, GaussianBlur, …). If you use
-# cv2.cvtColor, note the GUI path uses RGB order for multichannel frames.
+OpenCV `cv2` uses NumPy arrays as images: dtype uint8, shape (H, W) grayscale
+or (H, W, 3) for color. That is exactly the format the camera frames are in,
+so we can use the frames for cv2 functions (CLAHE, GaussianBlur, etc.) without reshaping them.
+In case cv2.cvtColor is used, note the GUI path uses RGB order for multichannel frames.
+
+Unless stated otherwise, all functions return a NumPy array in the shape of a cv2 image (= the shape of a camera frame)
+"""
 
 from __future__ import annotations
 import numpy as np
@@ -12,20 +15,25 @@ import cv2
 import skimage.filters as skfilters
 
 
-def process_images(nir: np.ndarray, mask: np.ndarray, frangi_sigmas=None, meijering_sigmas: tuple = (1, 2),
-                   sato_sigmas: tuple = (1, 2), scale_step: float = 1, alpha: float = 1, beta: float = 1,
-                   gamma: float = 1, vein_threshold: float = 0.10, hair_threshold: float = 0.2,
-                   hair_mask_dilate_iters: int = 1, hair_mask_kernel_size: int = 3, clip_limit: int = 2,
-                   grid_size: int = 11,
+def process_images(nir: np.ndarray, mask: np.ndarray, frangi_sigmas=None, scale_step: float = 1,
+                   vein_threshold: float = 0.10, hair_threshold: float = 0.2,
+                   hair_mask_dilate_iters: int = 1, hair_mask_kernel_size: int = 3, clahe_clip_limit: int = 2,
+                   clahe_grid_size: int = 11,
                    gauss_kernel_size: int = 13, gauss_std_x: float = 5, gauss_std_y: float = 5, bilateral_d: int = 5,
                    bilateral_sigma_color=25, bilateral_sigma_space=25, median_kernel_size=5,
                    morph_close_kernel_size=9, mask_type: int in [0, 1, 2] = 1,
                    vein_bin_close_size: int = 0, vein_min_component_area: int = 0):  # -> np.ndarray:
     """
-    Takes NIR image and returns vein mask
+    Receives a NIR image, ROI segmentation mask, and processing parameters, and returns a vein mask.
+
+    return: binary mask in shape of input image
+
+    TODO: give input parameters in dictionary format and change the function call in camera_app.py accordingly
+    TODO: reduce non-default input parameters to a minimum
     """
 
-    preprocessed_nir = preprocess_nir(nir, mask, clip_limit, grid_size, gauss_kernel_size, gauss_std_x, gauss_std_y,
+    preprocessed_nir = preprocess_nir(nir, mask, clahe_clip_limit, clahe_grid_size, gauss_kernel_size, gauss_std_x,
+                                      gauss_std_y,
                                       bilateral_d, bilateral_sigma_color, bilateral_sigma_space, median_kernel_size,
                                       morph_close_kernel_size, hair_mask_dilate_iters, hair_mask_kernel_size,
                                       hair_threshold)
@@ -34,12 +42,11 @@ def process_images(nir: np.ndarray, mask: np.ndarray, frangi_sigmas=None, meijer
         frangi_sigmas = [4]
 
     if mask_type == 0:
-        vein_mask = skfilters.frangi(preprocessed_nir, frangi_sigmas, scale_step=scale_step, alpha=alpha, beta=beta,
-                                     gamma=gamma)
+        vein_mask = skfilters.frangi(preprocessed_nir, sigmas=frangi_sigmas, scale_step=scale_step)
     elif mask_type == 1:
-        vein_mask = skfilters.meijering(preprocessed_nir, meijering_sigmas)
+        vein_mask = skfilters.meijering(preprocessed_nir, (1, 2))
     elif mask_type == 2:
-        vein_mask = skfilters.sato(preprocessed_nir, sato_sigmas)
+        vein_mask = skfilters.sato(preprocessed_nir, (1, 2))
     else:
         vein_mask = preprocessed_nir
 
@@ -51,27 +58,30 @@ def process_images(nir: np.ndarray, mask: np.ndarray, frangi_sigmas=None, meijer
     return np.ascontiguousarray(vein_mask)
 
 
-def preprocess_nir(nir: np.ndarray, mask: np.ndarray, clip_limit: int = 2, grid_size: int = 11,
+def preprocess_nir(nir: np.ndarray, segmentation_mask: np.ndarray, clahe_clip_limit: int = 2, clahe_grid_size: int = 11,
                    gauss_kernel_size: int = 13, gauss_std_x: float = 5, gauss_std_y: float = 5, bilateral_d: int = 5,
                    bilateral_sigma_color: int = 25,
                    bilateral_sigma_space: int = 25, median_kernel_size: int = 5, morph_close_kernel_size: int = 5,
                    hair_dilation_iters: int = 1, hair_mask_kernel_size: int = 3,
                    hair_mask_threshold: float = 0.2) -> np.ndarray:
     """
-    `nir` is a normal image array (uint8), suitable as input to cv2 functions.
-
-    Returns the processed image in the same shape.
+    Applies several pre-processing steps to the input frame and returns the processed image in the same shape and range.
     """
 
-    cropped_nir = apply_mask(nir, mask)
+    # drop all values outside of ROI (segmentation_mask)
+    cropped_nir = apply_mask(nir, segmentation_mask)
+    # raw image fed into a meijering filter yields a mask that marks dark hair, but not veins, which can be used
+    # to reduce hair-induced noise
     hair_mask = generate_hair_mask(cropped_nir, hair_mask_threshold, hair_dilation_iters, hair_mask_kernel_size)
 
+    # main pre-processing steps: morphological closing, gaussian blur, sharpening (with 2d convolution),
+    # inpainting hair (apply hair mask and refill deleted pixels), clahe (contrast increase), bilateral blur
     processed_nir = cropped_nir
     processed_nir = apply_morph_close(processed_nir, morph_close_kernel_size)
     processed_nir = apply_gauss(processed_nir, gauss_kernel_size, gauss_std_x, gauss_std_y)
     processed_nir = apply_2dfilter(processed_nir)
     processed_nir = inpaint_hair(processed_nir, hair_mask)
-    processed_nir = apply_clahe(processed_nir, clip_limit, grid_size)
+    processed_nir = apply_clahe(processed_nir, clahe_clip_limit, clahe_grid_size)
     processed_nir = apply_bilateral(processed_nir, bilateral_d, bilateral_sigma_color, bilateral_sigma_space)
     # processed_nir = apply_median(processed_nir, median_kernel_size)
 
@@ -81,13 +91,16 @@ def preprocess_nir(nir: np.ndarray, mask: np.ndarray, clip_limit: int = 2, grid_
 def mask_to_image(mask: np.ndarray) -> np.ndarray:
     """
     transforms a mask ranged 0-1 into a greyscale image ranged 0-255
+    for testing purposes only
     """
     image = np.clip(mask * 255, 0, 255).astype(np.uint8)
     return image
 
 
 def refine_binary_vein_mask(bin_u8: np.ndarray, close_k: int, min_component_area: int) -> np.ndarray:
-    """Optional closing to bridge gaps; drop small CCs (hair / speckle). ``close_k``/area 0 = skip."""
+    """
+    Optional closing to bridge gaps; drop small CCs (hair / speckle). ``close_k``/area 0 = skip.
+    """
     out = bin_u8
     if close_k >= 3:
         k = close_k | 1
@@ -121,6 +134,9 @@ def inpaint_hair(nir: np.ndarray, hair_mask: np.ndarray | None) -> np.ndarray:
 
 
 def generate_hair_mask(nir: np.ndarray, threshold: float = 0.2, dilate_iters: int = 1, kernel_size=3) -> np.ndarray:
+    """
+    generates binary hair mask from unprocessed nir image
+    """
     hair_mask = skfilters.meijering(nir, (1, 2))
     hair_mask = (hair_mask > threshold).astype(np.uint8)
 
@@ -162,7 +178,7 @@ def apply_gauss(nir: np.ndarray, kernel_size: int, std_x: float, std_y: float) -
 
 def apply_bilateral(nir: np.ndarray, d: int, sigma_color: int, sigma_space: int) -> np.ndarray:
     """
-    applies bilateral filter to nir image
+    applies bilateral blur to nir image
     """
     bilateral_image = cv2.bilateralFilter(nir, d, sigma_color, sigma_space)
     return np.ascontiguousarray(bilateral_image)
@@ -170,7 +186,7 @@ def apply_bilateral(nir: np.ndarray, d: int, sigma_color: int, sigma_space: int)
 
 def apply_median(nir: np.ndarray, kernel_size: int) -> np.ndarray:
     """
-    applies median filter to nir image
+    applies median blur to nir image
     """
     median_image = cv2.medianBlur(nir, kernel_size)
     return np.ascontiguousarray(median_image)
@@ -194,17 +210,12 @@ def apply_2dfilter(nir: np.ndarray) -> np.ndarray:
     return sharpened_image
 
 
-def get_hair_mask(nir: np.ndarray):
-    hair_mask = generate_hair_mask(nir)
-    return hair_mask
-
-
 if __name__ == "__main__":
     im = cv2.imread("../save_dir/cam2/marco_nir.png")
     im = cv2.cvtColor(im, cv2.COLOR_BGR2GRAY)
     seg = np.full_like(im, 255, dtype=np.uint8)
     vm = process_images(im, seg, mask_type=1, vein_threshold=0.1)
-    hm = get_hair_mask(im)
+    hm = generate_hair_mask(im)
     im = preprocess_nir(im, seg)
     cv2.imwrite("../save_dir/processed_images/vein_mask.png", mask_to_image(vm))
     cv2.imwrite("../save_dir/processed_images/hair_mask.png", mask_to_image(hm))
