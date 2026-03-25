@@ -5,3 +5,7 @@ opencv-python>=4.5
 
 # PNG export (optional but recommended for smaller recordings)
 Pillow>=9.0
+
+# vein segmentation
+skimage>=0.2
+

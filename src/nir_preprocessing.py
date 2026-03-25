@@ -2,7 +2,7 @@
 
 import numpy as np
 import cv2
-
+import skimage.filters as skfilters
 
 # OpenCV `cv2` uses NumPy arrays as images: dtype uint8, shape (H, W) grayscale
 # or (H, W, 3) for color. That is exactly what the camera hands you after crop,
@@ -10,8 +10,8 @@ import cv2
 # cv2.cvtColor, note the GUI path uses RGB order for multichannel frames.
 
 
-def preprocess_nir(nir: np.ndarray, mask: np.ndarray, clip_limit: int = 4, grid_size: int = 11,
-                   gauss_kernel_size: int = 13, gauss_std_x: float = 1, gauss_std_y: float = 1, bilateral_d: int = 5,
+def preprocess_nir(nir: np.ndarray, mask: np.ndarray, clip_limit: int = 2, grid_size: int = 11,
+                   gauss_kernel_size: int = 13, gauss_std_x: float = 5, gauss_std_y: float = 5, bilateral_d: int = 5,
                    bilateral_sigma_color=25,
                    bilateral_sigma_space=25, median_kernel_size=5, morph_close_kernel_size=5) -> np.ndarray:
     """
@@ -23,9 +23,12 @@ def preprocess_nir(nir: np.ndarray, mask: np.ndarray, clip_limit: int = 4, grid_
 
     processed_nir = nir
     processed_nir = apply_mask(processed_nir, mask)
+    processed_nir = apply_morph_close(processed_nir, morph_close_kernel_size)
     processed_nir = apply_gauss(processed_nir, gauss_kernel_size, gauss_std_x, gauss_std_y)
+    processed_nir = apply_2dfilter(processed_nir)
     processed_nir = apply_clahe(processed_nir, clip_limit, grid_size)
-    processed_nir = apply_gauss(processed_nir, gauss_kernel_size, gauss_std_x, gauss_std_y)
+    processed_nir = apply_bilateral(processed_nir, bilateral_d, bilateral_sigma_color, bilateral_sigma_space)
+    # processed_nir = apply_median(processed_nir, median_kernel_size)
 
     return np.ascontiguousarray(processed_nir)
 
@@ -82,3 +85,12 @@ def apply_morph_close(nir: np.ndarray, kernel_size: int) -> np.ndarray:
     kernel = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (kernel_size, kernel_size))
     morph_close_nir = cv2.morphologyEx(nir, cv2.MORPH_CLOSE, kernel)
     return np.ascontiguousarray(morph_close_nir)
+
+
+def apply_2dfilter (nir: np.ndarray) -> np.ndarray:
+    """
+    applies 2D filter to nir image to sharpen it
+    """
+    kernel = np.array([[0, -1, 0], [-1, 5, -1], [0, -1, 0]])
+    sharpened_image = cv2.filter2D(nir, -1, kernel)
+    return sharpened_image
