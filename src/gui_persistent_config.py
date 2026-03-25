@@ -29,6 +29,7 @@ DEFAULT_GUI_CONFIG = {
     "nir_filter_beta": 1.0,
     "nir_filter_gamma": 1.0,
     "nir_vein_threshold": 0.5,
+    "nir_hair_threshold": 0.2,
     "nir_gauss_std_x": 5.0,
     "nir_gauss_std_y": 5.0,
     "nir_bilateral_d": 5,

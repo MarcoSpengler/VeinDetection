@@ -374,6 +374,15 @@ class CameraApp(QtWidgets.QWidget):
         self.nir_vein_threshold_spin.setDecimals(4)
         self.nir_vein_threshold_spin.setSingleStep(0.01)
         self.nir_vein_threshold_spin.setValue(float(g["nir_vein_threshold"]))
+        self.nir_hair_threshold_spin = QtWidgets.QDoubleSpinBox()
+        self.nir_hair_threshold_spin.setRange(0.001, 0.999)
+        self.nir_hair_threshold_spin.setDecimals(4)
+        self.nir_hair_threshold_spin.setSingleStep(0.01)
+        self.nir_hair_threshold_spin.setValue(float(g.get("nir_hair_threshold", 0.2)))
+        self.nir_hair_threshold_spin.setToolTip(
+            "Meijering auf dem Roh-NIR: Haare als dünne Strukturen; "
+            "Schwelle für die Abzugs-Maske (vor leichter Dilatation)."
+        )
 
         self.nir_mask_combo = QtWidgets.QComboBox()
         # Indices 0…4 match process_images(mask_type=…)
@@ -410,8 +419,16 @@ class CameraApp(QtWidgets.QWidget):
             self.nir_filter_beta_spin,
             self.nir_filter_gamma_spin,
             self.nir_vein_threshold_spin,
+            self.nir_hair_threshold_spin,
         ]
+        _nir_compact_max = 76
+        _nir_compact_max_d = 88
         for w in self._nir_pipeline_refresh_widgets:
+            w.setMaximumWidth(
+                _nir_compact_max_d
+                if isinstance(w, QtWidgets.QDoubleSpinBox)
+                else _nir_compact_max
+            )
             w.valueChanged.connect(self._refresh_nir_preview)
         self.nir_mask_combo.currentIndexChanged.connect(self._refresh_nir_preview)
 
@@ -550,44 +567,54 @@ class CameraApp(QtWidgets.QWidget):
 
         nir_pre_inner = QtWidgets.QWidget()
         nir_pre_grid = QtWidgets.QGridLayout(nir_pre_inner)
-        _rr = 0
+        nir_pre_grid.setHorizontalSpacing(10)
+        nir_pre_grid.setColumnStretch(5, 1)
+        _nir_row = 0
+        _nir_col = 0
 
-        def _nir_add_row(lab: str, *widgets):
-            nonlocal _rr
-            nir_pre_grid.addWidget(QtWidgets.QLabel(lab), _rr, 0)
-            for i, w in enumerate(widgets, start=1):
-                nir_pre_grid.addWidget(w, _rr, i)
-            _rr += 1
+        def _nir_pair(*widgets):
+            box = QtWidgets.QWidget()
+            h = QtWidgets.QHBoxLayout(box)
+            h.setContentsMargins(0, 0, 0, 0)
+            h.setSpacing(4)
+            for ww in widgets:
+                h.addWidget(ww)
+            return box
 
-        _nir_add_row("CLAHE Clip", self.nir_clip_spin)
-        _nir_add_row("CLAHE Raster", self.nir_grid_spin)
-        _nir_add_row("Gauss-Kernel", self.nir_gauss_spin)
-        _nir_add_row("Gauss σX / σY", self.nir_gauss_std_x_spin, self.nir_gauss_std_y_spin)
-        _nir_add_row("Morph Close k", self.nir_morph_close_spin)
-        _nir_add_row("Median k", self.nir_median_kernel_spin)
-        _nir_add_row("Bilateral d", self.nir_bilateral_d_spin)
-        _nir_add_row(
-            "Bilateral σFarbe / σRaum",
-            self.nir_bilateral_sigma_color_spin,
-            self.nir_bilateral_sigma_space_spin,
+        def _nir_add(lab: str, w: QtWidgets.QWidget):
+            nonlocal _nir_row, _nir_col
+            nir_pre_grid.addWidget(QtWidgets.QLabel(lab), _nir_row, _nir_col)
+            nir_pre_grid.addWidget(w, _nir_row, _nir_col + 1)
+            _nir_col += 2
+            if _nir_col >= 6:
+                _nir_col = 0
+                _nir_row += 1
+
+        _nir_add("CLAHE Clip", self.nir_clip_spin)
+        _nir_add("CLAHE Raster", self.nir_grid_spin)
+        _nir_add("Gauss-Kernel", self.nir_gauss_spin)
+        _nir_add("Gauss σX / σY", _nir_pair(self.nir_gauss_std_x_spin, self.nir_gauss_std_y_spin))
+        _nir_add("Morph Close k", self.nir_morph_close_spin)
+        _nir_add("Median k", self.nir_median_kernel_spin)
+        _nir_add("Bilateral d", self.nir_bilateral_d_spin)
+        _nir_add(
+            "Bilateral σ",
+            _nir_pair(self.nir_bilateral_sigma_color_spin, self.nir_bilateral_sigma_space_spin),
         )
-        _nir_add_row("Frangi σ min / max", self.nir_frangi_min_spin, self.nir_frangi_max_spin)
-        _nir_add_row("Meijering σ", self.nir_meijering_1_spin, self.nir_meijering_2_spin)
-        _nir_add_row("Sato σ", self.nir_sato_1_spin, self.nir_sato_2_spin)
-        _nir_add_row("Scale step", self.nir_scale_step_spin)
-        _nir_add_row(
-            "Frangi α / β / γ",
-            self.nir_filter_alpha_spin,
-            self.nir_filter_beta_spin,
-            self.nir_filter_gamma_spin,
-        )
-        _nir_add_row("Venen-Schwelle", self.nir_vein_threshold_spin)
+        _nir_add("Frangi σ", _nir_pair(self.nir_frangi_min_spin, self.nir_frangi_max_spin))
+        _nir_add("Meijering σ", _nir_pair(self.nir_meijering_1_spin, self.nir_meijering_2_spin))
+        _nir_add("Sato σ", _nir_pair(self.nir_sato_1_spin, self.nir_sato_2_spin))
+        _nir_add("Scale step", self.nir_scale_step_spin)
+        _nir_add("Frangi α / β", _nir_pair(self.nir_filter_alpha_spin, self.nir_filter_beta_spin))
+        _nir_add("Frangi γ", self.nir_filter_gamma_spin)
+        _nir_add("Venen-Schl.", self.nir_vein_threshold_spin)
+        _nir_add("Haar-Schl.", self.nir_hair_threshold_spin)
 
         nir_pre_scroll = QtWidgets.QScrollArea()
         nir_pre_scroll.setWidgetResizable(True)
         nir_pre_scroll.setWidget(nir_pre_inner)
-        nir_pre_scroll.setMinimumHeight(150)
-        nir_pre_scroll.setMaximumHeight(300)
+        nir_pre_scroll.setMinimumHeight(120)
+        nir_pre_scroll.setMaximumHeight(220)
 
         nir_pre_layout = QtWidgets.QVBoxLayout()
         nir_pre_layout.addLayout(nir_mask_row)
@@ -799,6 +826,7 @@ class CameraApp(QtWidgets.QWidget):
             "nir_filter_beta": float(self.nir_filter_beta_spin.value()),
             "nir_filter_gamma": float(self.nir_filter_gamma_spin.value()),
             "nir_vein_threshold": float(self.nir_vein_threshold_spin.value()),
+            "nir_hair_threshold": float(self.nir_hair_threshold_spin.value()),
             "nir_gauss_std_x": float(self.nir_gauss_std_x_spin.value()),
             "nir_gauss_std_y": float(self.nir_gauss_std_y_spin.value()),
             "nir_bilateral_d": int(self.nir_bilateral_d_spin.value()),
@@ -1087,7 +1115,8 @@ class CameraApp(QtWidgets.QWidget):
             "alpha": float(self.nir_filter_alpha_spin.value()),
             "beta": float(self.nir_filter_beta_spin.value()),
             "gamma": float(self.nir_filter_gamma_spin.value()),
-            "threshold": float(self.nir_vein_threshold_spin.value()),
+            "vein_threshold": float(self.nir_vein_threshold_spin.value()),
+            "hair_threshold": float(self.nir_hair_threshold_spin.value()),
             "clip_limit": int(self.nir_clip_spin.value()),
             "grid_size": int(self.nir_grid_spin.value()),
             "gauss_kernel_size": int(self.nir_gauss_spin.value()),
