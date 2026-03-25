@@ -11,7 +11,8 @@ import cv2
 
 
 def preprocess_nir(nir: np.ndarray, mask: np.ndarray, clip_limit: int = 4, grid_size: int = 11,
-                   gauss_kernel_size: int = 13, bilateral_d: int = 5, bilateral_sigma_color=25,
+                   gauss_kernel_size: int = 13, gauss_std_x: float = 1, gauss_std_y: float = 1, bilateral_d: int = 5,
+                   bilateral_sigma_color=25,
                    bilateral_sigma_space=25, median_kernel_size=5, morph_close_kernel_size=5) -> np.ndarray:
     """
     `nir` is a normal image array (uint8), suitable as input to cv2 functions.
@@ -22,9 +23,9 @@ def preprocess_nir(nir: np.ndarray, mask: np.ndarray, clip_limit: int = 4, grid_
 
     processed_nir = nir
     processed_nir = apply_mask(processed_nir, mask)
-    processed_nir = apply_gauss(processed_nir, gauss_kernel_size)
+    processed_nir = apply_gauss(processed_nir, gauss_kernel_size, gauss_std_x, gauss_std_y)
     processed_nir = apply_clahe(processed_nir, clip_limit, grid_size)
-    processed_nir = apply_gauss(processed_nir, gauss_kernel_size)
+    processed_nir = apply_gauss(processed_nir, gauss_kernel_size, gauss_std_x, gauss_std_y)
 
     return np.ascontiguousarray(processed_nir)
 
@@ -50,11 +51,11 @@ def apply_clahe(nir: np.ndarray, clip_limit: int, grid_size: int) -> np.ndarray:
     return np.ascontiguousarray(clahe_img)
 
 
-def apply_gauss(nir: np.ndarray, kernel_size: int) -> np.ndarray:
+def apply_gauss(nir: np.ndarray, kernel_size: int, std_x: float, std_y: float) -> np.ndarray:
     """
     applies gaussian blur to nir image
     """
-    gauss_image = cv2.GaussianBlur(nir, (kernel_size, kernel_size), 0)
+    gauss_image = cv2.GaussianBlur(nir, (kernel_size, kernel_size), std_x, std_y)
     return np.ascontiguousarray(gauss_image)
 
 
