@@ -22,3 +22,10 @@ src/__pycache__
 
 #Jetbrains stuff
 .idea
+/save_dir/processed_images/frangi.png
+/save_dir/processed_images/fsm.png
+/save_dir/processed_images/input.png
+/save_dir/processed_images/meijering.png
+/save_dir/processed_images/sato.png
+/save_dir/processed_images/sm.png
+/save_dir/cam2/test.png
