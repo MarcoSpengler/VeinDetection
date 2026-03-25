@@ -20,8 +20,8 @@ import cv2 as cv
 class CharucoLayout:
     """Board geometry (OpenCV CharucoBoard)."""
 
-    squares_x: int = 8
-    squares_y: int = 6
+    squares_x: int = 16
+    squares_y: int = 12
     square_length: float = 1.0
     marker_length: float = 0.75
     dictionary_id: int = cv.aruco.DICT_5X5_100
