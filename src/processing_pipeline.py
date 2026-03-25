@@ -55,10 +55,14 @@ def process_images(nir: np.ndarray, mask: np.ndarray, frangi_sigmas=None, meijer
         _k = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (3, 3))
         hair_mask = cv2.dilate(hair_mask, _k, iterations=int(hair_mask_dilate_iters))
     hair_mask = hair_mask.astype(np.float32)
+    _h, _w = int(nir.shape[0]), int(nir.shape[1])
+    _hand = cv2.resize(mask, (_w, _h))
+    _hand_bin = (_hand > 127).astype(np.float32)
+    hair_mask = hair_mask * _hand_bin
 
     preprocessed_nir = preprocess_nir(nir, mask, clip_limit, grid_size, gauss_kernel_size, gauss_std_x, gauss_std_y,
                                       bilateral_d, bilateral_sigma_color, bilateral_sigma_space, median_kernel_size,
-                                      morph_close_kernel_size)
+                                      morph_close_kernel_size, hair_mask)
 
     if frangi_sigmas is None:
         frangi_sigmas = [4]

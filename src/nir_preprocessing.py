@@ -1,5 +1,7 @@
 """NIR preprocessing — implement steps here (CLAHE, masking, etc.)."""
 
+from __future__ import annotations
+
 import numpy as np
 import cv2
 import skimage.filters as skfilters
@@ -10,10 +12,28 @@ import skimage.filters as skfilters
 # cv2.cvtColor, note the GUI path uses RGB order for multichannel frames.
 
 
+def _inpaint_hair_before_clahe(nir: np.ndarray, hair_mask: np.ndarray | None) -> np.ndarray:
+    """
+    Replace hair pixels with inpainted skin-like values so CLAHE tiles are not driven by hair contrast.
+    hair_mask: same H×W as nir; >0.5 marks hair (already limited to hand / ROI if caller applies that).
+    """
+    if hair_mask is None:
+        return nir
+    h, w = nir.shape[:2]
+    hm = hair_mask
+    if hm.shape[:2] != (h, w):
+        hm = cv2.resize(hm.astype(np.float32), (w, h), interpolation=cv2.INTER_NEAREST)
+    mask_u8 = (hm > 0.5).astype(np.uint8) * 255
+    if int(mask_u8.max()) == 0:
+        return nir
+    return cv2.inpaint(nir, mask_u8, 3, cv2.INPAINT_TELEA)
+
+
 def preprocess_nir(nir: np.ndarray, mask: np.ndarray, clip_limit: int = 2, grid_size: int = 11,
                    gauss_kernel_size: int = 13, gauss_std_x: float = 5, gauss_std_y: float = 5, bilateral_d: int = 5,
                    bilateral_sigma_color=25,
-                   bilateral_sigma_space=25, median_kernel_size=5, morph_close_kernel_size=5) -> np.ndarray:
+                   bilateral_sigma_space=25, median_kernel_size=5, morph_close_kernel_size=5,
+                   hair_mask: np.ndarray | None = None) -> np.ndarray:
     """
     `nir` is a normal image array (uint8), suitable as input to cv2 functions.
 
@@ -26,6 +46,7 @@ def preprocess_nir(nir: np.ndarray, mask: np.ndarray, clip_limit: int = 2, grid_
     processed_nir = apply_morph_close(processed_nir, morph_close_kernel_size)
     processed_nir = apply_gauss(processed_nir, gauss_kernel_size, gauss_std_x, gauss_std_y)
     processed_nir = apply_2dfilter(processed_nir)
+    processed_nir = _inpaint_hair_before_clahe(processed_nir, hair_mask)
     processed_nir = apply_clahe(processed_nir, clip_limit, grid_size)
     processed_nir = apply_bilateral(processed_nir, bilateral_d, bilateral_sigma_color, bilateral_sigma_space)
     # processed_nir = apply_median(processed_nir, median_kernel_size)
