@@ -48,6 +48,10 @@ def process_images(nir: np.ndarray, mask: np.ndarray, frangi_sigmas=None, meijer
     """
 
     preprocessed_nir = nir
+    hair_mask = apply_tube_filters(preprocessed_nir, frangi_sigmas, meijering_sigmas, sato_sigmas, scale_step,
+                                          alpha, beta, gamma, 1)
+    hair_mask = (hair_mask > threshold).astype(np.float32)
+
     preprocessed_nir = preprocess_nir(nir, mask, clip_limit, grid_size, gauss_kernel_size, gauss_std_x, gauss_std_y,
                                       bilateral_d, bilateral_sigma_color, bilateral_sigma_space, median_kernel_size,
                                       morph_close_kernel_size)
@@ -55,10 +59,11 @@ def process_images(nir: np.ndarray, mask: np.ndarray, frangi_sigmas=None, meijer
     if frangi_sigmas is None:
         frangi_sigmas = [4]
 
-    mask = apply_tube_filters(preprocessed_nir, frangi_sigmas, meijering_sigmas, sato_sigmas, scale_step,
+    vein_mask = apply_tube_filters(preprocessed_nir, frangi_sigmas, meijering_sigmas, sato_sigmas, scale_step,
                                           alpha, beta, gamma, mask_type)
+    vein_mask = (mask > threshold).astype(np.float32)
 
-    mask = (mask > threshold).astype(np.float32)
+    mask = vein_mask - hair_mask
 
     return np.ascontiguousarray(mask)
 
