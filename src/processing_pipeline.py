@@ -60,7 +60,7 @@ def process_images(nir: np.ndarray, mask: np.ndarray, frangi_sigmas=None, meijer
 
     vein_mask = apply_tube_filters(preprocessed_nir, frangi_sigmas, meijering_sigmas, sato_sigmas, scale_step,
                                           alpha, beta, gamma, mask_type)
-    vein_mask = (mask > threshold).astype(np.float32)
+    vein_mask = (vein_mask > threshold).astype(np.float32)
 
     mask = vein_mask - hair_mask
 
