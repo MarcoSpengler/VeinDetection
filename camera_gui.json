@@ -1,0 +1,47 @@
+{
+  "crop1": {
+    "left": 0,
+    "right": 649,
+    "top": 175,
+    "bottom": 195
+  },
+  "crop2": {
+    "left": 475,
+    "right": 194,
+    "top": 649,
+    "bottom": 481
+  },
+  "record_format": "Raw",
+  "hand_overlay": true,
+  "bg_diff_threshold": 10,
+  "projector_left_margin_px": 254,
+  "projector_screen_index": 1,
+  "nir_clip_limit": 4,
+  "nir_grid": 11,
+  "nir_gauss": 13,
+  "show_crop_panel": false,
+  "window_geometry": [
+    0,
+    23,
+    1920,
+    1009
+  ],
+  "cam1": {
+    "fps": 10,
+    "exp_time": 8000,
+    "gain": [
+      1.0,
+      0
+    ],
+    "rotate_180": true
+  },
+  "cam2": {
+    "fps": 5,
+    "exp_time": 10000,
+    "gain": [
+      1.0,
+      0
+    ],
+    "rotate_180": true
+  }
+}

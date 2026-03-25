@@ -1,3 +1,4 @@
+import copy
 import os
 import numpy as np
 
@@ -7,16 +8,10 @@ from PyQt5 import QtWidgets, QtGui, QtCore
 # Custom camera worker handling acquisition in a separate thread
 from camera_calibration import CropRect, apply_crop
 from camera_worker import CameraWorker
+from gui_persistent_config import config_file_path, load_gui_config, save_gui_config
 from hand_segmentation import segment_hand_from_background
 from nir_preprocessing import preprocess_nir
 from segmentation_worker import HandSegmentationWorker
-
-# Fullscreen projector window: screen index from QGuiApplication.screens() (0 = primary).
-# Use 1 when the projector is the second monitor; falls back to 0 if only one screen exists.
-PROJECTOR_SCREEN_INDEX = 1
-
-# Default left margin (px) on the projector image for alignment with camera crops.
-PROJECTOR_LEFT_MARGIN_DEFAULT_PX = 254
 
 
 def _numpy_to_qimage(frame: np.ndarray) -> QtGui.QImage:
@@ -100,10 +95,23 @@ class CameraApp(QtWidgets.QWidget):
         """
         super().__init__(parent)
 
+        self._gui_cfg = load_gui_config()
+        self._projector_screen_index = int(self._gui_cfg["projector_screen_index"])
+        self._cam_worker_config1 = copy.deepcopy(self._gui_cfg["cam1"])
+        self._cam_worker_config2 = copy.deepcopy(self._gui_cfg["cam2"])
+
         # Window configuration
         self.setWindowTitle("Kamera GUI")
         self.setStyleSheet("background-color: #A7C7E7;")
-        self.resize(1960, 780)
+        wg = self._gui_cfg.get("window_geometry")
+        if isinstance(wg, (list, tuple)) and len(wg) == 4:
+            x, y, w, h = (int(wg[i]) for i in range(4))
+            if w >= 200 and h >= 200:
+                self.setGeometry(x, y, w, h)
+            else:
+                self.resize(1960, 780)
+        else:
+            self.resize(1960, 780)
 
         # ------------------------------------------------------------------
         # Image display: RGB | NIR raw (SDK) | NIR processed (CLAHE, etc.)
@@ -129,9 +137,8 @@ class CameraApp(QtWidgets.QWidget):
         # Order: left, right, top, bottom — matches the on-screen image (same as sliders).
         # ------------------------------------------------------------------
         self._crop_max = 1000
-        # Defaults: pixels trimmed per side (left, right, top, bottom); UI hidden for now.
-        self._crop1 = {"left": 0, "right": 649, "top": 175, "bottom": 195}  # RGB right: 754
-        self._crop2 = {"left": 475, "right": 194, "top": 649, "bottom": 481}  # NIR
+        self._crop1 = {k: int(v) for k, v in self._gui_cfg["crop1"].items()}
+        self._crop2 = {k: int(v) for k, v in self._gui_cfg["crop2"].items()}
         self._projector_window = None
 
         # Last frames (for background capture) and reference backgrounds
@@ -156,10 +163,14 @@ class CameraApp(QtWidgets.QWidget):
         self.record_format_combo = QtWidgets.QComboBox()
         self.record_format_combo.addItems(["Raw", "PNG"])
         self.record_format_combo.setToolTip("Raw: large uncompressed. PNG: compressed, smaller.")
+        _fmt = self._gui_cfg["record_format"]
+        _fi = self.record_format_combo.findText(_fmt)
+        if _fi >= 0:
+            self.record_format_combo.setCurrentIndex(_fi)
         format_label = QtWidgets.QLabel("Aufnahme-Format:")
 
         self.hand_overlay_check = QtWidgets.QCheckBox("Hand-Overlay")
-        self.hand_overlay_check.setChecked(True)
+        self.hand_overlay_check.setChecked(bool(self._gui_cfg["hand_overlay"]))
         self.hand_overlay_check.setToolTip(
             "Hand-Maske auf der RGB-Vorschau. Differenz zum gespeicherten Leerbild."
         )
@@ -175,7 +186,7 @@ class CameraApp(QtWidgets.QWidget):
 
         self.bg_diff_spin = QtWidgets.QSpinBox()
         self.bg_diff_spin.setRange(5, 120)
-        self.bg_diff_spin.setValue(15)
+        self.bg_diff_spin.setValue(int(self._gui_cfg["bg_diff_threshold"]))
         self.bg_diff_spin.setPrefix("Δ ")
         self.bg_diff_spin.setToolTip(
             "Schwellwert für die RGB-Leerbild-Differenz (höher = weniger empfindlich). "
@@ -194,7 +205,9 @@ class CameraApp(QtWidgets.QWidget):
 
         self.projector_left_margin_slider = QtWidgets.QSpinBox()
         self.projector_left_margin_slider.setRange(0, 500)
-        self.projector_left_margin_slider.setValue(PROJECTOR_LEFT_MARGIN_DEFAULT_PX)
+        self.projector_left_margin_slider.setValue(
+            int(self._gui_cfg["projector_left_margin_px"])
+        )
        
         self.projector_left_margin_slider.setToolTip(
             "Linker Rand auf dem Projektor (Pixel), zur Ausrichtung mit den Kamera-Crops."
@@ -205,16 +218,16 @@ class CameraApp(QtWidgets.QWidget):
         # NIR preprocessing (e.g. CLAHE): clip limit & tile grid
         self.nir_clip_spin = QtWidgets.QSpinBox()
         self.nir_clip_spin.setRange(1, 100)
-        self.nir_clip_spin.setValue(4)
+        self.nir_clip_spin.setValue(int(self._gui_cfg["nir_clip_limit"]))
         self.nir_clip_spin.setToolTip("CLAHE Clip-Limit (Kontrastbegrenzung).")
         self.nir_grid_spin = QtWidgets.QSpinBox()
         self.nir_grid_spin.setRange(2, 64)
-        self.nir_grid_spin.setValue(11)
+        self.nir_grid_spin.setValue(int(self._gui_cfg["nir_grid"]))
         self.nir_grid_spin.setToolTip("CLAHE Kachel-Raster (Breite/Höhe in Zellen).")
         self.nir_gauss_spin = QtWidgets.QSpinBox()
         self.nir_gauss_spin.setRange(1, 31)
         self.nir_gauss_spin.setSingleStep(2)
-        self.nir_gauss_spin.setValue(13)
+        self.nir_gauss_spin.setValue(int(self._gui_cfg["nir_gauss"]))
         self.nir_gauss_spin.setToolTip(
             "GaussianBlur-Kernel (ungerade Kantenlänge; bei geradem Wert wird intern aufgerundet)."
         )
@@ -224,9 +237,15 @@ class CameraApp(QtWidgets.QWidget):
 
         self.toggle_crop_button = QtWidgets.QPushButton("Cam-Crop anzeigen")
         self.toggle_crop_button.setCheckable(True)
-        self.toggle_crop_button.setChecked(False)
+        self.toggle_crop_button.setChecked(bool(self._gui_cfg["show_crop_panel"]))
         self.toggle_crop_button.setToolTip(
             "Crop-Slider ein-/ausblenden."
+        )
+
+        self.save_settings_button = QtWidgets.QPushButton("Einstellungen speichern")
+        self.save_settings_button.setToolTip(
+            "Crops, NIR-Parameter, Fenstergröße u. a. als Standard speichern "
+            f"({config_file_path()})."
         )
 
         # ------------------------------------------------------------------
@@ -268,6 +287,7 @@ class CameraApp(QtWidgets.QWidget):
             self.bg_clear_button,
             self.projector_overlay_button,
             self.toggle_crop_button,
+            self.save_settings_button,
         ]:
             btn.setStyleSheet(button_style)
 
@@ -290,6 +310,7 @@ class CameraApp(QtWidgets.QWidget):
         self.toggle_crop_button.toggled.connect(self._on_toggle_crop_sliders)
         self.bg_capture_button.clicked.connect(self._capture_background)
         self.bg_clear_button.clicked.connect(self._clear_background)
+        self.save_settings_button.clicked.connect(self._on_save_settings_clicked)
 
         # ------------------------------------------------------------------
         # Layout configuration
@@ -306,6 +327,7 @@ class CameraApp(QtWidgets.QWidget):
         button_layout.addWidget(self.hand_overlay_check)
         button_layout.addWidget(self.projector_overlay_button)
         button_layout.addWidget(self.toggle_crop_button)
+        button_layout.addWidget(self.save_settings_button)
         self.record_format_combo.currentTextChanged.connect(self._on_record_format_changed)
 
         bg_layout = QtWidgets.QHBoxLayout()
@@ -349,7 +371,9 @@ class CameraApp(QtWidgets.QWidget):
 
         self.crop_container = QtWidgets.QWidget()
         self.crop_container.setLayout(crop_row)
-        self.crop_container.setVisible(False)
+        self.crop_container.setVisible(self.toggle_crop_button.isChecked())
+        if self.toggle_crop_button.isChecked():
+            self.toggle_crop_button.setText("Cam-Crop ausblenden")
 
         # Main layout: buttons, images, crop (frames are already 180°-corrected in worker)
         main_layout = QtWidgets.QVBoxLayout()
@@ -381,23 +405,6 @@ class CameraApp(QtWidgets.QWidget):
         self.cam2 = self.cam_manager.get_cam(self.cam_id2)
 
         # ------------------------------------------------------------------
-        # Camera configuration parameters
-        # ------------------------------------------------------------------
-        config1 = {
-            "fps": 10,
-            "exp_time": 8000,
-            "gain": [1.0, 0],
-            "rotate_180": True,
-        }
-
-        config2 = {
-            "fps": 5,
-            "exp_time": 10000,
-            "gain": [1.0, 0],
-            "rotate_180": True,
-        }
-
-        # ------------------------------------------------------------------
         # Output directory for recorded data
         # ------------------------------------------------------------------
         self.output_dir = os.path.join(os.getcwd(), "save_dir")
@@ -416,7 +423,7 @@ class CameraApp(QtWidgets.QWidget):
             cam_id=self.cam_id1,
             parent=None,
             dir=path1,
-            config=config1,
+            config=self._cam_worker_config1,
         )
 
         self.cam_thread2 = CameraWorker(
@@ -424,7 +431,7 @@ class CameraApp(QtWidgets.QWidget):
             cam_id=self.cam_id2,
             parent=None,
             dir=path2,
-            config=config2,
+            config=self._cam_worker_config2,
         )
 
         # ------------------------------------------------------------------
@@ -468,6 +475,59 @@ class CameraApp(QtWidgets.QWidget):
         self.bg_diff_spin.valueChanged.connect(self._on_seg_params_changed)
         self.hand_overlay_check.stateChanged.connect(self._on_seg_params_changed)
         self.projector_overlay_button.toggled.connect(self._on_seg_params_changed)
+
+    def _on_save_settings_clicked(self):
+        ok, err = self._persist_gui_settings()
+        if ok:
+            QtWidgets.QMessageBox.information(
+                self,
+                "Einstellungen",
+                f"Gespeichert unter:\n{config_file_path()}",
+            )
+        else:
+            QtWidgets.QMessageBox.critical(
+                self,
+                "Einstellungen",
+                f"Speichern fehlgeschlagen:\n{err}",
+            )
+
+    def _persist_gui_settings(self):
+        """
+        Write current GUI state to disk.
+
+        Returns
+        -------
+        (ok, err_msg) : (bool, str)
+            err_msg is empty on success.
+        """
+        try:
+            data = self._gui_config_dict()
+        except Exception as e:
+            msg = str(e)
+            print(f"[GUI config] build dict failed: {msg}")
+            return False, msg
+        if save_gui_config(data):
+            return True, ""
+        return False, f"Konnte Datei nicht schreiben (siehe Konsole).\n{config_file_path()}"
+
+    def _gui_config_dict(self) -> dict:
+        geo = self.geometry()
+        return {
+            "crop1": {k: int(v) for k, v in self._crop1.items()},
+            "crop2": {k: int(v) for k, v in self._crop2.items()},
+            "record_format": self.record_format_combo.currentText().strip(),
+            "hand_overlay": self.hand_overlay_check.isChecked(),
+            "bg_diff_threshold": int(self.bg_diff_spin.value()),
+            "projector_left_margin_px": int(self.projector_left_margin_slider.value()),
+            "projector_screen_index": int(self._projector_screen_index),
+            "nir_clip_limit": int(self.nir_clip_spin.value()),
+            "nir_grid": int(self.nir_grid_spin.value()),
+            "nir_gauss": int(self.nir_gauss_spin.value()),
+            "show_crop_panel": self.toggle_crop_button.isChecked(),
+            "window_geometry": [geo.x(), geo.y(), geo.width(), geo.height()],
+            "cam1": copy.deepcopy(self._cam_worker_config1),
+            "cam2": copy.deepcopy(self._cam_worker_config2),
+        }
 
     def _apply_record_format(self):
         """Apply current record format (Raw/PNG) to both camera workers."""
@@ -824,7 +884,7 @@ class CameraApp(QtWidgets.QWidget):
             return
         screens = QtGui.QGuiApplication.screens()
         if screens:
-            idx = min(max(0, PROJECTOR_SCREEN_INDEX), len(screens) - 1)
+            idx = min(max(0, self._projector_screen_index), len(screens) - 1)
             w.setGeometry(screens[idx].geometry())
         self._apply_projector_left_margin()
         w.showFullScreen()
