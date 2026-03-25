@@ -14,7 +14,7 @@ from projector_overlap_calibration import (
     build_charuco_board_image,
 )
 from gui_persistent_config import config_file_path, load_gui_config, save_gui_config
-from hand_segmentation import segment_hand_from_background
+from hand_segmentation import blend_overlay_rgb, segment_hand_from_background
 from processing_pipeline import process_images
 from segmentation_worker import HandSegmentationWorker
 
@@ -152,7 +152,9 @@ class CameraApp(QtWidgets.QWidget):
         self.label_nir_proc = QtWidgets.QLabel("Kein Bild")
         self.label_nir_proc.setFixedSize(preview_w, preview_h)
         self.label_nir_proc.setStyleSheet("border: 2px white")
-        self.label_nir_proc.setToolTip("NIR nach Vorverarbeitung (z. B. CLAHE)")
+        self.label_nir_proc.setToolTip(
+            "NIR-Rohbild mit gewählter Venen-Maske (Parameter unten)."
+        )
 
         # ------------------------------------------------------------------
         # Crop/offset (pixels from each side) for alignment with projector.
@@ -247,25 +249,136 @@ class CameraApp(QtWidgets.QWidget):
             "und setzt gemeinsame Crops (gleiches Seitenverhältnis) auf den sichtbaren Überlapp."
         )
 
-        # NIR preprocessing (e.g. CLAHE): clip limit & tile grid
+        # NIR preprocessing + vein pipeline (all parameters → process_images / preprocess_nir)
+        g = self._gui_cfg
         self.nir_clip_spin = QtWidgets.QSpinBox()
         self.nir_clip_spin.setRange(1, 100)
-        self.nir_clip_spin.setValue(int(self._gui_cfg["nir_clip_limit"]))
+        self.nir_clip_spin.setValue(int(g["nir_clip_limit"]))
         self.nir_clip_spin.setToolTip("CLAHE Clip-Limit (Kontrastbegrenzung).")
         self.nir_grid_spin = QtWidgets.QSpinBox()
         self.nir_grid_spin.setRange(2, 64)
-        self.nir_grid_spin.setValue(int(self._gui_cfg["nir_grid"]))
+        self.nir_grid_spin.setValue(int(g["nir_grid"]))
         self.nir_grid_spin.setToolTip("CLAHE Kachel-Raster (Breite/Höhe in Zellen).")
         self.nir_gauss_spin = QtWidgets.QSpinBox()
         self.nir_gauss_spin.setRange(1, 31)
         self.nir_gauss_spin.setSingleStep(2)
-        self.nir_gauss_spin.setValue(int(self._gui_cfg["nir_gauss"]))
+        self.nir_gauss_spin.setValue(int(g["nir_gauss"]))
         self.nir_gauss_spin.setToolTip(
-            "GaussianBlur-Kernel (ungerade Kantenlänge; bei geradem Wert wird intern aufgerundet)."
+            "GaussianBlur-Kernel (ungerade Kantenlänge)."
         )
-        self.nir_clip_spin.valueChanged.connect(self._refresh_nir_preview)
-        self.nir_grid_spin.valueChanged.connect(self._refresh_nir_preview)
-        self.nir_gauss_spin.valueChanged.connect(self._refresh_nir_preview)
+        self.nir_gauss_std_x_spin = QtWidgets.QDoubleSpinBox()
+        self.nir_gauss_std_x_spin.setRange(0.1, 50.0)
+        self.nir_gauss_std_x_spin.setDecimals(2)
+        self.nir_gauss_std_x_spin.setSingleStep(0.5)
+        self.nir_gauss_std_x_spin.setValue(float(g["nir_gauss_std_x"]))
+        self.nir_gauss_std_y_spin = QtWidgets.QDoubleSpinBox()
+        self.nir_gauss_std_y_spin.setRange(0.1, 50.0)
+        self.nir_gauss_std_y_spin.setDecimals(2)
+        self.nir_gauss_std_y_spin.setSingleStep(0.5)
+        self.nir_gauss_std_y_spin.setValue(float(g["nir_gauss_std_y"]))
+        self.nir_morph_close_spin = QtWidgets.QSpinBox()
+        self.nir_morph_close_spin.setRange(1, 31)
+        self.nir_morph_close_spin.setSingleStep(2)
+        self.nir_morph_close_spin.setValue(int(g["nir_morph_close"]))
+        self.nir_morph_close_spin.setToolTip("Morphologisches Closing (Kernel-Kante, ungerade).")
+        self.nir_median_kernel_spin = QtWidgets.QSpinBox()
+        self.nir_median_kernel_spin.setRange(1, 31)
+        self.nir_median_kernel_spin.setSingleStep(2)
+        self.nir_median_kernel_spin.setValue(int(g["nir_median_kernel"]))
+        self.nir_median_kernel_spin.setToolTip("Median-Filter-Kernel (Vorverarbeitung; optional).")
+        self.nir_bilateral_d_spin = QtWidgets.QSpinBox()
+        self.nir_bilateral_d_spin.setRange(1, 25)
+        self.nir_bilateral_d_spin.setValue(int(g["nir_bilateral_d"]))
+        self.nir_bilateral_sigma_color_spin = QtWidgets.QSpinBox()
+        self.nir_bilateral_sigma_color_spin.setRange(1, 200)
+        self.nir_bilateral_sigma_color_spin.setValue(int(g["nir_bilateral_sigma_color"]))
+        self.nir_bilateral_sigma_space_spin = QtWidgets.QSpinBox()
+        self.nir_bilateral_sigma_space_spin.setRange(1, 200)
+        self.nir_bilateral_sigma_space_spin.setValue(int(g["nir_bilateral_sigma_space"]))
+
+        self.nir_frangi_min_spin = QtWidgets.QSpinBox()
+        self.nir_frangi_min_spin.setRange(1, 20)
+        self.nir_frangi_min_spin.setValue(int(g["nir_frangi_sigma_min"]))
+        self.nir_frangi_max_spin = QtWidgets.QSpinBox()
+        self.nir_frangi_max_spin.setRange(1, 20)
+        self.nir_frangi_max_spin.setValue(int(g["nir_frangi_sigma_max"]))
+        self.nir_frangi_min_spin.setToolTip("Frangi: minimale σ-Skala (Sigma-Liste min…max).")
+        self.nir_frangi_max_spin.setToolTip("Frangi: maximale σ-Skala.")
+
+        self.nir_meijering_1_spin = QtWidgets.QSpinBox()
+        self.nir_meijering_1_spin.setRange(1, 15)
+        self.nir_meijering_1_spin.setValue(int(g["nir_meijering_sigma_1"]))
+        self.nir_meijering_2_spin = QtWidgets.QSpinBox()
+        self.nir_meijering_2_spin.setRange(1, 15)
+        self.nir_meijering_2_spin.setValue(int(g["nir_meijering_sigma_2"]))
+
+        self.nir_sato_1_spin = QtWidgets.QSpinBox()
+        self.nir_sato_1_spin.setRange(1, 15)
+        self.nir_sato_1_spin.setValue(int(g["nir_sato_sigma_1"]))
+        self.nir_sato_2_spin = QtWidgets.QSpinBox()
+        self.nir_sato_2_spin.setRange(1, 15)
+        self.nir_sato_2_spin.setValue(int(g["nir_sato_sigma_2"]))
+
+        self.nir_scale_step_spin = QtWidgets.QDoubleSpinBox()
+        self.nir_scale_step_spin.setRange(0.1, 10.0)
+        self.nir_scale_step_spin.setDecimals(3)
+        self.nir_scale_step_spin.setSingleStep(0.1)
+        self.nir_scale_step_spin.setValue(float(g["nir_scale_step"]))
+        self.nir_filter_alpha_spin = QtWidgets.QDoubleSpinBox()
+        self.nir_filter_alpha_spin.setRange(0.01, 10.0)
+        self.nir_filter_alpha_spin.setDecimals(3)
+        self.nir_filter_alpha_spin.setValue(float(g["nir_filter_alpha"]))
+        self.nir_filter_beta_spin = QtWidgets.QDoubleSpinBox()
+        self.nir_filter_beta_spin.setRange(0.01, 10.0)
+        self.nir_filter_beta_spin.setDecimals(3)
+        self.nir_filter_beta_spin.setValue(float(g["nir_filter_beta"]))
+        self.nir_filter_gamma_spin = QtWidgets.QDoubleSpinBox()
+        self.nir_filter_gamma_spin.setRange(0.01, 10.0)
+        self.nir_filter_gamma_spin.setDecimals(3)
+        self.nir_filter_gamma_spin.setValue(float(g["nir_filter_gamma"]))
+        self.nir_vein_threshold_spin = QtWidgets.QDoubleSpinBox()
+        self.nir_vein_threshold_spin.setRange(0.001, 0.999)
+        self.nir_vein_threshold_spin.setDecimals(4)
+        self.nir_vein_threshold_spin.setSingleStep(0.01)
+        self.nir_vein_threshold_spin.setValue(float(g["nir_vein_threshold"]))
+
+        self.nir_mask_combo = QtWidgets.QComboBox()
+        self.nir_mask_combo.addItem("Frangi", "frangi")
+        self.nir_mask_combo.addItem("Meijering", "meijering")
+        self.nir_mask_combo.addItem("Sato", "sato")
+        self.nir_mask_combo.addItem("Frangi × Meijering × Sato", "fms")
+        self.nir_mask_combo.addItem("Meijering × Sato", "ms")
+        _mk = str(g.get("nir_mask_overlay", "frangi"))
+        _mi = self.nir_mask_combo.findData(_mk)
+        self.nir_mask_combo.setCurrentIndex(_mi if _mi >= 0 else 0)
+        self.nir_mask_combo.setToolTip("Welche Maske auf die NIR-Vorschau legen.")
+
+        self._nir_pipeline_refresh_widgets = [
+            self.nir_clip_spin,
+            self.nir_grid_spin,
+            self.nir_gauss_spin,
+            self.nir_gauss_std_x_spin,
+            self.nir_gauss_std_y_spin,
+            self.nir_morph_close_spin,
+            self.nir_median_kernel_spin,
+            self.nir_bilateral_d_spin,
+            self.nir_bilateral_sigma_color_spin,
+            self.nir_bilateral_sigma_space_spin,
+            self.nir_frangi_min_spin,
+            self.nir_frangi_max_spin,
+            self.nir_meijering_1_spin,
+            self.nir_meijering_2_spin,
+            self.nir_sato_1_spin,
+            self.nir_sato_2_spin,
+            self.nir_scale_step_spin,
+            self.nir_filter_alpha_spin,
+            self.nir_filter_beta_spin,
+            self.nir_filter_gamma_spin,
+            self.nir_vein_threshold_spin,
+        ]
+        for w in self._nir_pipeline_refresh_widgets:
+            w.valueChanged.connect(self._refresh_nir_preview)
+        self.nir_mask_combo.currentIndexChanged.connect(self._refresh_nir_preview)
 
         self.toggle_crop_button = QtWidgets.QPushButton("Cam-Crop anzeigen")
         self.toggle_crop_button.setCheckable(True)
@@ -379,14 +492,55 @@ class CameraApp(QtWidgets.QWidget):
         projector_align_layout.addWidget(self.charuco_overlap_button)
         projector_align_layout.addStretch(1)
 
-        nir_pre_layout = QtWidgets.QHBoxLayout()
-        nir_pre_layout.addWidget(QtWidgets.QLabel("NIR Clip-Limit:"))
-        nir_pre_layout.addWidget(self.nir_clip_spin)
-        nir_pre_layout.addWidget(QtWidgets.QLabel("NIR Raster:"))
-        nir_pre_layout.addWidget(self.nir_grid_spin)
-        nir_pre_layout.addWidget(QtWidgets.QLabel("NIR Gauss:"))
-        nir_pre_layout.addWidget(self.nir_gauss_spin)
-        nir_pre_layout.addStretch(1)
+        nir_mask_row = QtWidgets.QHBoxLayout()
+        nir_mask_row.addWidget(QtWidgets.QLabel("NIR-Vorschau: Maske"))
+        nir_mask_row.addWidget(self.nir_mask_combo)
+        nir_mask_row.addStretch(1)
+
+        nir_pre_inner = QtWidgets.QWidget()
+        nir_pre_grid = QtWidgets.QGridLayout(nir_pre_inner)
+        _rr = 0
+
+        def _nir_add_row(lab: str, *widgets):
+            nonlocal _rr
+            nir_pre_grid.addWidget(QtWidgets.QLabel(lab), _rr, 0)
+            for i, w in enumerate(widgets, start=1):
+                nir_pre_grid.addWidget(w, _rr, i)
+            _rr += 1
+
+        _nir_add_row("CLAHE Clip", self.nir_clip_spin)
+        _nir_add_row("CLAHE Raster", self.nir_grid_spin)
+        _nir_add_row("Gauss-Kernel", self.nir_gauss_spin)
+        _nir_add_row("Gauss σX / σY", self.nir_gauss_std_x_spin, self.nir_gauss_std_y_spin)
+        _nir_add_row("Morph Close k", self.nir_morph_close_spin)
+        _nir_add_row("Median k", self.nir_median_kernel_spin)
+        _nir_add_row("Bilateral d", self.nir_bilateral_d_spin)
+        _nir_add_row(
+            "Bilateral σFarbe / σRaum",
+            self.nir_bilateral_sigma_color_spin,
+            self.nir_bilateral_sigma_space_spin,
+        )
+        _nir_add_row("Frangi σ min / max", self.nir_frangi_min_spin, self.nir_frangi_max_spin)
+        _nir_add_row("Meijering σ", self.nir_meijering_1_spin, self.nir_meijering_2_spin)
+        _nir_add_row("Sato σ", self.nir_sato_1_spin, self.nir_sato_2_spin)
+        _nir_add_row("Scale step", self.nir_scale_step_spin)
+        _nir_add_row(
+            "Frangi α / β / γ",
+            self.nir_filter_alpha_spin,
+            self.nir_filter_beta_spin,
+            self.nir_filter_gamma_spin,
+        )
+        _nir_add_row("Venen-Schwelle", self.nir_vein_threshold_spin)
+
+        nir_pre_scroll = QtWidgets.QScrollArea()
+        nir_pre_scroll.setWidgetResizable(True)
+        nir_pre_scroll.setWidget(nir_pre_inner)
+        nir_pre_scroll.setMinimumHeight(150)
+        nir_pre_scroll.setMaximumHeight(300)
+
+        nir_pre_layout = QtWidgets.QVBoxLayout()
+        nir_pre_layout.addLayout(nir_mask_row)
+        nir_pre_layout.addWidget(nir_pre_scroll)
 
         # Horizontal layout for image displays
         image_layout = QtWidgets.QHBoxLayout()
@@ -561,6 +715,25 @@ class CameraApp(QtWidgets.QWidget):
             "nir_clip_limit": int(self.nir_clip_spin.value()),
             "nir_grid": int(self.nir_grid_spin.value()),
             "nir_gauss": int(self.nir_gauss_spin.value()),
+            "nir_frangi_sigma_min": int(self.nir_frangi_min_spin.value()),
+            "nir_frangi_sigma_max": int(self.nir_frangi_max_spin.value()),
+            "nir_meijering_sigma_1": int(self.nir_meijering_1_spin.value()),
+            "nir_meijering_sigma_2": int(self.nir_meijering_2_spin.value()),
+            "nir_sato_sigma_1": int(self.nir_sato_1_spin.value()),
+            "nir_sato_sigma_2": int(self.nir_sato_2_spin.value()),
+            "nir_scale_step": float(self.nir_scale_step_spin.value()),
+            "nir_filter_alpha": float(self.nir_filter_alpha_spin.value()),
+            "nir_filter_beta": float(self.nir_filter_beta_spin.value()),
+            "nir_filter_gamma": float(self.nir_filter_gamma_spin.value()),
+            "nir_vein_threshold": float(self.nir_vein_threshold_spin.value()),
+            "nir_gauss_std_x": float(self.nir_gauss_std_x_spin.value()),
+            "nir_gauss_std_y": float(self.nir_gauss_std_y_spin.value()),
+            "nir_bilateral_d": int(self.nir_bilateral_d_spin.value()),
+            "nir_bilateral_sigma_color": int(self.nir_bilateral_sigma_color_spin.value()),
+            "nir_bilateral_sigma_space": int(self.nir_bilateral_sigma_space_spin.value()),
+            "nir_median_kernel": int(self.nir_median_kernel_spin.value()),
+            "nir_morph_close": int(self.nir_morph_close_spin.value()),
+            "nir_mask_overlay": str(self.nir_mask_combo.currentData() or "frangi"),
             "show_crop_panel": self.toggle_crop_button.isChecked(),
             "window_geometry": [geo.x(), geo.y(), geo.width(), geo.height()],
             "cam1": copy.deepcopy(self._cam_worker_config1),
@@ -805,6 +978,50 @@ class CameraApp(QtWidgets.QWidget):
             return np.full((h, w), 255, dtype=np.uint8)
         return np.ascontiguousarray(rgb_mask_cropped)
 
+    def _frangi_sigmas_list(self):
+        lo = int(self.nir_frangi_min_spin.value())
+        hi = int(self.nir_frangi_max_spin.value())
+        if lo > hi:
+            lo, hi = hi, lo
+        return [float(x) for x in range(lo, hi + 1)]
+
+    def _nir_pipeline_kwargs(self) -> dict:
+        return {
+            "frangi_sigmas": self._frangi_sigmas_list(),
+            "meijering_sigmas": (
+                int(self.nir_meijering_1_spin.value()),
+                int(self.nir_meijering_2_spin.value()),
+            ),
+            "sato_sigmas": (
+                int(self.nir_sato_1_spin.value()),
+                int(self.nir_sato_2_spin.value()),
+            ),
+            "scale_step": float(self.nir_scale_step_spin.value()),
+            "alpha": float(self.nir_filter_alpha_spin.value()),
+            "beta": float(self.nir_filter_beta_spin.value()),
+            "gamma": float(self.nir_filter_gamma_spin.value()),
+            "threshold": float(self.nir_vein_threshold_spin.value()),
+            "clip_limit": int(self.nir_clip_spin.value()),
+            "grid_size": int(self.nir_grid_spin.value()),
+            "gauss_kernel_size": int(self.nir_gauss_spin.value()),
+            "gauss_std_x": float(self.nir_gauss_std_x_spin.value()),
+            "gauss_std_y": float(self.nir_gauss_std_y_spin.value()),
+            "bilateral_d": int(self.nir_bilateral_d_spin.value()),
+            "bilateral_sigma_color": int(self.nir_bilateral_sigma_color_spin.value()),
+            "bilateral_sigma_space": int(self.nir_bilateral_sigma_space_spin.value()),
+            "median_kernel_size": int(self.nir_median_kernel_spin.value()),
+            "morph_close_kernel_size": int(self.nir_morph_close_spin.value()),
+        }
+
+    @staticmethod
+    def _nir_preview_with_mask_overlay(nir_gray: np.ndarray, mask01: np.ndarray) -> np.ndarray:
+        g = np.ascontiguousarray(nir_gray, dtype=np.uint8)
+        if g.ndim == 3:
+            g = np.ascontiguousarray(g[:, :, 0])
+        m_u8 = (np.clip(mask01.astype(np.float64), 0.0, 1.0) * 255.0).astype(np.uint8)
+        rgb = np.stack([g, g, g], axis=-1)
+        return blend_overlay_rgb(rgb, m_u8, color_rgb=(0, 255, 100), alpha=0.35)
+
     def _update_nir_label(self):
         if self._last_frame_nir is None:
             return
@@ -815,14 +1032,29 @@ class CameraApp(QtWidgets.QWidget):
             return
         self._set_label_nir(self.label_nir_raw, cropped)
         mask = self._rgb_hand_mask_for_nir_preprocess(cropped.shape[:2])
-        proc = process_images(
-            np.ascontiguousarray(cropped),
-            mask,
-            int(self.nir_clip_spin.value()),
-            int(self.nir_grid_spin.value()),
-            int(self.nir_gauss_spin.value()),
-        )
-        self._set_label_nir(self.label_nir_proc, proc)
+        nir_u8 = np.ascontiguousarray(cropped)
+        if nir_u8.ndim == 3:
+            nir_u8 = np.ascontiguousarray(nir_u8[:, :, 0])
+        try:
+            frangi_m, meij_m, sato_m, fms_m, ms_m = process_images(
+                nir_u8,
+                mask,
+                **self._nir_pipeline_kwargs(),
+            )
+        except Exception as e:
+            print(f"[NIR pipeline] {e}")
+            return
+        key = self.nir_mask_combo.currentData()
+        by_key = {
+            "frangi": frangi_m,
+            "meijering": meij_m,
+            "sato": sato_m,
+            "fms": fms_m,
+            "ms": ms_m,
+        }
+        sel = by_key.get(key, frangi_m)
+        vis = self._nir_preview_with_mask_overlay(nir_u8, sel)
+        self._set_label_nir(self.label_nir_proc, vis)
 
     def _refresh_nir_preview(self):
         self._update_nir_label()
