@@ -11,9 +11,9 @@ import cv2
 
 
 def preprocess_nir(nir: np.ndarray, mask: np.ndarray, clip_limit: int = 4, grid_size: int = 11,
-                   gauss_kernel_size: int = 13, gauss_std_x: float = 1, gauss_std_y: float = 1, bilateral_d: int = 5,
-                   bilateral_sigma_color=25,
-                   bilateral_sigma_space=25, median_kernel_size=5, morph_close_kernel_size=5) -> np.ndarray:
+                   gauss_kernel_size: int = 13, gauss_std_x: float = 1, gauss_std_y: float = 1, bilateral_d: int = 9,
+                   bilateral_sigma_color=45,
+                   bilateral_sigma_space=45, median_kernel_size=5, morph_close_kernel_size=5) -> np.ndarray:
     """
     `nir` is a normal image array (uint8), suitable as input to cv2 functions.
 
@@ -23,6 +23,15 @@ def preprocess_nir(nir: np.ndarray, mask: np.ndarray, clip_limit: int = 4, grid_
 
     processed_nir = nir
     processed_nir = apply_mask(processed_nir, mask)
+    # Edge-preserving smoothing before CLAHE: dampens very fine high-frequency texture (e.g. hair/fur)
+    # without blurring vein-scale edges as much as extra Gaussian blur would.
+    if bilateral_d is not None and int(bilateral_d) >= 3:
+        d = int(bilateral_d)
+        if d % 2 == 0:
+            d += 1
+        processed_nir = apply_bilateral(
+            processed_nir, d, int(bilateral_sigma_color), int(bilateral_sigma_space)
+        )
     processed_nir = apply_gauss(processed_nir, gauss_kernel_size, gauss_std_x, gauss_std_y)
     processed_nir = apply_clahe(processed_nir, clip_limit, grid_size)
     processed_nir = apply_gauss(processed_nir, gauss_kernel_size, gauss_std_x, gauss_std_y)

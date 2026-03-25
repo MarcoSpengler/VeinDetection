@@ -823,7 +823,7 @@ class CameraApp(QtWidgets.QWidget):
             int(self.nir_grid_spin.value()),
             int(self.nir_gauss_spin.value()),
         )
-        veins = extract_veins(proc)
+        veins = extract_veins(proc, skin_mask=mask)
         self._set_label_nir(self.label_nir_proc, veins if veins is not None else proc)
 
     def _refresh_nir_preview(self):
