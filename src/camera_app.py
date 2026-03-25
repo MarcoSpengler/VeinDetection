@@ -8,6 +8,11 @@ from PyQt5 import QtWidgets, QtGui, QtCore
 # Custom camera worker handling acquisition in a separate thread
 from camera_calibration import CropRect, apply_crop
 from camera_worker import CameraWorker
+from projector_overlap_calibration import (
+    compute_overlap_calibration,
+    homography_to_list,
+    build_charuco_board_image,
+)
 from gui_persistent_config import config_file_path, load_gui_config, save_gui_config
 from hand_segmentation import segment_hand_from_background
 from nir_preprocessing import preprocess_nir
@@ -45,6 +50,7 @@ class ProjectorOverlayWindow(QtWidgets.QWidget):
             QtWidgets.QSizePolicy.Expanding,
             QtWidgets.QSizePolicy.Expanding,
         )
+        self._charuco_active = False
         self._layout = QtWidgets.QVBoxLayout()
         self._layout.setContentsMargins(0, 0, 0, 0)
         self._layout.addWidget(self._label)
@@ -59,7 +65,23 @@ class ProjectorOverlayWindow(QtWidgets.QWidget):
     def set_image_rgb(self, rgb: np.ndarray):
         if rgb.size == 0:
             return
+        if self._charuco_active:
+            return
         self._label.setPixmap(QtGui.QPixmap.fromImage(_numpy_to_qimage(rgb)))
+
+    def enter_charuco_mode(self, rgb: np.ndarray):
+        """Show full-screen ChArUco (RGB uint8). Suppresses live mask updates until cleared."""
+        if rgb.size == 0:
+            return
+        self._charuco_active = True
+        self._layout.setContentsMargins(0, 0, 0, 0)
+        self._label.setScaledContents(True)
+        self._label.setPixmap(QtGui.QPixmap.fromImage(_numpy_to_qimage(rgb)))
+
+    def leave_charuco_mode(self, left_margin_px: int):
+        self._charuco_active = False
+        self._label.clear()
+        self.set_left_margin_px(left_margin_px)
 
     def closeEvent(self, event):
         owner = self._owner
@@ -139,7 +161,11 @@ class CameraApp(QtWidgets.QWidget):
         self._crop_max = 1000
         self._crop1 = {k: int(v) for k, v in self._gui_cfg["crop1"].items()}
         self._crop2 = {k: int(v) for k, v in self._gui_cfg["crop2"].items()}
+        self._overlap_homographies = copy.deepcopy(self._gui_cfg.get("overlap_homographies"))
         self._projector_window = None
+        self._charuco_saved_margin = 0
+        self._charuco_restore_projector_checked = False
+        self._charuco_proj_wh = (0, 0)
 
         # Last frames (for background capture) and reference backgrounds
         self._last_frame_rgb = None
@@ -215,6 +241,12 @@ class CameraApp(QtWidgets.QWidget):
         self.projector_left_margin_value_label = QtWidgets.QLabel()
         self._update_projector_margin_value_label()
 
+        self.charuco_overlap_button = QtWidgets.QPushButton("ChArUco-Überlappung")
+        self.charuco_overlap_button.setToolTip(
+            "Projiziert ein ChArUco-Muster, schätzt Homographien Beamer→Kameras "
+            "und setzt gemeinsame Crops (gleiches Seitenverhältnis) auf den sichtbaren Überlapp."
+        )
+
         # NIR preprocessing (e.g. CLAHE): clip limit & tile grid
         self.nir_clip_spin = QtWidgets.QSpinBox()
         self.nir_clip_spin.setRange(1, 100)
@@ -286,6 +318,7 @@ class CameraApp(QtWidgets.QWidget):
             self.bg_capture_button,
             self.bg_clear_button,
             self.projector_overlay_button,
+            self.charuco_overlap_button,
             self.toggle_crop_button,
             self.save_settings_button,
         ]:
@@ -307,6 +340,7 @@ class CameraApp(QtWidgets.QWidget):
         self.stop_record_button.clicked.connect(self.stop_record)
         self.projector_overlay_button.toggled.connect(self._on_projector_toggled)
         self.projector_left_margin_slider.valueChanged.connect(self._on_projector_left_margin_changed)
+        self.charuco_overlap_button.clicked.connect(self._on_charuco_overlap_clicked)
         self.toggle_crop_button.toggled.connect(self._on_toggle_crop_sliders)
         self.bg_capture_button.clicked.connect(self._capture_background)
         self.bg_clear_button.clicked.connect(self._clear_background)
@@ -342,6 +376,7 @@ class CameraApp(QtWidgets.QWidget):
         projector_align_layout.addWidget(QtWidgets.QLabel("Projektor Rand links:"))
         projector_align_layout.addWidget(self.projector_left_margin_slider)
         projector_align_layout.addWidget(self.projector_left_margin_value_label)
+        projector_align_layout.addWidget(self.charuco_overlap_button)
         projector_align_layout.addStretch(1)
 
         nir_pre_layout = QtWidgets.QHBoxLayout()
@@ -362,8 +397,8 @@ class CameraApp(QtWidgets.QWidget):
         # ------------------------------------------------------------------
         # Crop sliders: 4 per camera (left, right, top, bottom), value in px
         # ------------------------------------------------------------------
-        self._crop_sliders_1 = self._make_crop_panel("Cam1 (RGB)", self._crop1)
-        self._crop_sliders_2 = self._make_crop_panel("Cam2 (NIR)", self._crop2)
+        self._crop_sliders_1, self._crop_controls_1 = self._make_crop_panel("Cam1 (RGB)", self._crop1)
+        self._crop_sliders_2, self._crop_controls_2 = self._make_crop_panel("Cam2 (NIR)", self._crop2)
 
         crop_row = QtWidgets.QHBoxLayout()
         crop_row.addLayout(self._crop_sliders_1)
@@ -515,6 +550,7 @@ class CameraApp(QtWidgets.QWidget):
         return {
             "crop1": {k: int(v) for k, v in self._crop1.items()},
             "crop2": {k: int(v) for k, v in self._crop2.items()},
+            "overlap_homographies": copy.deepcopy(self._overlap_homographies),
             "record_format": self.record_format_combo.currentText().strip(),
             "hand_overlay": self.hand_overlay_check.isChecked(),
             "bg_diff_threshold": int(self.bg_diff_spin.value()),
@@ -564,11 +600,18 @@ class CameraApp(QtWidgets.QWidget):
         """
         Build a panel with 4 slider+spinbox rows (left, right, top, bottom) in px.
         Keys match the displayed image edges.
+
+        Returns
+        -------
+        layout : QHBoxLayout
+        controls : dict
+            side -> {"slider": QSlider, "spin": QSpinBox}
         """
         group = QtWidgets.QGroupBox(title)
         group.setStyleSheet("QGroupBox { font-weight: bold; }")
         layout = QtWidgets.QVBoxLayout(group)
         sides = ("left", "right", "top", "bottom")
+        controls = {}
         for side in sides:
             row = QtWidgets.QHBoxLayout()
             name = QtWidgets.QLabel(side.capitalize() + ":")
@@ -592,10 +635,26 @@ class CameraApp(QtWidgets.QWidget):
             row.addWidget(slider, 1)
             row.addWidget(spin)
             layout.addLayout(row)
+            controls[side] = {"slider": slider, "spin": spin}
         group.setLayout(layout)
         out = QtWidgets.QHBoxLayout()
         out.addWidget(group)
-        return out
+        return out, controls
+
+    def _sync_crop_ui_from_dict(self, crop_dict: dict, controls: dict):
+        """Push crop_dict values into slider/spin widgets (GUI thread)."""
+        for side, w in controls.items():
+            v = int(max(0, crop_dict.get(side, 0)))
+            cap = max(self._crop_max, v)
+            w["slider"].setMaximum(cap)
+            w["spin"].setMaximum(cap)
+            crop_dict[side] = v
+            w["slider"].blockSignals(True)
+            w["spin"].blockSignals(True)
+            w["slider"].setValue(v)
+            w["spin"].setValue(v)
+            w["slider"].blockSignals(False)
+            w["spin"].blockSignals(False)
 
     def _refresh_rgb_preview(self):
         """Re-run display from last RGB frame (e.g. after clearing background) without waiting for Cam1."""
@@ -872,6 +931,93 @@ class CameraApp(QtWidgets.QWidget):
         if self._projector_window is None:
             return
         self._projector_window.set_left_margin_px(self.projector_left_margin_slider.value())
+
+    def _on_charuco_overlap_clicked(self):
+        if not self._live_on:
+            self.show_error("Zuerst „Start Live“ — beide Kameras brauchen aktuelle Bilder.")
+            return
+        self._charuco_saved_margin = int(self.projector_left_margin_slider.value())
+        self._charuco_restore_projector_checked = self.projector_overlay_button.isChecked()
+        if not self._charuco_restore_projector_checked:
+            self.projector_overlay_button.setChecked(True)
+        QtCore.QTimer.singleShot(400, self._charuco_phase_place_pattern)
+
+    def _charuco_phase_place_pattern(self):
+        w = self._projector_window
+        if w is None:
+            self.show_error("Projektor-Fenster konnte nicht geöffnet werden.")
+            return
+        self.projector_left_margin_slider.blockSignals(True)
+        self.projector_left_margin_slider.setValue(0)
+        self.projector_left_margin_slider.blockSignals(False)
+        self._update_projector_margin_value_label()
+        self._apply_projector_left_margin()
+        QtCore.QTimer.singleShot(250, self._charuco_phase_show_board)
+
+    def _charuco_phase_show_board(self):
+        w = self._projector_window
+        if w is None:
+            return
+        pw = max(320, int(w.width()))
+        ph = max(240, int(w.height()))
+        self._charuco_proj_wh = (pw, ph)
+        board_bgr, _, _ = build_charuco_board_image(pw, ph)
+        rgb = np.ascontiguousarray(board_bgr[..., ::-1])
+        w.enter_charuco_mode(rgb)
+        QtWidgets.QMessageBox.information(
+            self,
+            "ChArUco-Kalibrierung",
+            "Muster im Vollbild prüfen (hell genug, scharf).\n\n"
+            "OK wertet die zuletzt empfangenen RGB- und NIR-Vollbilder aus.",
+        )
+        self._charuco_phase_compute_and_restore()
+
+    def _charuco_phase_compute_and_restore(self):
+        pw, ph = self._charuco_proj_wh
+        win = self._projector_window
+        try:
+            if self._last_frame_rgb is None or self._last_frame_nir is None:
+                raise RuntimeError("Keine vollständigen Kamerabilder — kurz warten und erneut versuchen.")
+            res = compute_overlap_calibration(
+                np.ascontiguousarray(self._last_frame_rgb),
+                np.ascontiguousarray(self._last_frame_nir),
+                pw,
+                ph,
+            )
+            self._crop1.update(res.crop1)
+            self._crop2.update(res.crop2)
+            self._sync_crop_ui_from_dict(self._crop1, self._crop_controls_1)
+            self._sync_crop_ui_from_dict(self._crop2, self._crop_controls_2)
+            self._on_seg_params_changed()
+            self._overlap_homographies = {
+                "projector_wh": [pw, ph],
+                "proj_to_rgb": homography_to_list(res.proj_to_rgb_H),
+                "proj_to_nir": homography_to_list(res.proj_to_nir_H),
+                "mutual_corners": res.mutual_corner_count,
+                "reproj_rms_rgb": res.reproj_rms_rgb,
+                "reproj_rms_nir": res.reproj_rms_nir,
+                "proj_roi_xywh": list(res.proj_roi_xywh),
+            }
+            QtWidgets.QMessageBox.information(
+                self,
+                "ChArUco-Kalibrierung",
+                f"{res.mutual_corner_count} gemeinsame Punkte.\n"
+                f"Reprojektion RMS: RGB {res.reproj_rms_rgb:.2f} px, NIR {res.reproj_rms_nir:.2f} px.\n\n"
+                "Crops (gleiches Seitenverhältnis) gesetzt. "
+                "„Einstellungen speichern“ legt Homographien und Crops in der JSON ab.",
+            )
+        except Exception as e:
+            self.show_error(str(e))
+        finally:
+            if win is not None:
+                win.leave_charuco_mode(self._charuco_saved_margin)
+            self.projector_left_margin_slider.blockSignals(True)
+            self.projector_left_margin_slider.setValue(self._charuco_saved_margin)
+            self.projector_left_margin_slider.blockSignals(False)
+            self._update_projector_margin_value_label()
+            self._apply_projector_left_margin()
+            if not self._charuco_restore_projector_checked:
+                self.projector_overlay_button.setChecked(False)
 
     def _on_projector_left_margin_changed(self, _value: int):
         self._update_projector_margin_value_label()

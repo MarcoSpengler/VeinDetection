@@ -32,6 +32,8 @@ DEFAULT_GUI_CONFIG = {
         "gain": [1.0, 0],
         "rotate_180": True,
     },
+    # Last ChArUco overlap solve: projector→camera homographies (3×3), or null.
+    "overlap_homographies": None,
 }
 
 
