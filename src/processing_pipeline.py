@@ -13,18 +13,15 @@ from __future__ import annotations
 import numpy as np
 import cv2
 import skimage.filters as skfilters
-from skimage.filters import meijering
 
 
 def process_images(nir: np.ndarray, mask: np.ndarray, sigma: int = 4, frangi_alpha: float = 0.5,
-                   frangi_beta: float = 0.5, frangi_gamma: float = None,
-                   vein_threshold: float = 0.10, hair_threshold: float = 0.2,
-                   hair_mask_dilate_iters: int = 1, hair_mask_kernel_size: int = 3, clahe_clip_limit: int = 2,
-                   clahe_grid_size: int = 11,
-                   gauss_kernel_size: int = 13, gauss_std: float = 5, bilateral_d: int = 5,
-                   bilateral_sigma_color=25, bilateral_sigma_space=25, median_kernel_size=5,
-                   morph_close_kernel_size=9, mask_type: int in [0, 1, 2] = 1,
-                   vein_bin_close_size: int = 0, vein_min_component_area: int = 0):  # -> np.ndarray:
+                   frangi_beta: float = 0.5, frangi_gamma: float = None, vein_threshold: float = 0.10,
+                   hair_threshold: float = 0.2, hair_mask_dilate_iters: int = 1, hair_mask_kernel_size: int = 3,
+                   clahe_clip_limit: int = 2, clahe_grid_size: int = 11, first_gauss_kernel_size: int = 13,
+                   first_gauss_std: float = 5, second_gauss_kernel_size: int = 5, second_gauss_std: int = 5,
+                   morph_close_kernel_size=9, vein_bin_close_size: int = 0,
+                   vein_min_component_area: int = 0) -> np.ndarray:
     """
     Receives a NIR image, ROI segmentation mask, and processing parameters, and returns a vein mask.
 
@@ -34,20 +31,13 @@ def process_images(nir: np.ndarray, mask: np.ndarray, sigma: int = 4, frangi_alp
     TODO: reduce non-default input parameters to a minimum
     """
 
-    preprocessed_nir, hair_mask = preprocess_nir(nir, mask, clahe_clip_limit, clahe_grid_size, gauss_kernel_size, gauss_std,
-                                      bilateral_d, bilateral_sigma_color, bilateral_sigma_space, median_kernel_size,
-                                      morph_close_kernel_size, hair_mask_dilate_iters, hair_mask_kernel_size,
-                                      hair_threshold)
+    preprocessed_nir, hair_mask = preprocess_nir(nir, mask, clahe_clip_limit, clahe_grid_size, first_gauss_kernel_size,
+                                                 first_gauss_std, second_gauss_kernel_size, second_gauss_std,
+                                                 morph_close_kernel_size, hair_mask_dilate_iters, hair_mask_kernel_size,
+                                                 hair_threshold)
 
-    if mask_type == 0:
-        vein_mask = skfilters.frangi(preprocessed_nir, sigmas=range(1, sigma, 1), alpha=frangi_alpha, beta=frangi_beta,
-                                     gamma=frangi_gamma)
-    elif mask_type == 1:
-        vein_mask = skfilters.meijering(preprocessed_nir, sigmas=range(1, sigma))
-    elif mask_type == 2:
-        vein_mask = skfilters.sato(preprocessed_nir, sigmas=range(1, sigma))
-    else:
-        vein_mask = preprocessed_nir
+    vein_mask = skfilters.frangi(preprocessed_nir, sigmas=range(1, sigma, 1), alpha=frangi_alpha, beta=frangi_beta,
+                                 gamma=frangi_gamma)
 
     vein_mask = apply_gauss(vein_mask, 11, 5)
     vein_u8 = (vein_mask > vein_threshold).astype(np.uint8)
@@ -60,11 +50,9 @@ def process_images(nir: np.ndarray, mask: np.ndarray, sigma: int = 4, frangi_alp
 
 
 def preprocess_nir(nir: np.ndarray, segmentation_mask: np.ndarray, clahe_clip_limit: int = 2, clahe_grid_size: int = 11,
-                   gauss_kernel_size: int = 13, gauss_std: float = 5, bilateral_d: int = 5,
-                   bilateral_sigma_color: int = 25,
-                   bilateral_sigma_space: int = 25, median_kernel_size: int = 5, morph_close_kernel_size: int = 5,
-                   hair_dilation_iters: int = 1, hair_mask_kernel_size: int = 3,
-                   hair_mask_threshold: float = 0.2) -> (np.ndarray, np.ndarray):
+                   first_gauss_kernel_size: int = 13, first_gauss_std: float = 5, second_gauss_kernel_size: int = 5,
+                   second_gauss_std: int = 5, morph_close_kernel_size: int = 5, hair_dilation_iters: int = 1,
+                   hair_mask_kernel_size: int = 3, hair_mask_threshold: float = 0.2) -> (np.ndarray, np.ndarray):
     """
     Applies several pre-processing steps to the input frame and returns the processed image in the same shape and range.
     """
@@ -76,16 +64,14 @@ def preprocess_nir(nir: np.ndarray, segmentation_mask: np.ndarray, clahe_clip_li
     hair_mask = generate_hair_mask(cropped_nir, hair_mask_threshold, hair_dilation_iters, hair_mask_kernel_size)
 
     # main pre-processing steps: morphological closing, gaussian blur, sharpening (with 2d convolution),
-    # inpainting hair (apply hair mask and refill deleted pixels), clahe (contrast increase), bilateral blur
+    # inpainting hair (apply hair mask and refill deleted pixels), clahe (contrast increase), gaussian blur
     processed_nir = cropped_nir
     processed_nir = apply_morph_close(processed_nir, morph_close_kernel_size)
-    processed_nir = apply_gauss(processed_nir, gauss_kernel_size, gauss_std)
+    processed_nir = apply_gauss(processed_nir, first_gauss_kernel_size, first_gauss_std)
     processed_nir = apply_2dfilter(processed_nir)
-    processed_nir = np.clip(((1-hair_mask) * processed_nir), 0, 255).astype(np.uint8)
     processed_nir = inpaint_hair(processed_nir, hair_mask)
     processed_nir = apply_clahe(processed_nir, clahe_clip_limit, clahe_grid_size)
-    processed_nir = apply_bilateral(processed_nir, bilateral_d, bilateral_sigma_color, bilateral_sigma_space)
-    # processed_nir = apply_median(processed_nir, median_kernel_size)
+    processed_nir = apply_gauss(processed_nir, second_gauss_kernel_size, second_gauss_std)
 
     return np.ascontiguousarray(processed_nir), np.ascontiguousarray(hair_mask)
 
@@ -213,7 +199,7 @@ if __name__ == "__main__":
     im = cv2.imread("../save_dir/cam2/marco_nir.png")
     im = cv2.cvtColor(im, cv2.COLOR_BGR2GRAY)
     seg = np.full_like(im, 255, dtype=np.uint8)
-    vm = process_images(im, seg, mask_type=1, sigma=4, vein_threshold=0.1, hair_mask_dilate_iters=9)
+    vm = process_images(im, seg, sigma=4, vein_threshold=0.1, hair_threshold=0.9, hair_mask_dilate_iters=9)
     im, hm = preprocess_nir(im, seg)
     cv2.imwrite("../save_dir/processed_images/vein_mask.png", mask_to_image(vm))
     cv2.imwrite("../save_dir/processed_images/hair_mask.png", mask_to_image(hm))
