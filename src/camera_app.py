@@ -14,6 +14,7 @@ from projector_overlap_calibration import (
     compute_overlap_calibration,
     homography_to_list,
     build_charuco_board_image,
+    build_projector_corner_map,
 )
 from gui_persistent_config import config_file_path, load_gui_config, save_gui_config
 from hand_segmentation import blend_overlay_rgb, segment_hand_from_background
@@ -272,6 +273,12 @@ class CameraApp(QtWidgets.QWidget):
             "Projiziert ein ChArUco-Muster, schätzt Homographien Beamer→Kameras "
             "und setzt gemeinsame Crops (gleiches Seitenverhältnis) auf den sichtbaren Überlapp."
         )
+        self.precision_lock_button = QtWidgets.QPushButton("Präzision sperren")
+        self.precision_lock_button.setCheckable(True)
+        self.precision_lock_button.setToolTip(
+            "Sperrt eine lokale Arm-Ausrichtung für präzisere Projektion. "
+            "Bei starker Bewegung wird automatisch entsperrt."
+        )
 
         # NIR preprocessing + vein pipeline (all parameters → process_images / preprocess_nir)
         g = self._gui_cfg
@@ -456,6 +463,7 @@ class CameraApp(QtWidgets.QWidget):
             self.bg_clear_button,
             self.projector_overlay_button,
             self.charuco_overlap_button,
+            self.precision_lock_button,
             self.toggle_crop_button,
             self.save_settings_button,
             self.nir_test_capture_button,
@@ -479,6 +487,7 @@ class CameraApp(QtWidgets.QWidget):
         self.stop_record_button.clicked.connect(self.stop_record)
         self.projector_overlay_button.toggled.connect(self._on_projector_toggled)
         self.charuco_overlap_button.clicked.connect(self._on_charuco_overlap_clicked)
+        self.precision_lock_button.toggled.connect(self._on_precision_lock_toggled)
         self.toggle_crop_button.toggled.connect(self._on_toggle_crop_sliders)
         self.bg_capture_button.clicked.connect(self._capture_background)
         self.bg_clear_button.clicked.connect(self._clear_background)
@@ -516,6 +525,7 @@ class CameraApp(QtWidgets.QWidget):
         projector_align_layout.addWidget(QtWidgets.QLabel("Projektor:"))
         projector_align_layout.addWidget(self.projector_overlay_button)
         projector_align_layout.addWidget(self.charuco_overlap_button)
+        projector_align_layout.addWidget(self.precision_lock_button)
         projector_align_layout.addStretch(1)
 
         nir_mask_row = QtWidgets.QHBoxLayout()
@@ -702,6 +712,20 @@ class CameraApp(QtWidgets.QWidget):
         self._debug_cycle_dump_dir = os.path.join(self.output_dir, "debug_cycle")
         self._debug_cycle_idx = 0
         self._debug_active_idx = None
+        self._latest_vein_mask_cropped = None
+        self._precision_lock_ref_hand_mask = None
+        self._precision_lock_ref_vein_mask = None
+        self._precision_lock_affine_inv = None
+        self._precision_refine_active = False
+        self._precision_refine_nir_frames = []
+        self._precision_refine_target_frames = 8
+        self._precision_refine_timeout_ms = 1400
+        self._precision_refine_deadline_t = 0.0
+        self._precision_lock_max_shift_px = 55.0
+        self._precision_lock_max_angle_deg = 18.0
+        self._precision_lock_min_scale = 0.85
+        self._precision_lock_max_scale = 1.20
+        self._precision_lock_min_iou = 0.55
         os.makedirs(self._debug_cycle_dump_dir, exist_ok=True)
         self._projector_cycle_timer = QtCore.QTimer(self)
         self._projector_cycle_timer.setSingleShot(True)
@@ -1045,6 +1069,14 @@ class CameraApp(QtWidgets.QWidget):
     def update_image2(self, frame: np.ndarray):
         """Update GUI image for camera 2 (NIR); raw crop updates live; mask preview is Einzelbild-only."""
         self._last_frame_nir = np.ascontiguousarray(frame)
+        if self._precision_refine_active:
+            self._precision_refine_nir_frames.append(self._last_frame_nir.copy())
+            now_t = time.monotonic()
+            if (
+                len(self._precision_refine_nir_frames) >= self._precision_refine_target_frames
+                or now_t >= self._precision_refine_deadline_t
+            ):
+                self._finish_precision_refine()
         if self._projector_white_phase_active:
             self._projector_white_nir_frame = self._last_frame_nir.copy()
             self._projector_white_nir_count += 1
@@ -1188,10 +1220,26 @@ class CameraApp(QtWidgets.QWidget):
 
     def _on_nir_vein_mask_ready(self, vein_mask: np.ndarray):
         """Project the NIR crop mask into projector pixel coordinates."""
+        self._latest_vein_mask_cropped = np.ascontiguousarray(vein_mask.astype(np.float32))
         self._debug_save_cycle_vein_mask(vein_mask)
         if not self.projector_overlay_button.isChecked() or self._projector_window is None:
             return
-        proj_rgb = self._project_vein_mask_to_projector_rgb(vein_mask)
+        hand_override = None
+        mask_for_projection = vein_mask
+        if self._precision_lock_affine_inv is not None:
+            current_hand = self._latest_nir_hand_mask_cropped
+            if not self._precision_lock_is_stable(current_hand):
+                self._disable_precision_lock("Armbewegung zu groß")
+            else:
+                hand_override = current_hand
+        elif self._precision_lock_ref_hand_mask is not None and self._precision_lock_ref_vein_mask is not None:
+            current_hand = self._latest_nir_hand_mask_cropped
+            stabilized = self._stabilize_precision_lock_masks(current_hand)
+            if stabilized is None:
+                self._disable_precision_lock("Bewegung erkannt")
+            else:
+                mask_for_projection, hand_override = stabilized
+        proj_rgb = self._project_vein_mask_to_projector_rgb(mask_for_projection, hand_mask_override=hand_override)
         if proj_rgb is None:
             return
         self._projector_next_rgb = proj_rgb
@@ -1230,7 +1278,7 @@ class CameraApp(QtWidgets.QWidget):
         finally:
             self._debug_active_idx = None
 
-    def _project_vein_mask_to_projector_rgb(self, vein_mask: np.ndarray):
+    def _project_vein_mask_to_projector_rgb(self, vein_mask: np.ndarray, hand_mask_override: np.ndarray = None):
         ov = self._overlap_homographies
         try:
             proj_w = proj_h = 0
@@ -1249,10 +1297,28 @@ class CameraApp(QtWidgets.QWidget):
                 return None
 
             src = np.clip(vein_mask.astype(np.float32), 0.0, 1.0)
-            hand_src = self._latest_nir_hand_mask_cropped
+            hand_src = hand_mask_override if hand_mask_override is not None else self._latest_nir_hand_mask_cropped
             if hand_src is None:
                 hand_src = np.full_like(src, 255, dtype=np.uint8)
             hand_src = (np.asarray(hand_src) > 127).astype(np.float32)
+            if self._precision_lock_affine_inv is not None:
+                h0, w0 = src.shape[:2]
+                src = cv.warpAffine(
+                    src,
+                    self._precision_lock_affine_inv.astype(np.float32),
+                    (w0, h0),
+                    flags=cv.INTER_LINEAR,
+                    borderMode=cv.BORDER_CONSTANT,
+                    borderValue=0,
+                )
+                hand_src = cv.warpAffine(
+                    hand_src,
+                    self._precision_lock_affine_inv.astype(np.float32),
+                    (w0, h0),
+                    flags=cv.INTER_LINEAR,
+                    borderMode=cv.BORDER_CONSTANT,
+                    borderValue=0,
+                )
             if proj_to_nir is not None:
                 # NIR crop -> NIR full frame translation.
                 tx = int(self._crop2.get("left", 0))
@@ -1315,6 +1381,268 @@ class CameraApp(QtWidgets.QWidget):
         except Exception as e:
             print(f"[Projector warp] {e}")
             return None
+
+    @staticmethod
+    def _mask_pose(mask_u8: np.ndarray):
+        m = (np.asarray(mask_u8) > 127).astype(np.uint8)
+        ys, xs = np.nonzero(m)
+        if xs.size < 50:
+            return None
+        cx = float(np.mean(xs))
+        cy = float(np.mean(ys))
+        pts = np.column_stack((xs.astype(np.float64), ys.astype(np.float64)))
+        pts -= np.array([cx, cy], dtype=np.float64)
+        cov = (pts.T @ pts) / max(1, pts.shape[0])
+        evals, evecs = np.linalg.eigh(cov)
+        major = evecs[:, np.argmax(evals)]
+        angle = float(np.arctan2(major[1], major[0]))
+        area = float(xs.size)
+        scale = float(np.sqrt(area))
+        return {"cx": cx, "cy": cy, "angle": angle, "scale": scale, "area": area}
+
+    @staticmethod
+    def _warp_mask_affine(mask01: np.ndarray, A: np.ndarray, out_shape):
+        h, w = int(out_shape[0]), int(out_shape[1])
+        return cv.warpAffine(
+            np.ascontiguousarray(mask01.astype(np.float32)),
+            A.astype(np.float32),
+            (w, h),
+            flags=cv.INTER_LINEAR,
+            borderMode=cv.BORDER_CONSTANT,
+            borderValue=0,
+        )
+
+    @staticmethod
+    def _mask_iou(a_u8: np.ndarray, b_u8: np.ndarray) -> float:
+        a = np.asarray(a_u8) > 127
+        b = np.asarray(b_u8) > 127
+        inter = np.count_nonzero(a & b)
+        union = np.count_nonzero(a | b)
+        if union == 0:
+            return 0.0
+        return float(inter) / float(union)
+
+    def _stabilize_precision_lock_masks(self, current_hand_mask: np.ndarray):
+        if current_hand_mask is None:
+            return None
+        ref_hand = self._precision_lock_ref_hand_mask
+        ref_vein = self._precision_lock_ref_vein_mask
+        ref_pose = self._mask_pose(ref_hand)
+        cur_pose = self._mask_pose(current_hand_mask)
+        if ref_pose is None or cur_pose is None:
+            return None
+
+        scale = cur_pose["scale"] / max(1e-6, ref_pose["scale"])
+        dtheta = cur_pose["angle"] - ref_pose["angle"]
+        while dtheta > np.pi:
+            dtheta -= 2.0 * np.pi
+        while dtheta < -np.pi:
+            dtheta += 2.0 * np.pi
+        tx = cur_pose["cx"] - ref_pose["cx"]
+        ty = cur_pose["cy"] - ref_pose["cy"]
+        shift = float(np.hypot(tx, ty))
+        angle_deg = abs(float(np.degrees(dtheta)))
+
+        if (
+            shift > self._precision_lock_max_shift_px
+            or angle_deg > self._precision_lock_max_angle_deg
+            or scale < self._precision_lock_min_scale
+            or scale > self._precision_lock_max_scale
+        ):
+            return None
+
+        c = float(np.cos(dtheta))
+        s = float(np.sin(dtheta))
+        cx0, cy0 = ref_pose["cx"], ref_pose["cy"]
+        cx1, cy1 = cur_pose["cx"], cur_pose["cy"]
+        A = np.array(
+            [
+                [scale * c, -scale * s, cx1 - scale * c * cx0 + scale * s * cy0],
+                [scale * s, scale * c, cy1 - scale * s * cx0 - scale * c * cy0],
+            ],
+            dtype=np.float64,
+        )
+        cur_h, cur_w = current_hand_mask.shape[:2]
+        hand_warped = self._warp_mask_affine((ref_hand > 127).astype(np.float32), A, (cur_h, cur_w))
+        vein_warped = self._warp_mask_affine(np.clip(ref_vein.astype(np.float32), 0.0, 1.0), A, (cur_h, cur_w))
+        hand_u8 = (hand_warped > 0.5).astype(np.uint8) * 255
+        iou = self._mask_iou(hand_u8, current_hand_mask)
+        if iou < self._precision_lock_min_iou:
+            return None
+        return vein_warped.astype(np.float32), hand_u8
+
+    def _precision_lock_is_stable(self, current_hand_mask: np.ndarray) -> bool:
+        if current_hand_mask is None or self._precision_lock_ref_hand_mask is None:
+            return False
+        ref_pose = self._mask_pose(self._precision_lock_ref_hand_mask)
+        cur_pose = self._mask_pose(current_hand_mask)
+        if ref_pose is None or cur_pose is None:
+            return False
+        scale = cur_pose["scale"] / max(1e-6, ref_pose["scale"])
+        dtheta = cur_pose["angle"] - ref_pose["angle"]
+        while dtheta > np.pi:
+            dtheta -= 2.0 * np.pi
+        while dtheta < -np.pi:
+            dtheta += 2.0 * np.pi
+        shift = float(np.hypot(cur_pose["cx"] - ref_pose["cx"], cur_pose["cy"] - ref_pose["cy"]))
+        angle_deg = abs(float(np.degrees(dtheta)))
+        if (
+            shift > self._precision_lock_max_shift_px
+            or angle_deg > self._precision_lock_max_angle_deg
+            or scale < self._precision_lock_min_scale
+            or scale > self._precision_lock_max_scale
+        ):
+            return False
+        return self._mask_iou(self._precision_lock_ref_hand_mask, current_hand_mask) >= self._precision_lock_min_iou
+
+    def _detect_charuco_id_map(self, gray: np.ndarray, board, dictionary):
+        charuco_corners = None
+        charuco_ids = None
+        if hasattr(cv.aruco, "CharucoDetector"):
+            try:
+                det = cv.aruco.CharucoDetector(board)
+                out = det.detectBoard(gray)
+                if out is not None and len(out) >= 2:
+                    charuco_corners, charuco_ids = out[0], out[1]
+            except Exception:
+                charuco_corners, charuco_ids = None, None
+        if charuco_corners is None:
+            corners, ids, _ = cv.aruco.detectMarkers(gray, dictionary)
+            if ids is not None and len(corners) > 0 and hasattr(cv.aruco, "interpolateCornersCharuco"):
+                ok, charuco_corners, charuco_ids = cv.aruco.interpolateCornersCharuco(corners, ids, gray, board)
+                if not ok:
+                    charuco_corners, charuco_ids = None, None
+        if charuco_corners is None or charuco_ids is None:
+            return {}
+        cc = np.asarray(charuco_corners, dtype=np.float32).reshape(-1, 2)
+        ci = np.asarray(charuco_ids, dtype=np.int32).reshape(-1)
+        out = {}
+        for i in range(min(len(ci), len(cc))):
+            out[int(ci[i])] = cc[i].astype(np.float64)
+        return out
+
+    def _show_projector_charuco_roi(self):
+        if self._projector_window is None:
+            return
+        w = max(2, int(self._projector_window.width()))
+        h = max(2, int(self._projector_window.height()))
+        canvas = np.zeros((h, w, 3), dtype=np.uint8)
+        ov = self._overlap_homographies
+        roi = ov.get("proj_roi_xywh") if isinstance(ov, dict) else None
+        if isinstance(roi, (list, tuple)) and len(roi) == 4:
+            x, y, rw, rh = (int(roi[0]), int(roi[1]), int(roi[2]), int(roi[3]))
+            if rw > 1 and rh > 1:
+                x0 = max(0, min(w - 1, x))
+                y0 = max(0, min(h - 1, y))
+                x1 = max(x0 + 1, min(w, x + rw))
+                y1 = max(y0 + 1, min(h, y + rh))
+                board_bgr, _, _ = build_charuco_board_image(x1 - x0, y1 - y0)
+                canvas[y0:y1, x0:x1] = board_bgr[..., ::-1]
+            else:
+                board_bgr, _, _ = build_charuco_board_image(w, h)
+                canvas = board_bgr[..., ::-1]
+        else:
+            board_bgr, _, _ = build_charuco_board_image(w, h)
+            canvas = board_bgr[..., ::-1]
+        self._projector_window.set_image_rgb(np.ascontiguousarray(canvas))
+
+    def _start_precision_refine(self):
+        if not self.projector_overlay_button.isChecked() or self._projector_window is None:
+            raise RuntimeError("Projektor-Fenster muss aktiv sein.")
+        ov = self._overlap_homographies
+        if not isinstance(ov, dict) or ov.get("proj_to_nir") is None:
+            raise RuntimeError("Bitte zuerst Bildregistrierung (ChArUco) durchführen.")
+        self._projector_cycle_timer.stop()
+        self._precision_refine_active = True
+        self._precision_refine_nir_frames = []
+        self._precision_refine_deadline_t = time.monotonic() + (float(self._precision_refine_timeout_ms) / 1000.0)
+        self.precision_lock_button.setText("Präzision: FEINABGLEICH…")
+        self._show_projector_charuco_roi()
+
+    def _finish_precision_refine(self):
+        if not self._precision_refine_active:
+            return
+        self._precision_refine_active = False
+        ov = self._overlap_homographies
+        try:
+            proj_to_nir = np.asarray(ov.get("proj_to_nir"), dtype=np.float64).reshape(3, 3)
+            proj_wh = ov.get("projector_wh")
+            if not isinstance(proj_wh, (list, tuple)) or len(proj_wh) != 2:
+                raise RuntimeError("Ungültige Projektorgröße in Homographien.")
+            proj_w, proj_h = int(proj_wh[0]), int(proj_wh[1])
+            board_bgr, board, dictionary = build_charuco_board_image(proj_w, proj_h)
+            proj_map = build_projector_corner_map(board_bgr, board, dictionary)
+            if len(proj_map) < 6:
+                raise RuntimeError("ChArUco-Projektorkarte unvollständig.")
+            best = {}
+            for fr in self._precision_refine_nir_frames:
+                g = fr if fr.ndim == 2 else cv.cvtColor(fr, cv.COLOR_RGB2GRAY)
+                pts = self._detect_charuco_id_map(g, board, dictionary)
+                if len(pts) > len(best):
+                    best = pts
+            if len(best) < 6:
+                raise RuntimeError("Zu wenige ChArUco-Punkte am Arm erkannt.")
+            ids = sorted(set(best.keys()) & set(proj_map.keys()))
+            if len(ids) < 6:
+                raise RuntimeError("Zu wenige gemeinsame ChArUco-Punkte.")
+            proj_pts = np.stack([proj_map[i] for i in ids], axis=0).astype(np.float64).reshape(-1, 1, 2)
+            exp_full = cv.perspectiveTransform(proj_pts, proj_to_nir).reshape(-1, 2)
+            obs_full = np.stack([best[i] for i in ids], axis=0).astype(np.float64)
+            tx = int(self._crop2.get("left", 0))
+            ty = int(self._crop2.get("top", 0))
+            exp_crop = exp_full - np.array([tx, ty], dtype=np.float64)
+            obs_crop = obs_full - np.array([tx, ty], dtype=np.float64)
+            A, _inliers = cv.estimateAffinePartial2D(
+                obs_crop.astype(np.float32),
+                exp_crop.astype(np.float32),
+                method=cv.RANSAC,
+                ransacReprojThreshold=3.0,
+            )
+            if A is None:
+                raise RuntimeError("Lokale Arm-Affinität konnte nicht geschätzt werden.")
+            self._precision_lock_affine_inv = np.asarray(A, dtype=np.float32)
+            self._precision_lock_ref_hand_mask = (
+                np.ascontiguousarray(self._latest_nir_hand_mask_cropped.copy())
+                if self._latest_nir_hand_mask_cropped is not None
+                else None
+            )
+            self._precision_lock_ref_vein_mask = None
+            self.precision_lock_button.setText("Präzision: GESPERRT")
+        except Exception as e:
+            self._disable_precision_lock(str(e))
+        finally:
+            self._precision_refine_nir_frames = []
+            self._ensure_projector_cycle_running()
+
+    def _on_precision_lock_toggled(self, checked: bool):
+        if checked:
+            try:
+                self._start_precision_refine()
+            except Exception as e:
+                QtWidgets.QMessageBox.warning(self, "Präzisions-Lock", str(e))
+                self.precision_lock_button.blockSignals(True)
+                self.precision_lock_button.setChecked(False)
+                self.precision_lock_button.blockSignals(False)
+        else:
+            self._precision_lock_ref_hand_mask = None
+            self._precision_lock_ref_vein_mask = None
+            self._precision_lock_affine_inv = None
+            self._precision_refine_active = False
+            self._precision_refine_nir_frames = []
+            self.precision_lock_button.setText("Präzision sperren")
+            self._ensure_projector_cycle_running()
+
+    def _disable_precision_lock(self, reason: str):
+        self._precision_lock_ref_hand_mask = None
+        self._precision_lock_ref_vein_mask = None
+        self._precision_lock_affine_inv = None
+        self._precision_refine_active = False
+        self._precision_refine_nir_frames = []
+        self.precision_lock_button.blockSignals(True)
+        self.precision_lock_button.setChecked(False)
+        self.precision_lock_button.blockSignals(False)
+        self.precision_lock_button.setText("Präzision sperren")
+        print(f"[Precision lock] deaktiviert: {reason}")
 
     def _clear_projector_overlay(self):
         if self.projector_overlay_button.isChecked() and self._projector_window is not None:
@@ -1650,12 +1978,15 @@ class CameraApp(QtWidgets.QWidget):
             self._projector_cycle_timer.stop()
             if self._projector_window is not None:
                 self._projector_window.hide()
+            if self.precision_lock_button.isChecked():
+                self.precision_lock_button.setChecked(False)
 
     def _ensure_projector_cycle_running(self):
         if (
             self.projector_overlay_button.isChecked()
             and self._projector_window is not None
             and not self._bg_capture_pending
+            and not self._precision_refine_active
         ):
             self._start_projector_white_phase()
 
