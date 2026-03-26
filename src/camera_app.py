@@ -1,6 +1,7 @@
 import copy
 import os
 import numpy as np
+import cv2 as cv
 
 # PyQt modules for GUI, images and Qt core functionality
 from PyQt5 import QtWidgets, QtGui, QtCore
@@ -43,6 +44,7 @@ class NirPipelineWorker(QtCore.QObject):
     """Runs ``process_images`` off the GUI thread (Frangi / filters can take seconds)."""
 
     preview_ready = QtCore.pyqtSignal(np.ndarray)
+    vein_mask_ready = QtCore.pyqtSignal(np.ndarray)
     error_occurred = QtCore.pyqtSignal(str)
 
     @QtCore.pyqtSlot(np.ndarray, np.ndarray, object)
@@ -51,6 +53,7 @@ class NirPipelineWorker(QtCore.QObject):
             vein_mask = process_images(nir_u8, mask, **kwargs)
             vis = _nir_preview_with_mask_overlay(nir_u8, vein_mask)
             self.preview_ready.emit(np.ascontiguousarray(vis))
+            self.vein_mask_ready.emit(np.ascontiguousarray(vein_mask.astype(np.float32)))
         except Exception as e:
             self.error_occurred.emit(str(e))
 
@@ -84,9 +87,9 @@ class ProjectorOverlayWindow(QtWidgets.QWidget):
         self.resize(1280, 720)
 
     def set_left_margin_px(self, px: int):
-        """Empty black strip on the left so the mask can line up with physical projection."""
-        px = max(0, int(px))
-        self._layout.setContentsMargins(px, 0, 0, 0)
+        """Legacy API; geometric projector mapping no longer uses a manual margin."""
+        _ = px
+        self._layout.setContentsMargins(0, 0, 0, 0)
 
     def set_image_rgb(self, rgb: np.ndarray):
         if rgb.size == 0:
@@ -195,7 +198,6 @@ class CameraApp(QtWidgets.QWidget):
         self._crop2 = {k: int(v) for k, v in self._gui_cfg["crop2"].items()}
         self._overlap_homographies = copy.deepcopy(self._gui_cfg.get("overlap_homographies"))
         self._projector_window = None
-        self._charuco_saved_margin = 0
         self._charuco_restore_projector_checked = False
         self._charuco_proj_wh = (0, 0)
 
@@ -260,23 +262,11 @@ class CameraApp(QtWidgets.QWidget):
         self.projector_overlay_button = QtWidgets.QPushButton("Projektor-Fenster")
         self.projector_overlay_button.setCheckable(True)
         self.projector_overlay_button.setToolTip(
-            "Zweites Fenster nur mit RGB-Hand-Maske (grün auf grau), "
-            "z. B. für Beamer-Anpassung."
+            "Zweites Fenster mit ChArUco-gemappter NIR-Venenmaske "
+            "(für den Projektor)."
         )
 
-        self.projector_left_margin_slider = QtWidgets.QSpinBox()
-        self.projector_left_margin_slider.setRange(0, 500)
-        self.projector_left_margin_slider.setValue(
-            int(self._gui_cfg["projector_left_margin_px"])
-        )
-       
-        self.projector_left_margin_slider.setToolTip(
-            "Linker Rand auf dem Projektor (Pixel), zur Ausrichtung mit den Kamera-Crops."
-        )
-        self.projector_left_margin_value_label = QtWidgets.QLabel()
-        self._update_projector_margin_value_label()
-
-        self.charuco_overlap_button = QtWidgets.QPushButton("ChArUco-Überlappung")
+        self.charuco_overlap_button = QtWidgets.QPushButton("Bildregistrierung")
         self.charuco_overlap_button.setToolTip(
             "Projiziert ein ChArUco-Muster, schätzt Homographien Beamer→Kameras "
             "und setzt gemeinsame Crops (gleiches Seitenverhältnis) auf den sichtbaren Überlapp."
@@ -487,7 +477,6 @@ class CameraApp(QtWidgets.QWidget):
         self.start_record_button.clicked.connect(self.start_record)
         self.stop_record_button.clicked.connect(self.stop_record)
         self.projector_overlay_button.toggled.connect(self._on_projector_toggled)
-        self.projector_left_margin_slider.valueChanged.connect(self._on_projector_left_margin_changed)
         self.charuco_overlap_button.clicked.connect(self._on_charuco_overlap_clicked)
         self.toggle_crop_button.toggled.connect(self._on_toggle_crop_sliders)
         self.bg_capture_button.clicked.connect(self._capture_background)
@@ -523,9 +512,8 @@ class CameraApp(QtWidgets.QWidget):
         bg_layout.addStretch(1)
 
         projector_align_layout = QtWidgets.QHBoxLayout()
-        projector_align_layout.addWidget(QtWidgets.QLabel("Projektor Rand links:"))
-        projector_align_layout.addWidget(self.projector_left_margin_slider)
-        projector_align_layout.addWidget(self.projector_left_margin_value_label)
+        projector_align_layout.addWidget(QtWidgets.QLabel("Projektor:"))
+        projector_align_layout.addWidget(self.projector_overlay_button)
         projector_align_layout.addWidget(self.charuco_overlap_button)
         projector_align_layout.addStretch(1)
 
@@ -700,6 +688,9 @@ class CameraApp(QtWidgets.QWidget):
         self._nir_pipeline_worker.preview_ready.connect(
             self._on_nir_preview_ready, QtCore.Qt.QueuedConnection
         )
+        self._nir_pipeline_worker.vein_mask_ready.connect(
+            self._on_nir_vein_mask_ready, QtCore.Qt.QueuedConnection
+        )
         self._nir_pipeline_worker.error_occurred.connect(
             self._on_nir_preview_error, QtCore.Qt.QueuedConnection
         )
@@ -775,7 +766,7 @@ class CameraApp(QtWidgets.QWidget):
             "record_format": self.record_format_combo.currentText().strip(),
             "hand_overlay": self.hand_overlay_check.isChecked(),
             "bg_diff_threshold": int(self.bg_diff_spin.value()),
-            "projector_left_margin_px": int(self.projector_left_margin_slider.value()),
+            "projector_left_margin_px": 0,
             "projector_screen_index": int(self._projector_screen_index),
             "nir_clip_limit": int(self.nir_clip_spin.value()),
             "nir_grid": int(self.nir_grid_spin.value()),
@@ -905,7 +896,8 @@ class CameraApp(QtWidgets.QWidget):
             "crop1": {k: int(v) for k, v in self._crop1.items()},
             "diff_threshold": int(self.bg_diff_spin.value()),
             "overlay": self.hand_overlay_check.isChecked(),
-            "projector": self.projector_overlay_button.isChecked(),
+            # Projector output is generated from the NIR vein mask using ChArUco homography.
+            "projector": False,
         }
 
     def _on_seg_params_changed(self, *_args):
@@ -1127,6 +1119,69 @@ class CameraApp(QtWidgets.QWidget):
             self._nir_rerun_pending = False
             self._emit_nir_pipeline_job()
 
+    def _on_nir_vein_mask_ready(self, vein_mask: np.ndarray):
+        """Project the NIR crop mask into projector pixel coordinates."""
+        if not self.projector_overlay_button.isChecked() or self._projector_window is None:
+            return
+        proj_rgb = self._project_vein_mask_to_projector_rgb(vein_mask)
+        if proj_rgb is None:
+            return
+        self._projector_window.set_image_rgb(proj_rgb)
+
+    def _project_vein_mask_to_projector_rgb(self, vein_mask: np.ndarray):
+        ov = self._overlap_homographies
+        if not isinstance(ov, dict):
+            return None
+        try:
+            proj_to_nir = np.asarray(ov.get("proj_to_nir"), dtype=np.float64).reshape(3, 3)
+            proj_wh = ov.get("projector_wh")
+            if not isinstance(proj_wh, (list, tuple)) or len(proj_wh) != 2:
+                return None
+            proj_w, proj_h = int(proj_wh[0]), int(proj_wh[1])
+            if proj_w <= 1 or proj_h <= 1:
+                return None
+
+            # NIR crop -> NIR full frame translation.
+            tx = int(self._crop2.get("left", 0))
+            ty = int(self._crop2.get("top", 0))
+            T_crop_to_full = np.array(
+                [[1.0, 0.0, float(tx)], [0.0, 1.0, float(ty)], [0.0, 0.0, 1.0]],
+                dtype=np.float64,
+            )
+            nir_to_proj = np.linalg.inv(proj_to_nir)
+            H_crop_to_proj = nir_to_proj @ T_crop_to_full
+
+            src = np.clip(vein_mask.astype(np.float32), 0.0, 1.0)
+            warped = cv.warpPerspective(
+                src,
+                H_crop_to_proj,
+                (proj_w, proj_h),
+                flags=cv.INTER_LINEAR,
+                borderMode=cv.BORDER_CONSTANT,
+                borderValue=0,
+            )
+            # Restrict projection to calibrated overlap ROI.
+            roi = ov.get("proj_roi_xywh")
+            if isinstance(roi, (list, tuple)) and len(roi) == 4:
+                x, y, w, h = (int(roi[0]), int(roi[1]), int(roi[2]), int(roi[3]))
+                if w > 0 and h > 0:
+                    mask = np.zeros((proj_h, proj_w), dtype=np.float32)
+                    x0 = max(0, min(proj_w - 1, x))
+                    y0 = max(0, min(proj_h - 1, y))
+                    x1 = max(x0 + 1, min(proj_w, x + w))
+                    y1 = max(y0 + 1, min(proj_h, y + h))
+                    mask[y0:y1, x0:x1] = 1.0
+                    warped *= mask
+
+            # Render in projector frame: green veins on black.
+            g = np.clip(warped * 255.0, 0, 255).astype(np.uint8)
+            rgb = np.zeros((proj_h, proj_w, 3), dtype=np.uint8)
+            rgb[..., 1] = g
+            return np.ascontiguousarray(rgb)
+        except Exception as e:
+            print(f"[Projector warp] {e}")
+            return None
+
     def _update_nir_raw_preview(self):
         if self._last_frame_nir is None:
             return
@@ -1276,22 +1331,12 @@ class CameraApp(QtWidgets.QWidget):
         w = self._projector_window
         if w is None:
             return
-        w.setWindowTitle("Projektor: Hand-Maske (RGB)")
-
-    def _update_projector_margin_value_label(self):
-        v = self.projector_left_margin_slider.value()
-        self.projector_left_margin_value_label.setText(f"{v} px")
-
-    def _apply_projector_left_margin(self):
-        if self._projector_window is None:
-            return
-        self._projector_window.set_left_margin_px(self.projector_left_margin_slider.value())
+        w.setWindowTitle("Projektor: Venen-Maske (NIR, ChArUco-gemappt)")
 
     def _on_charuco_overlap_clicked(self):
         if not self._live_on:
             self.show_error("Zuerst „Start Live“ — beide Kameras brauchen aktuelle Bilder.")
             return
-        self._charuco_saved_margin = int(self.projector_left_margin_slider.value())
         self._charuco_restore_projector_checked = self.projector_overlay_button.isChecked()
         if not self._charuco_restore_projector_checked:
             self.projector_overlay_button.setChecked(True)
@@ -1302,11 +1347,7 @@ class CameraApp(QtWidgets.QWidget):
         if w is None:
             self.show_error("Projektor-Fenster konnte nicht geöffnet werden.")
             return
-        self.projector_left_margin_slider.blockSignals(True)
-        self.projector_left_margin_slider.setValue(0)
-        self.projector_left_margin_slider.blockSignals(False)
-        self._update_projector_margin_value_label()
-        self._apply_projector_left_margin()
+        w.set_left_margin_px(0)
         QtCore.QTimer.singleShot(250, self._charuco_phase_show_board)
 
     def _charuco_phase_show_board(self):
@@ -1365,18 +1406,9 @@ class CameraApp(QtWidgets.QWidget):
             self.show_error(str(e))
         finally:
             if win is not None:
-                win.leave_charuco_mode(self._charuco_saved_margin)
-            self.projector_left_margin_slider.blockSignals(True)
-            self.projector_left_margin_slider.setValue(self._charuco_saved_margin)
-            self.projector_left_margin_slider.blockSignals(False)
-            self._update_projector_margin_value_label()
-            self._apply_projector_left_margin()
+                win.leave_charuco_mode(0)
             if not self._charuco_restore_projector_checked:
                 self.projector_overlay_button.setChecked(False)
-
-    def _on_projector_left_margin_changed(self, _value: int):
-        self._update_projector_margin_value_label()
-        self._apply_projector_left_margin()
 
     def _show_projector_fullscreen_on_configured_screen(self):
         """Place the projector window on the chosen monitor and make it fullscreen."""
@@ -1387,7 +1419,7 @@ class CameraApp(QtWidgets.QWidget):
         if screens:
             idx = min(max(0, self._projector_screen_index), len(screens) - 1)
             w.setGeometry(screens[idx].geometry())
-        self._apply_projector_left_margin()
+        w.set_left_margin_px(0)
         w.showFullScreen()
         w.raise_()
         w.activateWindow()
