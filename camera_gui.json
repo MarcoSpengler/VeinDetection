@@ -19,6 +19,8 @@
   "nir_clip_limit": 10,
   "nir_grid": 4,
   "nir_gauss": 13,
+  "nir_second_gauss": 5,
+  "nir_second_gauss_std": 5.0,
   "nir_frangi_sigma_min": 4,
   "nir_frangi_sigma_max": 4,
   "nir_filter_gamma": 0.8,

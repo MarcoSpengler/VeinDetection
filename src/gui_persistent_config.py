@@ -18,6 +18,8 @@ DEFAULT_GUI_CONFIG = {
     "nir_clip_limit": 10,
     "nir_grid": 4,
     "nir_gauss": 13,
+    "nir_second_gauss": 5,
+    "nir_second_gauss_std": 5.0,
     "nir_frangi_sigma_min": 4,
     "nir_frangi_sigma_max": 4,
     "nir_meijering_sigma_1": 1,
@@ -33,12 +35,7 @@ DEFAULT_GUI_CONFIG = {
     # Nach Venen-Schwelle: Closing (0=aus) und Mindestfläche pro BLOB in px (0=aus).
     "nir_vein_bin_close": 0,
     "nir_vein_min_area": 0,
-    "nir_gauss_std_x": 5.0,
-    "nir_gauss_std_y": 5.0,
-    "nir_bilateral_d": 5,
-    "nir_bilateral_sigma_color": 25,
-    "nir_bilateral_sigma_space": 25,
-    "nir_median_kernel": 5,
+    "nir_gauss_std": 5.0,
     "nir_morph_close": 5,
     # 0 Frangi, 1 Meijering, 2 Sato, 3 F×M×S, 4 M×S — passed to process_images(mask_type=…)
     "nir_mask_type": 0,

@@ -304,25 +304,23 @@ class CameraApp(QtWidgets.QWidget):
         self.nir_gauss_std_spin.setDecimals(2)
         self.nir_gauss_std_spin.setSingleStep(0.5)
         self.nir_gauss_std_spin.setValue(float(g.get("nir_gauss_std", 1.0)))
+        self.nir_second_gauss_spin = QtWidgets.QSpinBox()
+        self.nir_second_gauss_spin.setRange(1, 31)
+        self.nir_second_gauss_spin.setSingleStep(2)
+        self.nir_second_gauss_spin.setValue(int(g.get("nir_second_gauss", 5)))
+        self.nir_second_gauss_spin.setToolTip(
+            "Zweiter GaussianBlur-Kernel nach CLAHE (ungerade Kantenlaenge)."
+        )
+        self.nir_second_gauss_std_spin = QtWidgets.QDoubleSpinBox()
+        self.nir_second_gauss_std_spin.setRange(0.1, 50.0)
+        self.nir_second_gauss_std_spin.setDecimals(2)
+        self.nir_second_gauss_std_spin.setSingleStep(0.5)
+        self.nir_second_gauss_std_spin.setValue(float(g.get("nir_second_gauss_std", 5.0)))
         self.nir_morph_close_spin = QtWidgets.QSpinBox()
         self.nir_morph_close_spin.setRange(1, 31)
         self.nir_morph_close_spin.setSingleStep(2)
         self.nir_morph_close_spin.setValue(int(g["nir_morph_close"]))
         self.nir_morph_close_spin.setToolTip("Morphologisches Closing (Kernel-Kante, ungerade).")
-        self.nir_median_kernel_spin = QtWidgets.QSpinBox()
-        self.nir_median_kernel_spin.setRange(1, 31)
-        self.nir_median_kernel_spin.setSingleStep(2)
-        self.nir_median_kernel_spin.setValue(int(g["nir_median_kernel"]))
-        self.nir_median_kernel_spin.setToolTip("Median-Filter-Kernel (Vorverarbeitung; optional).")
-        self.nir_bilateral_d_spin = QtWidgets.QSpinBox()
-        self.nir_bilateral_d_spin.setRange(1, 25)
-        self.nir_bilateral_d_spin.setValue(int(g["nir_bilateral_d"]))
-        self.nir_bilateral_sigma_color_spin = QtWidgets.QSpinBox()
-        self.nir_bilateral_sigma_color_spin.setRange(1, 200)
-        self.nir_bilateral_sigma_color_spin.setValue(int(g["nir_bilateral_sigma_color"]))
-        self.nir_bilateral_sigma_space_spin = QtWidgets.QSpinBox()
-        self.nir_bilateral_sigma_space_spin.setRange(1, 200)
-        self.nir_bilateral_sigma_space_spin.setValue(int(g["nir_bilateral_sigma_space"]))
 
         self.nir_frangi_sigma_min_spin = QtWidgets.QSpinBox()
         self.nir_frangi_sigma_min_spin.setRange(1, 20)
@@ -382,11 +380,9 @@ class CameraApp(QtWidgets.QWidget):
             self.nir_grid_spin,
             self.nir_gauss_spin,
             self.nir_gauss_std_spin,
+            self.nir_second_gauss_spin,
+            self.nir_second_gauss_std_spin,
             self.nir_morph_close_spin,
-            self.nir_median_kernel_spin,
-            self.nir_bilateral_d_spin,
-            self.nir_bilateral_sigma_color_spin,
-            self.nir_bilateral_sigma_space_spin,
             self.nir_frangi_sigma_min_spin,
             self.nir_frangi_sigma_max_spin,
             self.nir_filter_alpha_spin,
@@ -566,15 +562,11 @@ class CameraApp(QtWidgets.QWidget):
 
         _nir_add("CLAHE Clip", self.nir_clip_spin)
         _nir_add("CLAHE Raster", self.nir_grid_spin)
-        _nir_add("Gauss-Kernel", self.nir_gauss_spin)
-        _nir_add("Gauss σX / σY", self.nir_gauss_std_spin)
+        _nir_add("Gauss 1 Kernel", self.nir_gauss_spin)
+        _nir_add("Gauss 1 σ", self.nir_gauss_std_spin)
+        _nir_add("Gauss 2 Kernel", self.nir_second_gauss_spin)
+        _nir_add("Gauss 2 σ", self.nir_second_gauss_std_spin)
         _nir_add("Morph Close k", self.nir_morph_close_spin)
-        _nir_add("Median k", self.nir_median_kernel_spin)
-        _nir_add("Bilateral d", self.nir_bilateral_d_spin)
-        _nir_add(
-            "Bilateral σ",
-            _nir_pair(self.nir_bilateral_sigma_color_spin, self.nir_bilateral_sigma_space_spin),
-        )
         _nir_add("Frangi σ min/max", _nir_pair(self.nir_frangi_sigma_min_spin, self.nir_frangi_sigma_max_spin))
         _nir_add("Frangi α / β", _nir_pair(self.nir_filter_alpha_spin, self.nir_filter_beta_spin))
         _nir_add("Frangi γ", self.nir_filter_gamma_spin)
@@ -788,6 +780,8 @@ class CameraApp(QtWidgets.QWidget):
             "nir_clip_limit": int(self.nir_clip_spin.value()),
             "nir_grid": int(self.nir_grid_spin.value()),
             "nir_gauss": int(self.nir_gauss_spin.value()),
+            "nir_second_gauss": int(self.nir_second_gauss_spin.value()),
+            "nir_second_gauss_std": float(self.nir_second_gauss_std_spin.value()),
             "nir_frangi_sigma_min": int(self.nir_frangi_sigma_min_spin.value()),
             "nir_frangi_sigma_max": int(self.nir_frangi_sigma_max_spin.value()),
             "nir_filter_alpha": float(self.nir_filter_alpha_spin.value()),
@@ -798,10 +792,6 @@ class CameraApp(QtWidgets.QWidget):
             "nir_vein_bin_close": int(self.nir_vein_bin_close_spin.value()),
             "nir_vein_min_area": int(self.nir_vein_min_area_spin.value()),
             "nir_gauss_std": float(self.nir_gauss_std_spin.value()),
-            "nir_bilateral_d": int(self.nir_bilateral_d_spin.value()),
-            "nir_bilateral_sigma_color": int(self.nir_bilateral_sigma_color_spin.value()),
-            "nir_bilateral_sigma_space": int(self.nir_bilateral_sigma_space_spin.value()),
-            "nir_median_kernel": int(self.nir_median_kernel_spin.value()),
             "nir_morph_close": int(self.nir_morph_close_spin.value()),
             "show_crop_panel": self.toggle_crop_button.isChecked(),
             "window_geometry": [geo.x(), geo.y(), geo.width(), geo.height()],
@@ -1075,6 +1065,8 @@ class CameraApp(QtWidgets.QWidget):
             "clahe_grid_size": int(self.nir_grid_spin.value()),
             "first_gauss_kernel_size": int(self.nir_gauss_spin.value()),
             "first_gauss_std": float(self.nir_gauss_std_spin.value()),
+            "second_gauss_kernel_size": int(self.nir_second_gauss_spin.value()),
+            "second_gauss_std": float(self.nir_second_gauss_std_spin.value()),
             "morph_close_kernel_size": int(self.nir_morph_close_spin.value()),
             "vein_bin_close_size": int(self.nir_vein_bin_close_spin.value()),
             "vein_min_component_area": int(self.nir_vein_min_area_spin.value()),
