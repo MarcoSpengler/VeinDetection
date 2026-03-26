@@ -36,7 +36,10 @@ def process_images(nir: np.ndarray, mask: np.ndarray, min_sigma: int = 1, max_si
                                                  morph_close_kernel_size, hair_mask_dilate_iters, hair_mask_kernel_size,
                                                  hair_threshold)
 
-    vein_mask = skfilters.frangi(preprocessed_nir, sigmas=range(min_sigma, max_sigma, 1), alpha=frangi_alpha,
+    lo = max(1, int(min_sigma))
+    hi = max(lo, int(max_sigma))
+    sigmas = [lo] if lo == hi else list(range(lo, hi + 1))
+    vein_mask = skfilters.frangi(preprocessed_nir, sigmas=sigmas, alpha=frangi_alpha,
                                  beta=frangi_beta, gamma=frangi_gamma)
 
     vein_mask = apply_gauss(vein_mask, 11, 5)

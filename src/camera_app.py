@@ -335,25 +335,6 @@ class CameraApp(QtWidgets.QWidget):
             int(g.get("nir_frangi_sigma_max", g.get("nir_frangi_sigma", 3)))
         )
 
-        self.nir_meijering_1_spin = QtWidgets.QSpinBox()
-        self.nir_meijering_1_spin.setRange(1, 15)
-        self.nir_meijering_1_spin.setValue(int(g["nir_meijering_sigma_1"]))
-        self.nir_meijering_2_spin = QtWidgets.QSpinBox()
-        self.nir_meijering_2_spin.setRange(1, 15)
-        self.nir_meijering_2_spin.setValue(int(g["nir_meijering_sigma_2"]))
-
-        self.nir_sato_1_spin = QtWidgets.QSpinBox()
-        self.nir_sato_1_spin.setRange(1, 15)
-        self.nir_sato_1_spin.setValue(int(g["nir_sato_sigma_1"]))
-        self.nir_sato_2_spin = QtWidgets.QSpinBox()
-        self.nir_sato_2_spin.setRange(1, 15)
-        self.nir_sato_2_spin.setValue(int(g["nir_sato_sigma_2"]))
-
-        self.nir_scale_step_spin = QtWidgets.QDoubleSpinBox()
-        self.nir_scale_step_spin.setRange(0.1, 10.0)
-        self.nir_scale_step_spin.setDecimals(3)
-        self.nir_scale_step_spin.setSingleStep(0.1)
-        self.nir_scale_step_spin.setValue(float(g["nir_scale_step"]))
         self.nir_filter_alpha_spin = QtWidgets.QDoubleSpinBox()
         self.nir_filter_alpha_spin.setRange(0.01, 10.0)
         self.nir_filter_alpha_spin.setDecimals(3)
@@ -396,19 +377,6 @@ class CameraApp(QtWidgets.QWidget):
             "(Haar-/Rauschflecken). 0 = aus."
         )
 
-        self.nir_mask_combo = QtWidgets.QComboBox()
-        # Indices 0…4 match process_images(mask_type=…)
-        self.nir_mask_combo.addItem("Frangi (0)")
-        self.nir_mask_combo.addItem("Meijering (1)")
-        self.nir_mask_combo.addItem("Sato (2)")
-        self.nir_mask_combo.addItem("Frangi × Meijering × Sato (3)")
-        self.nir_mask_combo.addItem("Meijering × Sato (4)")
-        _mt = int(g.get("nir_mask_type", 0))
-        self.nir_mask_combo.setCurrentIndex(max(0, min(4, _mt)))
-        self.nir_mask_combo.setToolTip(
-            "mask_type für die Pipeline: 0 Frangi, 1 Meijering, 2 Sato, 3 F×M×S, 4 M×S."
-        )
-
         self._nir_pipeline_refresh_widgets = [
             self.nir_clip_spin,
             self.nir_grid_spin,
@@ -421,11 +389,6 @@ class CameraApp(QtWidgets.QWidget):
             self.nir_bilateral_sigma_space_spin,
             self.nir_frangi_sigma_min_spin,
             self.nir_frangi_sigma_max_spin,
-            self.nir_meijering_1_spin,
-            self.nir_meijering_2_spin,
-            self.nir_sato_1_spin,
-            self.nir_sato_2_spin,
-            self.nir_scale_step_spin,
             self.nir_filter_alpha_spin,
             self.nir_filter_beta_spin,
             self.nir_filter_gamma_spin,
@@ -443,7 +406,6 @@ class CameraApp(QtWidgets.QWidget):
                 else _nir_compact_max
             )
             w.valueChanged.connect(self._refresh_nir_preview)
-        self.nir_mask_combo.currentIndexChanged.connect(self._refresh_nir_preview)
 
         self.toggle_crop_button = QtWidgets.QPushButton("Cam-Crop anzeigen")
         self.toggle_crop_button.setCheckable(True)
@@ -573,7 +535,6 @@ class CameraApp(QtWidgets.QWidget):
 
         nir_mask_row = QtWidgets.QHBoxLayout()
         nir_mask_row.addWidget(QtWidgets.QLabel("NIR-Vorschau: Maske"))
-        nir_mask_row.addWidget(self.nir_mask_combo)
         nir_mask_row.addWidget(self.nir_test_capture_button)
         nir_mask_row.addWidget(self.nir_test_clear_button)
         nir_mask_row.addStretch(1)
@@ -615,9 +576,6 @@ class CameraApp(QtWidgets.QWidget):
             _nir_pair(self.nir_bilateral_sigma_color_spin, self.nir_bilateral_sigma_space_spin),
         )
         _nir_add("Frangi σ min/max", _nir_pair(self.nir_frangi_sigma_min_spin, self.nir_frangi_sigma_max_spin))
-        _nir_add("Meijering σ", _nir_pair(self.nir_meijering_1_spin, self.nir_meijering_2_spin))
-        _nir_add("Sato σ", _nir_pair(self.nir_sato_1_spin, self.nir_sato_2_spin))
-        _nir_add("Scale step", self.nir_scale_step_spin)
         _nir_add("Frangi α / β", _nir_pair(self.nir_filter_alpha_spin, self.nir_filter_beta_spin))
         _nir_add("Frangi γ", self.nir_filter_gamma_spin)
         _nir_add("Venen-Schl.", self.nir_vein_threshold_spin)
@@ -832,11 +790,6 @@ class CameraApp(QtWidgets.QWidget):
             "nir_gauss": int(self.nir_gauss_spin.value()),
             "nir_frangi_sigma_min": int(self.nir_frangi_sigma_min_spin.value()),
             "nir_frangi_sigma_max": int(self.nir_frangi_sigma_max_spin.value()),
-            "nir_meijering_sigma_1": int(self.nir_meijering_1_spin.value()),
-            "nir_meijering_sigma_2": int(self.nir_meijering_2_spin.value()),
-            "nir_sato_sigma_1": int(self.nir_sato_1_spin.value()),
-            "nir_sato_sigma_2": int(self.nir_sato_2_spin.value()),
-            "nir_scale_step": float(self.nir_scale_step_spin.value()),
             "nir_filter_alpha": float(self.nir_filter_alpha_spin.value()),
             "nir_filter_beta": float(self.nir_filter_beta_spin.value()),
             "nir_filter_gamma": float(self.nir_filter_gamma_spin.value()),
@@ -850,7 +803,6 @@ class CameraApp(QtWidgets.QWidget):
             "nir_bilateral_sigma_space": int(self.nir_bilateral_sigma_space_spin.value()),
             "nir_median_kernel": int(self.nir_median_kernel_spin.value()),
             "nir_morph_close": int(self.nir_morph_close_spin.value()),
-            "nir_mask_type": int(self.nir_mask_combo.currentIndex()),
             "show_crop_panel": self.toggle_crop_button.isChecked(),
             "window_geometry": [geo.x(), geo.y(), geo.width(), geo.height()],
             "cam1": copy.deepcopy(self._cam_worker_config1),
@@ -1123,8 +1075,6 @@ class CameraApp(QtWidgets.QWidget):
             "clahe_grid_size": int(self.nir_grid_spin.value()),
             "first_gauss_kernel_size": int(self.nir_gauss_spin.value()),
             "first_gauss_std": float(self.nir_gauss_std_spin.value()),
-            "second_gauss_kernel_size": int(self.nir_bilateral_d_spin.value()),
-            "second_gauss_std": float(self.nir_bilateral_sigma_color_spin.value()),
             "morph_close_kernel_size": int(self.nir_morph_close_spin.value()),
             "vein_bin_close_size": int(self.nir_vein_bin_close_spin.value()),
             "vein_min_component_area": int(self.nir_vein_min_area_spin.value()),
