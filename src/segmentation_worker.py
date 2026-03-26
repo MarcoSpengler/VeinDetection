@@ -5,6 +5,8 @@ Mask is computed only from the current RGB frame and the stored background.
 NIR is displayed separately in the GUI (no RGB mask overlay on NIR for now).
 """
 
+# TODO: write docstrings
+
 from __future__ import annotations
 
 from typing import Any, Dict, Optional
@@ -118,12 +120,7 @@ class HandSegmentationWorker(QObject):
         else:
             fr, _ = apply_crop(frame, crop_rect)
 
-        if (
-            overlay
-            and rgb_mask_cropped is not None
-            and fr.ndim == 3
-            and fr.shape[2] == 3
-        ):
+        if overlay and rgb_mask_cropped is not None and fr.ndim == 3 and fr.shape[2] == 3:
             out = blend_overlay_rgb(fr, rgb_mask_cropped)
         else:
             out = fr
@@ -131,9 +128,5 @@ class HandSegmentationWorker(QObject):
         if out.size > 0:
             self.rgb_preview_ready.emit(np.ascontiguousarray(out))
 
-        if (
-            projector
-            and rgb_mask_cropped is not None
-            and rgb_mask_cropped.size > 0
-        ):
+        if projector and rgb_mask_cropped is not None and rgb_mask_cropped.size > 0:
             self.projector_preview_ready.emit(mask_preview_rgb(rgb_mask_cropped))
