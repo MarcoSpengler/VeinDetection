@@ -693,6 +693,10 @@ class CameraApp(QtWidgets.QWidget):
         self._projector_white_nir_frame = None
         self._projector_white_rgb_count = 0
         self._projector_white_nir_count = 0
+        self._projector_white_rgb_accept_count = 0
+        self._projector_white_nir_accept_count = 0
+        self._projector_white_skip_initial_frames = 1
+        self._projector_white_required_frames = 1
         self._projector_white_extend_ms = 80
         self._debug_cycle_dump_enabled = True
         self._debug_cycle_dump_dir = os.path.join(self.output_dir, "debug_cycle")
@@ -1029,6 +1033,8 @@ class CameraApp(QtWidgets.QWidget):
         if self._projector_white_phase_active:
             self._projector_white_rgb_frame = self._last_frame_rgb.copy()
             self._projector_white_rgb_count += 1
+            if self._projector_white_rgb_count > self._projector_white_skip_initial_frames:
+                self._projector_white_rgb_accept_count += 1
         if self._bg_capture_pending:
             self._bg_capture_rgb_frames.append(self._last_frame_rgb.copy())
             self._try_finalize_background_capture()
@@ -1042,6 +1048,8 @@ class CameraApp(QtWidgets.QWidget):
         if self._projector_white_phase_active:
             self._projector_white_nir_frame = self._last_frame_nir.copy()
             self._projector_white_nir_count += 1
+            if self._projector_white_nir_count > self._projector_white_skip_initial_frames:
+                self._projector_white_nir_accept_count += 1
         if self._bg_capture_pending:
             self._bg_capture_nir_frames.append(self._last_frame_nir.copy())
             self._try_finalize_background_capture()
@@ -1664,14 +1672,20 @@ class CameraApp(QtWidgets.QWidget):
         self._projector_white_nir_frame = None
         self._projector_white_rgb_count = 0
         self._projector_white_nir_count = 0
+        self._projector_white_rgb_accept_count = 0
+        self._projector_white_nir_accept_count = 0
         self._show_projector_white_roi()
         QtCore.QTimer.singleShot(self._projector_cycle_white_ms, self._finish_projector_white_phase)
 
     def _finish_projector_white_phase(self):
         if not self.projector_overlay_button.isChecked() or self._projector_window is None:
             return
-        have_rgb = self._last_frame_rgb is None or self._projector_white_rgb_count > 0
-        have_nir = self._last_frame_nir is None or self._projector_white_nir_count > 0
+        have_rgb = self._last_frame_rgb is None or (
+            self._projector_white_rgb_accept_count >= self._projector_white_required_frames
+        )
+        have_nir = self._last_frame_nir is None or (
+            self._projector_white_nir_accept_count >= self._projector_white_required_frames
+        )
         elapsed_ms = int((time.monotonic() - self._projector_white_phase_started_at) * 1000.0)
         if (not (have_rgb and have_nir)) and elapsed_ms < self._projector_cycle_white_max_ms:
             QtCore.QTimer.singleShot(self._projector_white_extend_ms, self._finish_projector_white_phase)
