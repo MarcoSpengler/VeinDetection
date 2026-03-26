@@ -34,3 +34,5 @@ poetry.lock
 
 # sphinx builds
 /sphinx/build/
+# macos path
+/sphinx/_build/

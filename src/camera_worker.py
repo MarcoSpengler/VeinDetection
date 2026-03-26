@@ -11,7 +11,24 @@ except ImportError:
 
 
 def _crop_for_record(frame: np.ndarray, crop: dict) -> np.ndarray:
-    """Apply per-side crop (left/right/top/bottom) for saved images."""
+    """
+    Crop ``frame`` by removing pixels from each side before saving.
+
+    Keys ``left``, ``right``, ``top``, and ``bottom`` in ``crop`` specify how many
+    pixels to drop from that edge. Values are clamped so the slice stays within
+    the image; missing keys default to ``0``.
+
+    :param frame: Input image (H, W) or (H, W, C).
+    :type frame: np.ndarray
+
+    :param crop: Per-edge crop counts. Recognized keys: ``left``, ``right``,
+                 ``top``, ``bottom`` (values coerced with ``int()``).
+    :type crop: dict
+
+    :returns: Contiguous copy of the cropped region, or ``frame`` unchanged if
+              ``frame`` is ``None``, empty, or the crop window would be empty.
+    :rtype: np.ndarray
+    """
     if frame is None or frame.size == 0:
         return frame
     h, w = frame.shape[:2]

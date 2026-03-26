@@ -10,3 +10,5 @@ Contents
 --------------------------------------------------
 .. toctree::
    processing_pipeline
+   camera_worker
+   camera_calibration
