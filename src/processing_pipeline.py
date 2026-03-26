@@ -199,7 +199,7 @@ if __name__ == "__main__":
     im = cv2.imread("../save_dir/cam2/marco_nir.png")
     im = cv2.cvtColor(im, cv2.COLOR_BGR2GRAY)
     seg = np.full_like(im, 255, dtype=np.uint8)
-    vm = process_images(im, seg, sigma=4, vein_threshold=0.1, hair_threshold=0.9, hair_mask_dilate_iters=9)
+    vm = process_images(im, seg, min_sigma=1, max_sigma=4, vein_threshold=0.1, hair_threshold=0.9, hair_mask_dilate_iters=9)
     im, hm = preprocess_nir(im, seg)
     cv2.imwrite("../save_dir/processed_images/vein_mask.png", mask_to_image(vm))
     cv2.imwrite("../save_dir/processed_images/hair_mask.png", mask_to_image(hm))
