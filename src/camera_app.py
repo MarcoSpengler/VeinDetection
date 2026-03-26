@@ -678,6 +678,7 @@ class CameraApp(QtWidgets.QWidget):
         self._nir_pipeline_busy = False
         self._nir_rerun_pending = False
         self._suppress_projector_until_foreground = False
+        self._latest_nir_hand_mask_cropped = None
         self._bg_capture_pending = False
         self._bg_capture_frames_target = 4
         self._bg_capture_rgb_frames = []
@@ -1091,6 +1092,7 @@ class CameraApp(QtWidgets.QWidget):
                 rgb_frame=self._last_frame_rgb,
                 freeze_rgb=False,
             )
+            self._latest_nir_hand_mask_cropped = np.ascontiguousarray(mask).copy()
         except Exception as e:
             print(f"[NIR] hand mask: {e}")
             return None
@@ -1160,6 +1162,10 @@ class CameraApp(QtWidgets.QWidget):
                 return None
 
             src = np.clip(vein_mask.astype(np.float32), 0.0, 1.0)
+            hand_src = self._latest_nir_hand_mask_cropped
+            if hand_src is None:
+                hand_src = np.full_like(src, 255, dtype=np.uint8)
+            hand_src = (np.asarray(hand_src) > 127).astype(np.float32)
             if proj_to_nir is not None:
                 # NIR crop -> NIR full frame translation.
                 tx = int(self._crop2.get("left", 0))
@@ -1178,8 +1184,19 @@ class CameraApp(QtWidgets.QWidget):
                     borderMode=cv.BORDER_CONSTANT,
                     borderValue=0,
                 )
+                hand_warped = cv.warpPerspective(
+                    hand_src,
+                    H_crop_to_proj,
+                    (proj_w, proj_h),
+                    flags=cv.INTER_LINEAR,
+                    borderMode=cv.BORDER_CONSTANT,
+                    borderValue=0,
+                )
             else:
                 warped = cv.resize(src, (proj_w, proj_h), interpolation=cv.INTER_LINEAR)
+                hand_warped = cv.resize(
+                    hand_src, (proj_w, proj_h), interpolation=cv.INTER_LINEAR
+                )
 
             roi_mask = np.zeros((proj_h, proj_w), dtype=bool)
             roi = ov.get("proj_roi_xywh") if isinstance(ov, dict) else None
@@ -1194,12 +1211,18 @@ class CameraApp(QtWidgets.QWidget):
             else:
                 roi_mask[:, :] = True
 
-            # Inverted rendering for projection:
+            # Inverted rendering:
+            # - outside ROI: black
+            # - inside ROI default: white
+            # - inside hand but not vein: green-only
             # - veins: white
-            # - non-veins: green (only G channel)
-            veins = (warped > 0.5) & roi_mask
+            hand_area = (hand_warped > 0.5) & roi_mask
+            veins = (warped > 0.5) & hand_area
+            non_vein_hand = hand_area & (~veins)
             rgb = np.zeros((proj_h, proj_w, 3), dtype=np.uint8)
-            rgb[..., 1][roi_mask] = 170
+            rgb[roi_mask] = 255
+            rgb[non_vein_hand] = 0
+            rgb[..., 1][non_vein_hand] = 170
             rgb[veins] = 255
             return np.ascontiguousarray(rgb)
         except Exception as e:
