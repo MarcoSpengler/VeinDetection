@@ -6,6 +6,8 @@ both camera frames, estimates homographies, then derives axis-aligned crops
 with a common aspect ratio that cover the mutual projector ROI.
 """
 
+# TODO: write docstrings
+
 from __future__ import annotations
 
 from dataclasses import dataclass
