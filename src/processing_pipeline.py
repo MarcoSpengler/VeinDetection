@@ -21,6 +21,7 @@ def process_images(nir: np.ndarray, mask: np.ndarray, min_sigma: int = 4, max_si
                    clahe_clip_limit: int = 10, clahe_grid_size: int = 4, first_gauss_kernel_size: int = 13,
                    first_gauss_std: float = 5, second_gauss_kernel_size: int = 5, second_gauss_std: int = 5,
                    morph_close_kernel_size: int = 5, vein_bin_close_size: int = 0,
+                   vein_open_kernel_size: int = 0,
                    vein_min_component_area: int = 0) -> np.ndarray:
 
     """
@@ -35,7 +36,8 @@ def process_images(nir: np.ndarray, mask: np.ndarray, min_sigma: int = 4, max_si
       (see :py:func:`preprocess_nir`)
     * Create vessel likelihood mask using a Frangi filter
     * Create binary vessel mask by thresholding
-    * Subtract binary hair mask from vessel mask to remove hair artifacts
+    * Subtract binary hair mask from the binary vein mask (before morphology / area filter)
+    * Optionally close, open, and drop small connected components (see :py:func:`refine_binary_vein_mask`)
 
     :param nir: Input NIR image (grayscale).
     :type nir: numpy.ndarray
@@ -94,6 +96,11 @@ def process_images(nir: np.ndarray, mask: np.ndarray, min_sigma: int = 4, max_si
     :param vein_bin_close_size: Kernel size for closing the final binary vein mask.
     :type vein_bin_close_size: int, optional
 
+    :param vein_open_kernel_size: Kernel size for morphological opening on the binary
+        vein mask after closing. Removes small isolated islands (noise / hair specks).
+        ``0`` disables opening; use ``3`` or ``5`` for light cleanup.
+    :type vein_open_kernel_size: int, optional
+
     :param vein_min_component_area: Minimum area threshold to retain connected
                                     components in the vein mask.
     :type vein_min_component_area: int, optional
@@ -116,10 +123,15 @@ def process_images(nir: np.ndarray, mask: np.ndarray, min_sigma: int = 4, max_si
 
     vein_mask = apply_gauss(vein_mask, 11, 5)
     vein_u8 = (vein_mask > vein_threshold).astype(np.uint8)
-    vein_u8 = refine_binary_vein_mask(vein_u8, vein_bin_close_size, vein_min_component_area)
+    vm = np.clip(vein_u8.astype(np.float32) - hair_mask, 0.0, 1.0)
+    vein_u8 = (vm > 0.5).astype(np.uint8)
+    vein_u8 = refine_binary_vein_mask(
+        vein_u8,
+        vein_bin_close_size,
+        vein_min_component_area,
+        vein_open_kernel_size,
+    )
     vein_mask = vein_u8.astype(np.float32)
-
-    vein_mask = vein_mask - hair_mask
 
     return np.ascontiguousarray(vein_mask)
 
@@ -202,24 +214,17 @@ def preprocess_nir(nir: np.ndarray, segmentation_mask: np.ndarray, clahe_clip_li
     return np.ascontiguousarray(processed_nir), np.ascontiguousarray(hair_mask)
 
 
-def mask_to_image(mask: np.ndarray) -> np.ndarray:
+def refine_binary_vein_mask(
+    bin_u8: np.ndarray,
+    close_k: int,
+    min_component_area: int,
+    open_k: int = 0,
+) -> np.ndarray:
     """
-    Convert a binary mask into a displayable image format. Used to test the pipeline.
+    Refine a binary vein mask: optional closing and opening, then drop small CCs.
 
-    :param mask: Binary mask array
-    :type mask: numpy.ndarray
-
-    :returns: Image representation of the input mask as an 8-bit grayscale image.
-    :rtype: numpy.ndarray
-    """
-
-    image = np.clip(mask * 255, 0, 255).astype(np.uint8)
-    return image
-
-
-def refine_binary_vein_mask(bin_u8: np.ndarray, close_k: int, min_component_area: int) -> np.ndarray:
-    """
-    Refine a binary vein mask by removing small connected components.
+    Order: **closing** (bridge short gaps) → **opening** (remove tiny islands) →
+    **area filter** (keep only components with at least ``min_component_area`` pixels).
 
     :param bin_u8: Input binary vein mask (uint8), where foreground pixels are non-zero.
     :type bin_u8: np.ndarray
@@ -230,6 +235,10 @@ def refine_binary_vein_mask(bin_u8: np.ndarray, close_k: int, min_component_area
     :param min_component_area: Minimum area required to retain connected components.
     :type min_component_area: int
 
+    :param open_k: Kernel size for morphological opening (``0`` = skip). Removes small
+        pepper noise; use a small odd size (e.g. 3) to avoid eating thin veins.
+    :type open_k: int, optional
+
     :returns: Refined binary vein mask with cleaner and more continuous structures.
     :rtype: np.ndarray
     """
@@ -239,6 +248,10 @@ def refine_binary_vein_mask(bin_u8: np.ndarray, close_k: int, min_component_area
         k = close_k | 1
         ell = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (k, k))
         out = cv2.morphologyEx(out, cv2.MORPH_CLOSE, ell, iterations=1)
+    if open_k >= 3:
+        k = open_k | 1
+        ell = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (k, k))
+        out = cv2.morphologyEx(out, cv2.MORPH_OPEN, ell, iterations=1)
     if min_component_area > 0:
         n, labels, stats, _ = cv2.connectedComponentsWithStats(out, connectivity=8)
         cleaned = np.zeros_like(out)
@@ -398,15 +411,3 @@ def apply_2dfilter(nir: np.ndarray) -> np.ndarray:
     kernel = np.array([[0, -1, 0], [-1, 5, -1], [0, -1, 0]])
     sharpened_image = cv2.filter2D(nir, -1, kernel)
     return sharpened_image
-
-
-if __name__ == "__main__":
-    im = cv2.imread("../save_dir/cam2/marco_nir.png")
-    im = cv2.cvtColor(im, cv2.COLOR_BGR2GRAY)
-    seg = np.full_like(im, 255, dtype=np.uint8)
-    vm = process_images(im, seg, min_sigma=1, max_sigma=4, vein_threshold=0.1, hair_threshold=0.9,
-                        hair_mask_dilate_iters=9)
-    im, hm = preprocess_nir(im, seg)
-    cv2.imwrite("../save_dir/processed_images/vein_mask.png", mask_to_image(vm))
-    cv2.imwrite("../save_dir/processed_images/hair_mask.png", mask_to_image(hm))
-    cv2.imwrite("../save_dir/processed_images/processed_image2.png", im)

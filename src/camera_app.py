@@ -301,16 +301,23 @@ class CameraApp(QtWidgets.QWidget):
         self.nir_vein_bin_close_spin.setRange(0, 31)
         self.nir_vein_bin_close_spin.setValue(int(g.get("nir_vein_bin_close", 0)))
         self.nir_vein_bin_close_spin.setToolTip(
-            "Nach Frangi-Schwelle: morphologisches Closing auf der Venen-Maske (Ellipse k×k). "
+            "Nach Haar-Abzug: morphologisches Closing auf der Venen-Maske (Ellipse k×k). "
             "0 = aus, ≥3 verbindet kurze Lücken. Ungerade Kante wird erzwungen."
+        )
+        self.nir_vein_open_spin = QtWidgets.QSpinBox()
+        self.nir_vein_open_spin.setRange(0, 31)
+        self.nir_vein_open_spin.setValue(int(g.get("nir_vein_open", 0)))
+        self.nir_vein_open_spin.setToolTip(
+            "Nach Closing: Opening entfernt kleine weiße Inseln (Rausch-/Haarflecken). "
+            "0 = aus, 3 = leicht; größere k können dünne Venen angreifen."
         )
         self.nir_vein_min_area_spin = QtWidgets.QSpinBox()
         self.nir_vein_min_area_spin.setRange(0, 5000)
         self.nir_vein_min_area_spin.setSingleStep(10)
         self.nir_vein_min_area_spin.setValue(int(g.get("nir_vein_min_area", 0)))
         self.nir_vein_min_area_spin.setToolTip(
-            "Nach Closing: zusammenhängende Bereiche unter dieser Pixelzahl entfernen "
-            "(Haar-/Rauschflecken). 0 = aus."
+            "Nach Opening: zusammenhängende Bereiche unter dieser Pixelzahl entfernen "
+            "(kleine Reste). 0 = aus. Typisch 50–300 je nach Auflösung."
         )
 
         self._nir_pipeline_refresh_widgets = [
@@ -329,6 +336,7 @@ class CameraApp(QtWidgets.QWidget):
             self.nir_vein_threshold_spin,
             self.nir_hair_threshold_spin,
             self.nir_vein_bin_close_spin,
+            self.nir_vein_open_spin,
             self.nir_vein_min_area_spin,
         ]
         _nir_compact_max = 76
@@ -491,6 +499,7 @@ class CameraApp(QtWidgets.QWidget):
         _nir_add("Venen-Schl.", self.nir_vein_threshold_spin)
         _nir_add("Haar-Schl.", self.nir_hair_threshold_spin)
         _nir_add("Venen-Close k", self.nir_vein_bin_close_spin)
+        _nir_add("Venen-Open k", self.nir_vein_open_spin)
         _nir_add("Venen min. px", self.nir_vein_min_area_spin)
 
         nir_pre_scroll = QtWidgets.QScrollArea()
@@ -765,6 +774,7 @@ class CameraApp(QtWidgets.QWidget):
             "nir_vein_threshold": float(self.nir_vein_threshold_spin.value()),
             "nir_hair_threshold": float(self.nir_hair_threshold_spin.value()),
             "nir_vein_bin_close": int(self.nir_vein_bin_close_spin.value()),
+            "nir_vein_open": int(self.nir_vein_open_spin.value()),
             "nir_vein_min_area": int(self.nir_vein_min_area_spin.value()),
             "nir_runtime_undistort_enabled": bool(self._nir_runtime_undistort_enabled),
             "nir_runtime_camera_matrix": copy.deepcopy(self._nir_runtime_camera_matrix),

@@ -102,6 +102,7 @@ class NirPipelineController:
             "second_gauss_std": float(self.app.nir_second_gauss_std_spin.value()),
             "morph_close_kernel_size": int(self.app.nir_morph_close_spin.value()),
             "vein_bin_close_size": int(self.app.nir_vein_bin_close_spin.value()),
+            "vein_open_kernel_size": int(self.app.nir_vein_open_spin.value()),
             "vein_min_component_area": int(self.app.nir_vein_min_area_spin.value()),
         }
 
