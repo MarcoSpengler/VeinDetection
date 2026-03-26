@@ -90,10 +90,10 @@ class ProjectionMappingConfig:
 
     @classmethod
     def from_gui_dicts(
-        cls,
-        rgb_crop: Dict[str, int],
-        nir_crop: Dict[str, int],
-        nir_to_projector_H: Any = None,
+            cls,
+            rgb_crop: Dict[str, int],
+            nir_crop: Dict[str, int],
+            nir_to_projector_H: Any = None,
     ) -> "ProjectionMappingConfig":
         """
         Build config from GUI-style crop dicts and an optional homography matrix.
@@ -149,5 +149,5 @@ def apply_crop(frame: np.ndarray, crop: CropRect) -> Tuple[np.ndarray, Tuple[int
     ch = h - top - bottom
     if cw <= 0 or ch <= 0:
         return frame, (0, 0, w, h)
-    out = frame[top : top + ch, left : left + cw]
+    out = frame[top: top + ch, left: left + cw]
     return out, (left, top, cw, ch)
