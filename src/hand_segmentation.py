@@ -73,9 +73,9 @@ def _to_gray_u8(frame: np.ndarray) -> np.ndarray:
 
 
 def _largest_plausible_blob(
-    binary: np.ndarray,
-    min_area_ratio: float,
-    max_area_ratio: float,
+        binary: np.ndarray,
+        min_area_ratio: float,
+        max_area_ratio: float,
 ) -> HandSegmentationResult:
     """Select the largest contour whose area lies in the given fraction of image area.
 
@@ -111,12 +111,12 @@ def _largest_plausible_blob(
 
 
 def segment_hand_from_background(
-    frame: np.ndarray,
-    background: np.ndarray,
-    diff_threshold: int = 25,
-    blur_ksize: int = 5,
-    min_area_ratio: float = 0.003,
-    max_area_ratio: float = 0.92,
+        frame: np.ndarray,
+        background: np.ndarray,
+        diff_threshold: int = 25,
+        blur_ksize: int = 5,
+        min_area_ratio: float = 0.003,
+        max_area_ratio: float = 0.92,
 ) -> HandSegmentationResult:
     """Segment foreground vs a stored empty-scene background (RGB path).
 
@@ -185,9 +185,9 @@ def _fill_holes_u8(fg: np.ndarray) -> np.ndarray:
 
 
 def _segment_hand_nir_otsu_fallback(
-    blur: np.ndarray,
-    min_area_ratio: float,
-    max_area_ratio: float,
+        blur: np.ndarray,
+        min_area_ratio: float,
+        max_area_ratio: float,
 ) -> HandSegmentationResult:
     """Fallback when Canny-based NIR segmentation finds no valid contour.
 
@@ -246,13 +246,13 @@ def _segment_hand_nir_otsu_fallback(
 
 
 def segment_hand_nir(
-    frame_gray: np.ndarray,
-    min_area_ratio: float = 0.01,
-    max_area_ratio: float = 0.95,
-    blur_ksize: int = 5,
-    canny_sigma: float = 0.33,
-    edge_dilate_iters: int = 2,
-    edge_close_iters: int = 4,
+        frame_gray: np.ndarray,
+        min_area_ratio: float = 0.01,
+        max_area_ratio: float = 0.95,
+        blur_ksize: int = 5,
+        canny_sigma: float = 0.33,
+        edge_dilate_iters: int = 2,
+        edge_close_iters: int = 4,
 ) -> HandSegmentationResult:
     """Segment hand/arm in NIR using edges and hole fill (no background model).
 
@@ -340,11 +340,11 @@ def segment_hand_nir(
 
 
 def blend_overlay_rgb(
-    frame_rgb: np.ndarray,
-    mask: np.ndarray,
-    color_rgb: Tuple[int, int, int] = (0, 255, 100),
-    alpha: float = 0.35,
-    mask_offset_x: int = 0,
+        frame_rgb: np.ndarray,
+        mask: np.ndarray,
+        color_rgb: Tuple[int, int, int] = (0, 255, 100),
+        alpha: float = 0.35,
+        mask_offset_x: int = 0,
 ) -> np.ndarray:
     """Blend a semi-transparent color onto an RGB frame where ``mask`` is foreground.
 
@@ -382,9 +382,9 @@ def blend_overlay_rgb(
 
 
 def mask_preview_rgb(
-    mask: np.ndarray,
-    color_rgb: Tuple[int, int, int] = (0, 255, 0),
-    color_bg: Tuple[int, int, int] = (255, 255, 255)
+        mask: np.ndarray,
+        color_rgb: Tuple[int, int, int] = (0, 255, 0),
+        color_bg: Tuple[int, int, int] = (255, 255, 255)
 ) -> np.ndarray:
     """Build an RGB visualization: foreground and background colors (e.g. projector preview).
 
@@ -401,7 +401,7 @@ def mask_preview_rgb(
     h, w = mask.shape[:2]
     out = np.zeros((h, w, 3), dtype=np.uint8)
     out[mask > 0] = color_rgb
-    out[mask == 0] = color_bg 
+    out[mask == 0] = color_bg
     return out
 
 
@@ -425,13 +425,13 @@ def resize_mask_to_shape(mask: np.ndarray, height: int, width: int) -> np.ndarra
 
 
 def blend_rgb_mask_on_nir(
-    nir_frame: np.ndarray,
-    rgb_mask_cropped: np.ndarray,
-    nir_crop_height: int,
-    nir_crop_width: int,
-    offset_x: int,
-    color_rgb: Tuple[int, int, int] = (0, 255, 0),
-    alpha: float = 0.35,
+        nir_frame: np.ndarray,
+        rgb_mask_cropped: np.ndarray,
+        nir_crop_height: int,
+        nir_crop_width: int,
+        offset_x: int,
+        color_rgb: Tuple[int, int, int] = (0, 255, 0),
+        alpha: float = 0.35,
 ) -> np.ndarray:
     """Resize the RGB hand mask to the NIR crop size and blend a colored overlay on NIR.
 
