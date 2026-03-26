@@ -15,7 +15,7 @@ import cv2
 import skimage.filters as skfilters
 
 
-def process_images(nir: np.ndarray, mask: np.ndarray, sigma: int = 4, frangi_alpha: float = 0.5,
+def process_images(nir: np.ndarray, mask: np.ndarray, min_sigma: int = 1, max_sigma: int = 4, frangi_alpha: float = 0.5,
                    frangi_beta: float = 0.5, frangi_gamma: float = None, vein_threshold: float = 0.10,
                    hair_threshold: float = 0.2, hair_mask_dilate_iters: int = 1, hair_mask_kernel_size: int = 3,
                    clahe_clip_limit: int = 2, clahe_grid_size: int = 11, first_gauss_kernel_size: int = 13,
@@ -36,8 +36,8 @@ def process_images(nir: np.ndarray, mask: np.ndarray, sigma: int = 4, frangi_alp
                                                  morph_close_kernel_size, hair_mask_dilate_iters, hair_mask_kernel_size,
                                                  hair_threshold)
 
-    vein_mask = skfilters.frangi(preprocessed_nir, sigmas=range(1, sigma, 1), alpha=frangi_alpha, beta=frangi_beta,
-                                 gamma=frangi_gamma)
+    vein_mask = skfilters.frangi(preprocessed_nir, sigmas=range(min_sigma, max_sigma, 1), alpha=frangi_alpha,
+                                 beta=frangi_beta, gamma=frangi_gamma)
 
     vein_mask = apply_gauss(vein_mask, 11, 5)
     vein_u8 = (vein_mask > vein_threshold).astype(np.uint8)
