@@ -198,8 +198,17 @@ class CameraApp(QtWidgets.QWidget):
             "NIR-Maske nutzt diesen Wert nicht."
         )
 
-        self.bg_status_label = QtWidgets.QLabel("Hintergrund: —")
-        self.bg_status_label.setMinimumWidth(180)
+        self.bg_status_label = QtWidgets.QLabel(
+            "Hintergrund: —  |  Bitte „Initialisieren“ — Leerbild erforderlich für Erkennung"
+        )
+        self.bg_status_label.setMinimumWidth(320)
+        self.bg_status_label.setWordWrap(True)
+
+        self.initialize_button = QtWidgets.QPushButton("Initialisieren")
+        self.initialize_button.setToolTip(
+            "Startet Countdown (3…1) auf dem Projektor, dann Leerbild-Aufnahme. "
+            "Ohne diesen Schritt läuft keine Venenerkennung."
+        )
 
         self.projector_overlay_button = QtWidgets.QPushButton("Projektor-Fenster")
         self.projector_overlay_button.setCheckable(True)
@@ -354,8 +363,8 @@ class CameraApp(QtWidgets.QWidget):
             "und die Pipeline ausführen. Kein kontinuierliches Live-Processing."
         )
         self.nir_test_clear_button = QtWidgets.QPushButton("Test zurücksetzen")
-        self.settings_button = QtWidgets.QPushButton("Settings")
-        self.settings_button.setToolTip("Einstellungsfenster öffnen.")
+        self.settings_button = QtWidgets.QPushButton("Einstellungen")
+        self.settings_button.setToolTip("Weitere Parameter und Crops.")
 
         self.nir_test_clear_button.setToolTip(
             "Eingefrorenes Einzelbild verwerfen; NIR-Maske-Vorschau leeren."
@@ -392,6 +401,7 @@ class CameraApp(QtWidgets.QWidget):
 
         # Apply style and shadow effect to buttons
         for btn in [
+            self.initialize_button,
             self.bg_capture_button,
             self.projector_overlay_button,
             self.charuco_overlap_button,
@@ -421,6 +431,7 @@ class CameraApp(QtWidgets.QWidget):
         self.nir_test_capture_button.clicked.connect(self._on_nir_test_capture)
         self.nir_test_clear_button.clicked.connect(self._on_nir_test_clear)
         self.settings_button.clicked.connect(self._open_settings_dialog)
+        self.initialize_button.clicked.connect(self._on_initialize_clicked)
 
         # ------------------------------------------------------------------
         # Layout configuration
@@ -428,6 +439,7 @@ class CameraApp(QtWidgets.QWidget):
 
         # Horizontal layout for control buttons
         button_layout = QtWidgets.QHBoxLayout()
+        button_layout.addWidget(self.initialize_button)
         button_layout.addWidget(self.settings_button)
         button_layout.addStretch(1)
         self.record_format_combo.currentTextChanged.connect(self._on_record_format_changed)
@@ -672,7 +684,17 @@ class CameraApp(QtWidgets.QWidget):
             crop_container=self.crop_container,
             save_settings_button=self.save_settings_button,
         )
-        QtCore.QTimer.singleShot(0, self._boot_startup_sequence)
+        # Live-Kameras sofort; Leerbild + Freigabe der Erkennung nur nach „Initialisieren“.
+        QtCore.QTimer.singleShot(0, self.start_stream)
+
+    def _on_initialize_clicked(self):
+        if self._initialization_in_progress:
+            return
+        self.start_stream()
+        if not self.projector_overlay_button.isChecked():
+            self.projector_overlay_button.setChecked(True)
+        self.initialize_button.setEnabled(False)
+        QtCore.QTimer.singleShot(500, self._init_controller.start_boot_initialization)
 
     def _on_save_settings_clicked(self):
         ok, err = self._persist_gui_settings()
@@ -693,9 +715,6 @@ class CameraApp(QtWidgets.QWidget):
         if self._settings_dialog is None:
             return
         self._settings_dialog.open_dialog()
-
-    def _boot_startup_sequence(self):
-        self._init_controller.boot_startup_sequence()
 
     def _start_boot_initialization(self):
         self._init_controller.start_boot_initialization()
@@ -1279,6 +1298,7 @@ class CameraApp(QtWidgets.QWidget):
         if self._last_frame_nir is not None:
             self._update_nir_raw_preview()
             self._schedule_processed_nir_preview()
+        self.initialize_button.setEnabled(True)
         self._projector_controller.ensure_projector_cycle_running()
 
     def _clear_background(self):
@@ -1296,6 +1316,10 @@ class CameraApp(QtWidgets.QWidget):
             parts.append("NIR")
         if parts:
             self.bg_status_label.setText("Hintergrund: " + "+".join(parts))
+        elif not self._initialization_done:
+            self.bg_status_label.setText(
+                "Hintergrund: —  |  Bitte „Initialisieren“ — Leerbild erforderlich"
+            )
         else:
             self.bg_status_label.setText("Hintergrund: —")
 

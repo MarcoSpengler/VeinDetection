@@ -4,16 +4,10 @@ from projector_window import build_countdown_frame
 
 
 class InitializationController:
-    """Boot-time initialization flow before detection starts."""
+    """User-triggered initialization: countdown on projector, then background capture."""
 
     def __init__(self, app):
         self.app = app
-
-    def boot_startup_sequence(self):
-        self.app.start_stream()
-        if not self.app.projector_overlay_button.isChecked():
-            self.app.projector_overlay_button.setChecked(True)
-        QtCore.QTimer.singleShot(500, self.start_boot_initialization)
 
     def start_boot_initialization(self):
         self.app._initialization_in_progress = True
