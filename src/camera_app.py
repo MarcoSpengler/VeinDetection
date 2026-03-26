@@ -162,9 +162,6 @@ class CameraApp(QtWidgets.QWidget):
         self._last_frame_nir = None
         self._bg_rgb = None
         self._bg_nir = None
-        # Einzelbild-Test: eingefrorene Vollbilder (Pipeline läuft nicht live)
-        self._test_nir_full = None
-        self._test_rgb_full = None
 
         # ------------------------------------------------------------------
         # Control buttons for live view and recording

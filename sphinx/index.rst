@@ -10,14 +10,14 @@ Contents
 --------------------------------------------------
 .. toctree::
    processing_pipeline
-   camera_worker
-   camera_calibration
-   gui_persistent_config
    hand_segmentation
+   camera_calibration
+   projector_overlap_calibration
+   segmentation_worker
+   camera_worker
    initialization_controller
    nir_pipeline_controller
    projector_controller
-   projector_overlap_calibration
    projector_window
-   segmentation_worker
    settings_dialog
+   gui_persistent_config
