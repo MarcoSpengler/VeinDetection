@@ -38,5 +38,5 @@ prospector --strictness high -F
 python -m pytest
 
 # Dokumentation bauen
-sphinx-build docs/source docs/build
+sphinx-build sphinx/source sphinx/build
 ```

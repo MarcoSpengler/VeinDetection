@@ -15,20 +15,92 @@ import cv2
 import skimage.filters as skfilters
 
 
-def process_images(nir: np.ndarray, mask: np.ndarray, min_sigma: int = 1, max_sigma: int = 4, frangi_alpha: float = 0.5,
-                   frangi_beta: float = 0.5, frangi_gamma: float = None, vein_threshold: float = 0.10,
+def process_images(nir: np.ndarray, mask: np.ndarray, min_sigma: int = 4, max_sigma: int = 4, frangi_alpha: float = 0.5,
+                   frangi_beta: float = 0.5, frangi_gamma: float = 0.8, vein_threshold: float = 0.015,
                    hair_threshold: float = 0.2, hair_mask_dilate_iters: int = 1, hair_mask_kernel_size: int = 3,
-                   clahe_clip_limit: int = 2, clahe_grid_size: int = 11, first_gauss_kernel_size: int = 13,
+                   clahe_clip_limit: int = 10, clahe_grid_size: int = 4, first_gauss_kernel_size: int = 13,
                    first_gauss_std: float = 5, second_gauss_kernel_size: int = 5, second_gauss_std: int = 5,
-                   morph_close_kernel_size=9, vein_bin_close_size: int = 0,
+                   morph_close_kernel_size: int = 5, vein_bin_close_size: int = 0,
                    vein_min_component_area: int = 0) -> np.ndarray:
+
     """
-    Receives a NIR image, ROI segmentation mask, and processing parameters, and returns a vein mask.
+    Process a near-infrared (NIR) image to enhance and extract vein-like structures.
+    Suppress hair artifacts and noise.
 
-    return: binary mask in shape of input image
+    Main function handling the entire processing pipeline, to be called in frontend processes.
 
-    TODO: give input parameters in dictionary format and change the function call in camera_app.py accordingly
-    TODO: reduce non-default input parameters to a minimum
+    The pipeline performs (in order):
+
+    * Call preprocessing pipeline to process input NIR image and generate hair mask
+      (see :py:func:`preprocess_nir`)
+    * Create vessel likelihood mask using a Frangi filter
+    * Create binary vessel mask by thresholding
+    * Subtract binary hair mask from vessel mask to remove hair artifacts
+
+    :param nir: Input NIR image (grayscale).
+    :type nir: numpy.ndarray
+
+    :param mask: Binary mask specifying the region of interest.
+    :type mask: numpy.ndarray
+
+    :param min_sigma: Minimum scale for Frangi filter.
+    :type min_sigma: int, optional
+
+    :param max_sigma: Maximum scale for Frangi filter.
+    :type max_sigma: int, optional
+
+    :param frangi_alpha: Frangi filter parameter controlling sensitivity to plate-like structures.
+    :type frangi_alpha: float, optional
+
+    :param frangi_beta: Frangi filter parameter controlling sensitivity to blob-like structures.
+    :type frangi_beta: float, optional
+
+    :param frangi_gamma: Frangi filter parameter controlling sensitivity to noise.
+    :type frangi_gamma: float, optional
+
+    :param vein_threshold: Threshold applied to Frangi output to create binary vein mask.
+    :type vein_threshold: float, optional
+
+    :param hair_mask_dilate_iters: Number of dilation iterations applied to the hair mask.
+    :type hair_mask_dilate_iters: int, optional
+
+    :param hair_mask_kernel_size: Kernel size used for hair mask dilation.
+    :type hair_mask_kernel_size: int, optional
+
+    :param hair_threshold: Threshold applied to Meijering output to create binary hair mask.
+    :type hair_threshold: float, optional
+
+    :param clahe_clip_limit: Clip limit for CLAHE contrast enhancement.
+    :type clahe_clip_limit: int, optional
+
+    :param clahe_grid_size: Grid size for CLAHE contrast enhancement.
+    :type clahe_grid_size: int, optional
+
+    :param first_gauss_kernel_size: Kernel size for the first Gaussian blur.
+    :type first_gauss_kernel_size: int, optional
+
+    :param first_gauss_std: Standard deviation for the first Gaussian blur.
+    :type first_gauss_std: float, optional
+
+    :param second_gauss_kernel_size: Kernel size for the second Gaussian blur.
+    :type second_gauss_kernel_size: int, optional
+
+    :param second_gauss_std: Standard deviation for the second Gaussian blur.
+    :type second_gauss_std: int, optional
+
+    :param morph_close_kernel_size: Kernel size for morphological closing.
+    :type morph_close_kernel_size: int, optional
+
+    :param vein_bin_close_size: Kernel size for closing the final binary vein mask.
+    :type vein_bin_close_size: int, optional
+
+    :param vein_min_component_area: Minimum area threshold to retain connected
+                                    components in the vein mask.
+    :type vein_min_component_area: int, optional
+
+    :returns: Binary mask highlighting vein structures in the input NIR image,
+              where veins are marked as 1.
+    :rtype: numpy.ndarray
     """
 
     preprocessed_nir, hair_mask = preprocess_nir(nir, mask, clahe_clip_limit, clahe_grid_size, first_gauss_kernel_size,
@@ -57,7 +129,58 @@ def preprocess_nir(nir: np.ndarray, segmentation_mask: np.ndarray, clahe_clip_li
                    second_gauss_std: int = 5, morph_close_kernel_size: int = 5, hair_dilation_iters: int = 1,
                    hair_mask_kernel_size: int = 3, hair_mask_threshold: float = 0.2) -> (np.ndarray, np.ndarray):
     """
-    Applies several pre-processing steps to the input frame and returns the processed image in the same shape and range.
+    Preprocess a near-infrared (NIR) image to improve contrast and reduce noise (i.e., hair artifacts).
+
+    The pipeline performs (in order):
+
+    * Cropping input image to ROI
+    * Morphological closing (small component removal)
+    * Smoothing with Gaussian blur (first time)
+    * Sharpening with 2D convolution filter
+    * Hair detection and inpainting with a hair mask derived via Meijering filter
+    * Contrast enhancement using CLAHE
+    * Smoothing with Gaussian blur (second time)
+
+    :param nir: Input NIR image (grayscale).
+    :type nir: numpy.ndarray
+
+    :param segmentation_mask: Mask defining the region of interest in range (0,255).
+    :type segmentation_mask: numpy.ndarray
+
+    :param clahe_clip_limit: Clip limit for CLAHE contrast enhancement.
+    :type clahe_clip_limit: int, optional
+
+    :param clahe_grid_size: Tile grid size for CLAHE contrast enhancement.
+    :type clahe_grid_size: int, optional
+
+    :param first_gauss_kernel_size: Kernel size for the initial Gaussian blur.
+    :type first_gauss_kernel_size: int, optional
+
+    :param first_gauss_std: Standard deviation for the initial Gaussian blur.
+    :type first_gauss_std: float, optional
+
+    :param second_gauss_kernel_size: Kernel size for the second Gaussian blur.
+    :type second_gauss_kernel_size: int, optional
+
+    :param second_gauss_std: Standard deviation for the second Gaussian blur.
+    :type second_gauss_std: int, optional
+
+    :param morph_close_kernel_size: Kernel size for morphological closing.
+    :type morph_close_kernel_size: int, optional
+
+    :param hair_dilation_iters: Number of dilation iterations applied to the hair mask.
+    :type hair_dilation_iters: int, optional
+
+    :param hair_mask_kernel_size: Kernel size used for hair mask dilation.
+    :type hair_mask_kernel_size: int, optional
+
+    :param hair_mask_threshold: Threshold used to identify hair-like structures.
+    :type hair_mask_threshold: float, optional
+
+    :returns: Tuple containing:
+              - Preprocessed NIR image with enhanced contrast and reduced noise
+              - Binary hair mask indicating detected hair regions
+    :rtype: tuple(numpy.ndarray, numpy.ndarray)
     """
 
     # drop all values outside of ROI (segmentation_mask)
@@ -81,17 +204,36 @@ def preprocess_nir(nir: np.ndarray, segmentation_mask: np.ndarray, clahe_clip_li
 
 def mask_to_image(mask: np.ndarray) -> np.ndarray:
     """
-    transforms a mask ranged 0-1 into a greyscale image ranged 0-255
-    for testing purposes only
+    Convert a binary mask into a displayable image format. Used to test the pipeline.
+
+    :param mask: Binary mask array
+    :type mask: numpy.ndarray
+
+    :returns: Image representation of the input mask as an 8-bit grayscale image.
+    :rtype: numpy.ndarray
     """
+
     image = np.clip(mask * 255, 0, 255).astype(np.uint8)
     return image
 
 
 def refine_binary_vein_mask(bin_u8: np.ndarray, close_k: int, min_component_area: int) -> np.ndarray:
     """
-    Optional closing to bridge gaps; drop small CCs (hair / speckle). ``close_k``/area 0 = skip.
+    Refine a binary vein mask by removing small connected components.
+
+    :param bin_u8: Input binary vein mask (uint8), where foreground pixels are non-zero.
+    :type bin_u8: np.ndarray
+
+    :param close_k: Kernel size used for morphological closing.
+    :type close_k: int
+
+    :param min_component_area: Minimum area required to retain connected components.
+    :type min_component_area: int
+
+    :returns: Refined binary vein mask with cleaner and more continuous structures.
+    :rtype: np.ndarray
     """
+
     out = bin_u8
     if close_k >= 3:
         k = close_k | 1
@@ -111,20 +253,45 @@ def inpaint_hair(nir: np.ndarray, hair_mask: np.ndarray) -> np.ndarray:
     """
     Replace hair pixels with inpainted skin-like values so CLAHE tiles are not driven by hair contrast.
     hair_mask: same H×W as nir; >0.5 marks hair (already limited to hand / ROI if caller applies that).
+
+    :param nir: Input NIR image (grayscale).
+    :type nir: np.ndarray
+
+    :param hair_mask: Binary mask indicating hair regions to be inpainted,
+                      where non-zero values correspond to hair pixels.
+    :type hair_mask: np.ndarray
+
+    :returns: NIR image with hair artifacts removed via inpainting.
+    :rtype: np.ndarray
     """
 
-    inpaint_mask = (hair_mask > 0.5).astype(np.uint8) * 255
-
-    if int(inpaint_mask.max()) == 0:
+    if int(hair_mask.max()) == 0:
         return nir
 
-    return cv2.inpaint(nir, inpaint_mask, 3, cv2.INPAINT_TELEA)
+    return cv2.inpaint(nir, hair_mask, 3, cv2.INPAINT_TELEA)
 
 
 def generate_hair_mask(nir: np.ndarray, threshold: float = 0.2, dilate_iters: int = 1, kernel_size=3) -> np.ndarray:
     """
-    generates binary hair mask from unprocessed nir image
+    Generates binary hair mask from unprocessed NIR image using Meijering filter.
+    This mask marks dark appearing hair but does not recognize the brighter appearing veins.
+
+    :param nir: Input NIR image (grayscale).
+    :type nir: np.ndarray
+
+    :param threshold: Threshold applied to the filter response to identify hair pixels.
+    :type threshold: float, optional
+
+    :param dilate_iters: Number of dilation iterations applied to the hair mask.
+    :type dilate_iters: int, optional
+
+    :param kernel_size: Kernel size used for morphological dilation.
+    :type kernel_size: int, optional
+
+    :returns: Binary mask indicating hair regions, where non-zero values correspond to hair.
+    :rtype: np.ndarray
     """
+
     hair_mask = skfilters.meijering(nir, (1, 2))
     hair_mask = (hair_mask > threshold).astype(np.uint8)
 
@@ -137,8 +304,18 @@ def generate_hair_mask(nir: np.ndarray, threshold: float = 0.2, dilate_iters: in
 
 def apply_mask(nir: np.ndarray, mask: np.ndarray) -> np.ndarray:
     """
-    applies mask to nir image to ignore non-area of interest pixels in future steps
+    Applies segmentation mask to NIR image to ignore non-area of interest pixels in future steps.
+
+    :param nir: Input NIR image (grayscale).
+    :type nir: np.ndarray
+
+    :param mask: Mask with values 0 and 255 specifying the region of interest.
+    :type mask: np.ndarray
+
+    :returns: NIR image with only the masked regions retained; pixels outside the mask are zeroed.
+    :rtype: np.ndarray
     """
+
     nir_x = nir.shape[1]
     nir_y = nir.shape[0]
     resized_mask = cv2.resize(mask, (nir_x, nir_y))
@@ -149,7 +326,19 @@ def apply_mask(nir: np.ndarray, mask: np.ndarray) -> np.ndarray:
 
 def apply_clahe(nir: np.ndarray, clip_limit: int, grid_size: int) -> np.ndarray:
     """
-    applies clahe algorithm for contrast enhancement to nir image
+    Applies clahe algorithm for contrast enhancement to NIR image.
+
+    :param nir: Input NIR image (grayscale).
+    :type nir: np.ndarray
+
+    :param clip_limit: Threshold for contrast limiting.
+    :type clip_limit: int
+
+    :param grid_size: Size of the grid for dividing the image into tiles.
+    :type grid_size: int
+
+    :returns: Contrast-enhanced NIR image.
+    :rtype: np.ndarray
     """
     clahe = cv2.createCLAHE(clipLimit=clip_limit, tileGridSize=(grid_size, grid_size))
     clahe_img = np.clip(clahe.apply(nir), 0, 255).astype(np.uint8)
@@ -158,31 +347,36 @@ def apply_clahe(nir: np.ndarray, clip_limit: int, grid_size: int) -> np.ndarray:
 
 def apply_gauss(nir: np.ndarray, kernel_size: int, std: float) -> np.ndarray:
     """
-    applies gaussian blur to nir image
+    Applies Gaussian blur to NIR image.
+
+    :param nir: Input NIR image (grayscale).
+    :type nir: np.ndarray
+
+    :param kernel_size: Size of the Gaussian kernel (should be odd).
+    :type kernel_size: int
+
+    :param std: Standard deviation of the Gaussian kernel.
+    :type std: float
+
+    :returns: Smoothed NIR image after applying Gaussian blur.
+    :rtype: np.ndarray
     """
     gauss_image = cv2.GaussianBlur(nir, (kernel_size, kernel_size), sigmaX=std)
     return np.ascontiguousarray(gauss_image)
 
 
-def apply_bilateral(nir: np.ndarray, d: int, sigma_color: int, sigma_space: int) -> np.ndarray:
-    """
-    applies bilateral blur to nir image
-    """
-    bilateral_image = cv2.bilateralFilter(nir, d, sigma_color, sigma_space)
-    return np.ascontiguousarray(bilateral_image)
-
-
-def apply_median(nir: np.ndarray, kernel_size: int) -> np.ndarray:
-    """
-    applies median blur to nir image
-    """
-    median_image = cv2.medianBlur(nir, kernel_size)
-    return np.ascontiguousarray(median_image)
-
-
 def apply_morph_close(nir: np.ndarray, kernel_size: int) -> np.ndarray:
     """
-    applies morphological close to nir image
+    Applies morphological close to NIR image.
+
+    :param nir: Input NIR image (grayscale).
+    :type nir: np.ndarray
+
+    :param kernel_size: Size of the structuring element used for closing.
+    :type kernel_size: int
+
+    :returns: NIR image after morphological closing.
+    :rtype: np.ndarray
     """
     kernel = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (kernel_size, kernel_size))
     morph_close_nir = cv2.morphologyEx(nir, cv2.MORPH_CLOSE, kernel)
@@ -191,7 +385,13 @@ def apply_morph_close(nir: np.ndarray, kernel_size: int) -> np.ndarray:
 
 def apply_2dfilter(nir: np.ndarray) -> np.ndarray:
     """
-    applies 2D filter to nir image to sharpen it
+    Applies 2D filter to NIR image to sharpen it.
+
+    :param nir: Input NIR image (grayscale).
+    :type nir: np.ndarray
+
+    :returns: Filtered NIR image after applying the 2D convolution.
+    :rtype: np.ndarray
     """
     kernel = np.array([[0, -1, 0], [-1, 5, -1], [0, -1, 0]])
     sharpened_image = cv2.filter2D(nir, -1, kernel)
@@ -202,7 +402,8 @@ if __name__ == "__main__":
     im = cv2.imread("../save_dir/cam2/marco_nir.png")
     im = cv2.cvtColor(im, cv2.COLOR_BGR2GRAY)
     seg = np.full_like(im, 255, dtype=np.uint8)
-    vm = process_images(im, seg, min_sigma=1, max_sigma=4, vein_threshold=0.1, hair_threshold=0.9, hair_mask_dilate_iters=9)
+    vm = process_images(im, seg, min_sigma=1, max_sigma=4, vein_threshold=0.1, hair_threshold=0.9,
+                        hair_mask_dilate_iters=9)
     im, hm = preprocess_nir(im, seg)
     cv2.imwrite("../save_dir/processed_images/vein_mask.png", mask_to_image(vm))
     cv2.imwrite("../save_dir/processed_images/hair_mask.png", mask_to_image(hm))
