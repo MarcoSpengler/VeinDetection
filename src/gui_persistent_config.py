@@ -15,9 +15,30 @@ DEFAULT_GUI_CONFIG = {
     "bg_diff_threshold": 15,
     "projector_left_margin_px": 254,
     "projector_screen_index": 1,
-    "nir_clip_limit": 4,
-    "nir_grid": 11,
+    "nir_clip_limit": 10,
+    "nir_grid": 4,
     "nir_gauss": 13,
+    "nir_second_gauss": 5,
+    "nir_second_gauss_std": 5.0,
+    "nir_frangi_sigma_min": 4,
+    "nir_frangi_sigma_max": 4,
+    "nir_meijering_sigma_1": 1,
+    "nir_meijering_sigma_2": 2,
+    "nir_sato_sigma_1": 1,
+    "nir_sato_sigma_2": 2,
+    "nir_scale_step": 1.0,
+    "nir_filter_alpha": 1.0,
+    "nir_filter_beta": 1.0,
+    "nir_filter_gamma": 0.8,
+    "nir_vein_threshold": 0.015,
+    "nir_hair_threshold": 0.2,
+    # Nach Venen-Schwelle: Closing (0=aus) und Mindestfläche pro BLOB in px (0=aus).
+    "nir_vein_bin_close": 0,
+    "nir_vein_min_area": 0,
+    "nir_gauss_std": 5.0,
+    "nir_morph_close": 5,
+    # 0 Frangi, 1 Meijering, 2 Sato, 3 F×M×S, 4 M×S — passed to process_images(mask_type=…)
+    "nir_mask_type": 0,
     "show_crop_panel": False,
     "window_geometry": None,
     "cam1": {
@@ -60,6 +81,17 @@ def load_gui_config() -> dict:
             data = json.load(f)
         if isinstance(data, dict):
             _merge(c, data)
+            # Legacy string key → int mask_type (older camera_gui.json)
+            if "nir_mask_type" not in data and "nir_mask_overlay" in data:
+                legacy = data["nir_mask_overlay"]
+                if isinstance(legacy, str):
+                    c["nir_mask_type"] = {
+                        "frangi": 0,
+                        "meijering": 1,
+                        "sato": 2,
+                        "fms": 3,
+                        "ms": 4,
+                    }.get(legacy, 0)
     except (json.JSONDecodeError, OSError) as e:
         print(f"[GUI config] load failed: {e}")
     return c

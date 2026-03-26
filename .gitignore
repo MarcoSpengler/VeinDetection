@@ -28,3 +28,5 @@ poetry.lock
 
 # VSCode Pythan paths
 .vscode
+
+/save_dir/processed_images/
