@@ -14,7 +14,6 @@ import numpy as np
 import cv2
 import skimage.filters as skfilters
 
-
 def process_images(nir: np.ndarray, mask: np.ndarray, min_sigma: int = 4, max_sigma: int = 4, frangi_alpha: float = 0.5,
                    frangi_beta: float = 0.5, frangi_gamma: float = 0.8, vein_threshold: float = 0.015,
                    hair_threshold: float = 0.2, hair_mask_dilate_iters: int = 1, hair_mask_kernel_size: int = 3,
