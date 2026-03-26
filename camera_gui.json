@@ -1,20 +1,69 @@
 {
   "crop1": {
-    "left": 0,
-    "right": 649,
-    "top": 175,
-    "bottom": 195
+    "left": 60,
+    "right": 931,
+    "top": 246,
+    "bottom": 240
   },
   "crop2": {
-    "left": 475,
-    "right": 194,
-    "top": 649,
-    "bottom": 481
+    "left": 580,
+    "right": 452,
+    "top": 722,
+    "bottom": 541
+  },
+  "overlap_homographies": {
+    "projector_wh": [
+      1920,
+      1080
+    ],
+    "proj_to_rgb": [
+      [
+        0.746058773366888,
+        -0.027019475087210865,
+        -224.40493763102415
+      ],
+      [
+        -0.0018507088770572816,
+        0.7282213676338789,
+        187.65772445229064
+      ],
+      [
+        -1.635565863201592e-05,
+        -3.73920578734741e-05,
+        1.0
+      ]
+    ],
+    "proj_to_nir": [
+      [
+        0.859013490248185,
+        -0.03622546375739719,
+        248.03254612459614
+      ],
+      [
+        0.02182460742235902,
+        0.797190499274599,
+        657.9927155604666
+      ],
+      [
+        1.4646004218998421e-05,
+        -3.0414057824378133e-05,
+        1.0
+      ]
+    ],
+    "mutual_corners": 132,
+    "reproj_rms_rgb": 1.2636008699917436,
+    "reproj_rms_nir": 1.6002088770722178,
+    "proj_roi_xywh": [
+      412,
+      82,
+      1186,
+      916
+    ]
   },
   "record_format": "Raw",
   "hand_overlay": true,
   "bg_diff_threshold": 10,
-  "projector_left_margin_px": 254,
+  "projector_left_margin_px": 0,
   "projector_screen_index": 1,
   "nir_clip_limit": 10,
   "nir_grid": 4,
@@ -23,16 +72,24 @@
   "nir_second_gauss_std": 5.0,
   "nir_frangi_sigma_min": 4,
   "nir_frangi_sigma_max": 4,
+  "nir_filter_alpha": 1.0,
+  "nir_filter_beta": 1.0,
   "nir_filter_gamma": 0.8,
   "nir_vein_threshold": 0.015,
   "nir_hair_threshold": 0.2,
+  "nir_vein_bin_close": 0,
+  "nir_vein_min_area": 0,
+  "nir_runtime_undistort_enabled": false,
+  "nir_runtime_camera_matrix": null,
+  "nir_runtime_dist_coeffs": null,
+  "nir_gauss_std": 5.0,
   "nir_morph_close": 5,
   "show_crop_panel": false,
   "window_geometry": [
     0,
     23,
     1920,
-    1009
+    1100
   ],
   "cam1": {
     "fps": 10,
@@ -51,6 +108,5 @@
       0
     ],
     "rotate_180": true
-  },
-  "overlap_homographies": null
+  }
 }
