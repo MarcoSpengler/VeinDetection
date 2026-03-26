@@ -1095,7 +1095,7 @@ class CameraApp(QtWidgets.QWidget):
             print(f"[NIR] hand mask: {e}")
             return None
         if self._suppress_projector_until_foreground:
-            self._clear_projector_overlay()
+            self._show_projector_white_roi()
             return None
         nir_u8 = np.ascontiguousarray(cropped)
         if nir_u8.ndim == 3:
@@ -1143,55 +1143,63 @@ class CameraApp(QtWidgets.QWidget):
 
     def _project_vein_mask_to_projector_rgb(self, vein_mask: np.ndarray):
         ov = self._overlap_homographies
-        if not isinstance(ov, dict):
-            return None
         try:
-            proj_to_nir = np.asarray(ov.get("proj_to_nir"), dtype=np.float64).reshape(3, 3)
-            proj_wh = ov.get("projector_wh")
-            if not isinstance(proj_wh, (list, tuple)) or len(proj_wh) != 2:
-                return None
-            proj_w, proj_h = int(proj_wh[0]), int(proj_wh[1])
+            proj_w = proj_h = 0
+            proj_to_nir = None
+            if isinstance(ov, dict):
+                proj_wh = ov.get("projector_wh")
+                if isinstance(proj_wh, (list, tuple)) and len(proj_wh) == 2:
+                    proj_w, proj_h = int(proj_wh[0]), int(proj_wh[1])
+                p2n = ov.get("proj_to_nir")
+                if p2n is not None:
+                    proj_to_nir = np.asarray(p2n, dtype=np.float64).reshape(3, 3)
+            if (proj_w <= 1 or proj_h <= 1) and self._projector_window is not None:
+                proj_w = max(2, int(self._projector_window.width()))
+                proj_h = max(2, int(self._projector_window.height()))
             if proj_w <= 1 or proj_h <= 1:
                 return None
 
-            # NIR crop -> NIR full frame translation.
-            tx = int(self._crop2.get("left", 0))
-            ty = int(self._crop2.get("top", 0))
-            T_crop_to_full = np.array(
-                [[1.0, 0.0, float(tx)], [0.0, 1.0, float(ty)], [0.0, 0.0, 1.0]],
-                dtype=np.float64,
-            )
-            nir_to_proj = np.linalg.inv(proj_to_nir)
-            H_crop_to_proj = nir_to_proj @ T_crop_to_full
-
             src = np.clip(vein_mask.astype(np.float32), 0.0, 1.0)
-            warped = cv.warpPerspective(
-                src,
-                H_crop_to_proj,
-                (proj_w, proj_h),
-                flags=cv.INTER_LINEAR,
-                borderMode=cv.BORDER_CONSTANT,
-                borderValue=0,
-            )
-            # Restrict projection to calibrated overlap ROI.
-            roi = ov.get("proj_roi_xywh")
+            if proj_to_nir is not None:
+                # NIR crop -> NIR full frame translation.
+                tx = int(self._crop2.get("left", 0))
+                ty = int(self._crop2.get("top", 0))
+                T_crop_to_full = np.array(
+                    [[1.0, 0.0, float(tx)], [0.0, 1.0, float(ty)], [0.0, 0.0, 1.0]],
+                    dtype=np.float64,
+                )
+                nir_to_proj = np.linalg.inv(proj_to_nir)
+                H_crop_to_proj = nir_to_proj @ T_crop_to_full
+                warped = cv.warpPerspective(
+                    src,
+                    H_crop_to_proj,
+                    (proj_w, proj_h),
+                    flags=cv.INTER_LINEAR,
+                    borderMode=cv.BORDER_CONSTANT,
+                    borderValue=0,
+                )
+            else:
+                warped = cv.resize(src, (proj_w, proj_h), interpolation=cv.INTER_LINEAR)
+
+            roi_mask = np.zeros((proj_h, proj_w), dtype=bool)
+            roi = ov.get("proj_roi_xywh") if isinstance(ov, dict) else None
             if isinstance(roi, (list, tuple)) and len(roi) == 4:
                 x, y, w, h = (int(roi[0]), int(roi[1]), int(roi[2]), int(roi[3]))
                 if w > 0 and h > 0:
-                    mask = np.zeros((proj_h, proj_w), dtype=np.float32)
                     x0 = max(0, min(proj_w - 1, x))
                     y0 = max(0, min(proj_h - 1, y))
                     x1 = max(x0 + 1, min(proj_w, x + w))
                     y1 = max(y0 + 1, min(proj_h, y + h))
-                    mask[y0:y1, x0:x1] = 1.0
-                    warped *= mask
+                    roi_mask[y0:y1, x0:x1] = True
+            else:
+                roi_mask[:, :] = True
 
             # Inverted rendering for projection:
             # - veins: white
-            # - non-veins: slightly bright green (only G channel)
-            veins = warped > 0.5
+            # - non-veins: green (only G channel)
+            veins = (warped > 0.5) & roi_mask
             rgb = np.zeros((proj_h, proj_w, 3), dtype=np.uint8)
-            rgb[..., 1] = 120
+            rgb[..., 1][roi_mask] = 170
             rgb[veins] = 255
             return np.ascontiguousarray(rgb)
         except Exception as e:
@@ -1203,6 +1211,26 @@ class CameraApp(QtWidgets.QWidget):
             h = max(1, int(self._projector_window.height()))
             w = max(1, int(self._projector_window.width()))
             self._projector_window.set_image_rgb(np.zeros((h, w, 3), dtype=np.uint8))
+
+    def _show_projector_white_roi(self):
+        if not self.projector_overlay_button.isChecked() or self._projector_window is None:
+            return
+        h = max(1, int(self._projector_window.height()))
+        w = max(1, int(self._projector_window.width()))
+        rgb = np.zeros((h, w, 3), dtype=np.uint8)
+        ov = self._overlap_homographies
+        roi = ov.get("proj_roi_xywh") if isinstance(ov, dict) else None
+        if isinstance(roi, (list, tuple)) and len(roi) == 4:
+            x, y, rw, rh = (int(roi[0]), int(roi[1]), int(roi[2]), int(roi[3]))
+            if rw > 0 and rh > 0:
+                x0 = max(0, min(w - 1, x))
+                y0 = max(0, min(h - 1, y))
+                x1 = max(x0 + 1, min(w, x + rw))
+                y1 = max(y0 + 1, min(h, y + rh))
+                rgb[y0:y1, x0:x1] = 255
+        else:
+            rgb[:, :] = 255
+        self._projector_window.set_image_rgb(rgb)
 
     def _update_nir_raw_preview(self):
         if self._last_frame_nir is None:
@@ -1270,7 +1298,7 @@ class CameraApp(QtWidgets.QWidget):
         self._bg_capture_rgb_frames = []
         self._bg_capture_nir_frames = []
         self._suppress_projector_until_foreground = True
-        self._clear_projector_overlay()
+        self._show_projector_white_roi()
         self.bg_status_label.setText("Hintergrund: Aufnahme läuft…")
         QtCore.QTimer.singleShot(self._bg_capture_delay_ms, self._begin_background_frame_collection)
 
@@ -1278,6 +1306,7 @@ class CameraApp(QtWidgets.QWidget):
         self._bg_capture_pending = True
         self._bg_capture_rgb_frames = []
         self._bg_capture_nir_frames = []
+        self._show_projector_white_roi()
         # Fallback if streams are slow: finalize with whatever arrived.
         QtCore.QTimer.singleShot(
             max(600, self._bg_capture_delay_ms),
