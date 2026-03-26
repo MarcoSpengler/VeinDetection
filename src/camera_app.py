@@ -677,6 +677,12 @@ class CameraApp(QtWidgets.QWidget):
         # NIR vein pipeline (Frangi, etc.) off the GUI thread — avoids freezes / crashes from blocking the event loop
         self._nir_pipeline_busy = False
         self._nir_rerun_pending = False
+        self._suppress_projector_until_foreground = False
+        self._bg_capture_pending = False
+        self._bg_capture_frames_target = 4
+        self._bg_capture_rgb_frames = []
+        self._bg_capture_nir_frames = []
+        self._bg_capture_delay_ms = 700
         self._nir_preview_timer = QtCore.QTimer(self)
         self._nir_preview_timer.setSingleShot(True)
         self._nir_preview_timer.setInterval(220)
@@ -996,6 +1002,9 @@ class CameraApp(QtWidgets.QWidget):
     def update_image1(self, frame: np.ndarray):
         """Update GUI image for camera 1 (RGB); frame is already 180°-corrected in the worker."""
         self._last_frame_rgb = np.ascontiguousarray(frame)
+        if self._bg_capture_pending:
+            self._bg_capture_rgb_frames.append(self._last_frame_rgb.copy())
+            self._try_finalize_background_capture()
         self._seg_worker.publish_rgb(frame, self._segmentation_meta_rgb())
         if self._last_frame_nir is not None:
             self._update_nir_label()
@@ -1003,6 +1012,9 @@ class CameraApp(QtWidgets.QWidget):
     def update_image2(self, frame: np.ndarray):
         """Update GUI image for camera 2 (NIR); raw crop updates live; mask preview is Einzelbild-only."""
         self._last_frame_nir = np.ascontiguousarray(frame)
+        if self._bg_capture_pending:
+            self._bg_capture_nir_frames.append(self._last_frame_nir.copy())
+            self._try_finalize_background_capture()
         self._update_nir_label()
 
     def _rgb_hand_mask_for_nir_preprocess(
@@ -1065,22 +1077,29 @@ class CameraApp(QtWidgets.QWidget):
         }
 
     def _snapshot_nir_pipeline_inputs(self):
-        """Return (nir_u8, hand_mask, kwargs) or None. Uses only frozen test frames (GUI thread)."""
-        if self._test_nir_full is None:
+        """Return (nir_u8, hand_mask, kwargs) or None from the latest live frame."""
+        if self._last_frame_nir is None:
             return None
         c = self._crop2
         crop_tuple = (c["left"], c["right"], c["top"], c["bottom"])
-        cropped = self._crop_nir_frame(self._test_nir_full, crop_tuple)
+        cropped = self._crop_nir_frame(self._last_frame_nir, crop_tuple)
         if cropped.size == 0:
             return None
         try:
             mask = self._rgb_hand_mask_for_nir_preprocess(
                 cropped.shape[:2],
-                rgb_frame=self._test_rgb_full,
-                freeze_rgb=True,
+                rgb_frame=self._last_frame_rgb,
+                freeze_rgb=False,
             )
         except Exception as e:
             print(f"[NIR] hand mask: {e}")
+            return None
+        fg_ratio = float(np.count_nonzero(mask > 127)) / float(mask.size) if mask.size else 0.0
+        has_foreground = fg_ratio > 0.002
+        if self._suppress_projector_until_foreground and has_foreground:
+            self._suppress_projector_until_foreground = False
+        if (not has_foreground) or self._suppress_projector_until_foreground:
+            self._clear_projector_overlay()
             return None
         nir_u8 = np.ascontiguousarray(cropped)
         if nir_u8.ndim == 3:
@@ -1105,8 +1124,6 @@ class CameraApp(QtWidgets.QWidget):
 
     def _on_nir_preview_ready(self, vis: np.ndarray):
         self._nir_pipeline_busy = False
-        if self._test_nir_full is None:
-            return
         self._set_label_nir(self.label_nir_proc, vis)
         if self._nir_rerun_pending:
             self._nir_rerun_pending = False
@@ -1122,6 +1139,9 @@ class CameraApp(QtWidgets.QWidget):
     def _on_nir_vein_mask_ready(self, vein_mask: np.ndarray):
         """Project the NIR crop mask into projector pixel coordinates."""
         if not self.projector_overlay_button.isChecked() or self._projector_window is None:
+            return
+        if self._suppress_projector_until_foreground:
+            self._clear_projector_overlay()
             return
         proj_rgb = self._project_vein_mask_to_projector_rgb(vein_mask)
         if proj_rgb is None:
@@ -1173,14 +1193,23 @@ class CameraApp(QtWidgets.QWidget):
                     mask[y0:y1, x0:x1] = 1.0
                     warped *= mask
 
-            # Render in projector frame: green veins on black.
-            g = np.clip(warped * 255.0, 0, 255).astype(np.uint8)
+            # Inverted rendering for projection:
+            # - veins: white
+            # - non-veins: slightly bright green (only G channel)
+            veins = warped > 0.5
             rgb = np.zeros((proj_h, proj_w, 3), dtype=np.uint8)
-            rgb[..., 1] = g
+            rgb[..., 1] = 120
+            rgb[veins] = 255
             return np.ascontiguousarray(rgb)
         except Exception as e:
             print(f"[Projector warp] {e}")
             return None
+
+    def _clear_projector_overlay(self):
+        if self.projector_overlay_button.isChecked() and self._projector_window is not None:
+            h = max(1, int(self._projector_window.height()))
+            w = max(1, int(self._projector_window.width()))
+            self._projector_window.set_image_rgb(np.zeros((h, w, 3), dtype=np.uint8))
 
     def _update_nir_raw_preview(self):
         if self._last_frame_nir is None:
@@ -1193,15 +1222,19 @@ class CameraApp(QtWidgets.QWidget):
         self._set_label_nir(self.label_nir_raw, cropped)
 
     def _schedule_processed_nir_preview(self):
-        """Re-run pipeline on frozen test frame (debounced) when parameters change."""
-        if self._test_nir_full is None:
+        """Debounced parameter change processing on latest live frame."""
+        if self._last_frame_nir is None:
             return
         self._nir_preview_timer.stop()
         self._nir_preview_timer.start(220)
 
     def _update_nir_label(self):
-        """Live: only update raw NIR crop; processed mask is single-shot via button."""
+        """Live raw preview + continuous latest-frame processed output."""
         self._update_nir_raw_preview()
+        if self._nir_pipeline_busy:
+            self._nir_rerun_pending = True
+        else:
+            self._emit_nir_pipeline_job()
 
     def _refresh_nir_preview(self):
         self._update_nir_raw_preview()
@@ -1215,22 +1248,16 @@ class CameraApp(QtWidgets.QWidget):
                 "Kein NIR-Bild. Bitte „Start Live“ und kurz warten.",
             )
             return
-        self._test_nir_full = np.ascontiguousarray(self._last_frame_nir).copy()
-        self._test_rgb_full = (
-            np.ascontiguousarray(self._last_frame_rgb).copy()
-            if self._last_frame_rgb is not None
-            else None
-        )
+        # Legacy button kept as manual trigger; processing is already live.
         self._nir_preview_timer.stop()
         self._emit_nir_pipeline_job()
 
     def _on_nir_test_clear(self):
-        self._test_nir_full = None
-        self._test_rgb_full = None
         self._nir_rerun_pending = False
         self._nir_pipeline_busy = False
         self.label_nir_proc.clear()
-        self.label_nir_proc.setText("Kein Einzelbild")
+        self.label_nir_proc.setText("Kein verarbeitetes Bild")
+        self._clear_projector_overlay()
 
     def _on_toggle_crop_sliders(self, checked: bool):
         self.crop_container.setVisible(bool(checked))
@@ -1246,11 +1273,62 @@ class CameraApp(QtWidgets.QWidget):
                 "Kein Bild verfügbar. Bitte Live starten und kurz warten.",
             )
             return
+        self._bg_capture_pending = False
+        self._bg_capture_rgb_frames = []
+        self._bg_capture_nir_frames = []
+        self._suppress_projector_until_foreground = True
+        self._clear_projector_overlay()
+        self.bg_status_label.setText("Hintergrund: Aufnahme läuft…")
+        QtCore.QTimer.singleShot(self._bg_capture_delay_ms, self._begin_background_frame_collection)
+
+    def _begin_background_frame_collection(self):
+        self._bg_capture_pending = True
+        self._bg_capture_rgb_frames = []
+        self._bg_capture_nir_frames = []
+        # Fallback if streams are slow: finalize with whatever arrived.
+        QtCore.QTimer.singleShot(
+            max(600, self._bg_capture_delay_ms),
+            self._force_finalize_background_capture,
+        )
+
+    def _try_finalize_background_capture(self):
+        if not self._bg_capture_pending:
+            return
+        have_rgb = self._last_frame_rgb is None or (
+            len(self._bg_capture_rgb_frames) >= self._bg_capture_frames_target
+        )
+        have_nir = self._last_frame_nir is None or (
+            len(self._bg_capture_nir_frames) >= self._bg_capture_frames_target
+        )
+        if have_rgb and have_nir:
+            self._finalize_background_capture()
+
+    def _force_finalize_background_capture(self):
+        if self._bg_capture_pending:
+            self._finalize_background_capture()
+
+    def _average_frame_stack(self, frames):
+        if not frames:
+            return None
+        stack = np.stack(frames, axis=0).astype(np.float32)
+        avg = np.mean(stack, axis=0)
+        return np.ascontiguousarray(np.clip(avg, 0, 255).astype(np.uint8))
+
+    def _finalize_background_capture(self):
+        self._bg_capture_pending = False
         if self._last_frame_rgb is not None:
-            self._bg_rgb = np.ascontiguousarray(self._last_frame_rgb).copy()
+            rgb_avg = self._average_frame_stack(self._bg_capture_rgb_frames)
+            if rgb_avg is None:
+                rgb_avg = np.ascontiguousarray(self._last_frame_rgb).copy()
+            self._bg_rgb = rgb_avg
             self._seg_worker.set_background(self._bg_rgb)
         if self._last_frame_nir is not None:
-            self._bg_nir = np.ascontiguousarray(self._last_frame_nir).copy()
+            nir_avg = self._average_frame_stack(self._bg_capture_nir_frames)
+            if nir_avg is None:
+                nir_avg = np.ascontiguousarray(self._last_frame_nir).copy()
+            self._bg_nir = nir_avg
+        self._bg_capture_rgb_frames = []
+        self._bg_capture_nir_frames = []
         self._refresh_bg_status()
         if self._last_frame_nir is not None:
             self._update_nir_raw_preview()
