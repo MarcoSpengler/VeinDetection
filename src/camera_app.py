@@ -198,6 +198,15 @@ class CameraApp(QtWidgets.QWidget):
         self._crop1 = {k: int(v) for k, v in self._gui_cfg["crop1"].items()}
         self._crop2 = {k: int(v) for k, v in self._gui_cfg["crop2"].items()}
         self._overlap_homographies = copy.deepcopy(self._gui_cfg.get("overlap_homographies"))
+        self._nir_runtime_undistort_enabled = bool(
+            self._gui_cfg.get("nir_runtime_undistort_enabled", False)
+        )
+        self._nir_runtime_camera_matrix = copy.deepcopy(
+            self._gui_cfg.get("nir_runtime_camera_matrix")
+        )
+        self._nir_runtime_dist_coeffs = copy.deepcopy(
+            self._gui_cfg.get("nir_runtime_dist_coeffs")
+        )
         self._projector_window = None
         self._charuco_restore_projector_checked = False
         self._charuco_proj_wh = (0, 0)
@@ -816,6 +825,9 @@ class CameraApp(QtWidgets.QWidget):
             "nir_hair_threshold": float(self.nir_hair_threshold_spin.value()),
             "nir_vein_bin_close": int(self.nir_vein_bin_close_spin.value()),
             "nir_vein_min_area": int(self.nir_vein_min_area_spin.value()),
+            "nir_runtime_undistort_enabled": bool(self._nir_runtime_undistort_enabled),
+            "nir_runtime_camera_matrix": copy.deepcopy(self._nir_runtime_camera_matrix),
+            "nir_runtime_dist_coeffs": copy.deepcopy(self._nir_runtime_dist_coeffs),
             "nir_gauss_std": float(self.nir_gauss_std_spin.value()),
             "nir_morph_close": int(self.nir_morph_close_spin.value()),
             "show_crop_panel": self.toggle_crop_button.isChecked(),
@@ -1235,11 +1247,19 @@ class CameraApp(QtWidgets.QWidget):
         try:
             proj_w = proj_h = 0
             proj_to_nir = None
+            runtime_undistort = False
             if isinstance(ov, dict):
                 proj_wh = ov.get("projector_wh")
                 if isinstance(proj_wh, (list, tuple)) and len(proj_wh) == 2:
                     proj_w, proj_h = int(proj_wh[0]), int(proj_wh[1])
-                p2n = ov.get("proj_to_nir")
+                p2n_key = "proj_to_nir"
+                if (
+                    self._nir_runtime_undistort_enabled
+                    and ov.get("proj_to_nir_undistorted") is not None
+                ):
+                    p2n_key = "proj_to_nir_undistorted"
+                    runtime_undistort = True
+                p2n = ov.get(p2n_key)
                 if p2n is not None:
                     proj_to_nir = np.asarray(p2n, dtype=np.float64).reshape(3, 3)
             if (proj_w <= 1 or proj_h <= 1) and self._projector_window is not None:
@@ -1253,6 +1273,41 @@ class CameraApp(QtWidgets.QWidget):
             if hand_src is None:
                 hand_src = np.full_like(src, 255, dtype=np.uint8)
             hand_src = (np.asarray(hand_src) > 127).astype(np.float32)
+
+            if runtime_undistort:
+                K = self._nir_runtime_camera_matrix
+                D = self._nir_runtime_dist_coeffs
+                if (
+                    K is not None
+                    and D is not None
+                    and self._last_frame_nir is not None
+                    and self._last_frame_nir.size > 0
+                ):
+                    try:
+                        K = np.asarray(K, dtype=np.float64).reshape(3, 3)
+                        D = np.asarray(D, dtype=np.float64).reshape(-1)
+                        h_full, w_full = self._last_frame_nir.shape[:2]
+                        tx = int(self._crop2.get("left", 0))
+                        ty = int(self._crop2.get("top", 0))
+                        cw = src.shape[1]
+                        ch = src.shape[0]
+                        full_vein = np.zeros((h_full, w_full), dtype=np.float32)
+                        full_hand = np.zeros((h_full, w_full), dtype=np.float32)
+                        x1 = min(w_full, tx + cw)
+                        y1 = min(h_full, ty + ch)
+                        sx1 = max(0, x1 - tx)
+                        sy1 = max(0, y1 - ty)
+                        if x1 > tx and y1 > ty:
+                            full_vein[ty:y1, tx:x1] = src[:sy1, :sx1]
+                            full_hand[ty:y1, tx:x1] = hand_src[:sy1, :sx1]
+                        full_vein_u = cv.undistort(full_vein, K, D)
+                        full_hand_u = cv.undistort(full_hand, K, D)
+                        src = np.ascontiguousarray(full_vein_u[ty:y1, tx:x1])
+                        hand_src = np.ascontiguousarray((full_hand_u[ty:y1, tx:x1] > 0.5).astype(np.float32))
+                    except Exception as e:
+                        print(f"[Projector undistort] {e}")
+                        runtime_undistort = False
+
             if proj_to_nir is not None:
                 # NIR crop -> NIR full frame translation.
                 tx = int(self._crop2.get("left", 0))

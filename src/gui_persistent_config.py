@@ -55,6 +55,12 @@ DEFAULT_GUI_CONFIG = {
     },
     # Last ChArUco overlap solve: projector→camera homographies (3×3), or null.
     "overlap_homographies": None,
+    # Optional runtime NIR undistortion before projector warp.
+    # NOTE: Requires a matching undistorted homography key in overlap_homographies
+    # (proj_to_nir_undistorted), otherwise runtime falls back to normal behavior.
+    "nir_runtime_undistort_enabled": False,
+    "nir_runtime_camera_matrix": None,
+    "nir_runtime_dist_coeffs": None,
 }
 
 
