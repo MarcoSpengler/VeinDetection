@@ -13,7 +13,7 @@ Outputs are ``uint8`` masks in full sensor space; cropping is applied in the GUI
 
 Most code paths require OpenCV (:mod:`cv2`); import fails at call time if
 OpenCV is missing, except for pure NumPy helpers such as
-:func:`blend_overlay_rgb` and :func:`mask_preview_rgb`.
+:py:func:`blend_overlay_rgb` and :py:func:`mask_preview_rgb`.
 """
 
 from __future__ import annotations
@@ -437,7 +437,7 @@ def blend_rgb_mask_on_nir(
 
     ``nir_frame`` is already cropped to the NIR region (2D grayscale or color).
     Horizontal alignment between RGB-derived mask and NIR uses ``offset_x`` in
-    :func:`blend_overlay_rgb` (no separate shifted mask buffer).
+    :py:func:`blend_overlay_rgb` (no separate shifted mask buffer).
 
     :param nir_frame: NIR crop (2D or 3D); if 2D, it is stacked to RGB for blending.
     :type nir_frame: numpy.ndarray
@@ -447,11 +447,11 @@ def blend_rgb_mask_on_nir(
     :type nir_crop_height: int
     :param nir_crop_width: Target mask width (NIR crop width).
     :type nir_crop_width: int
-    :param offset_x: Horizontal column offset passed to :func:`blend_overlay_rgb`.
+    :param offset_x: Horizontal column offset passed to :py:func:`blend_overlay_rgb`.
     :type offset_x: int
     :param color_rgb: Overlay RGB tuple.
     :type color_rgb: tuple[int, int, int], optional
-    :param alpha: Overlay blend strength (see :func:`blend_overlay_rgb`).
+    :param alpha: Overlay blend strength (see :py:func:`blend_overlay_rgb`).
     :type alpha: float, optional
 
     :returns: RGB ``uint8`` image of the tinted NIR preview.
