@@ -265,6 +265,8 @@ def inpaint_hair(nir: np.ndarray, hair_mask: np.ndarray) -> np.ndarray:
     :rtype: np.ndarray
     """
 
+    hair_mask = np.clip(hair_mask * 255, 0, 255).astype(np.uint8)
+
     if int(hair_mask.max()) == 0:
         return nir
 
