@@ -93,5 +93,5 @@ def apply_crop(frame: np.ndarray, crop: CropRect) -> Tuple[np.ndarray, Tuple[int
     ch = h - top - bottom
     if cw <= 0 or ch <= 0:
         return frame, (0, 0, w, h)
-    out = frame[top : top + ch, left : left + cw]
+    out = frame[top: top + ch, left: left + cw]
     return out, (left, top, cw, ch)

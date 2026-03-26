@@ -3,8 +3,10 @@ ChArUco-based overlap calibration: projector ↔ RGB (Cam1) ↔ NIR (Cam2).
 
 Projects a synthetic board at native projector resolution, detects corners in
 both camera frames, estimates homographies, then derives axis-aligned crops
-with a common aspect ratio that cover the mutual projector ROI.
+with a common aspect ratio that covers the mutual projector ROI.
 """
+
+# TODO: write docstrings
 
 from __future__ import annotations
 
