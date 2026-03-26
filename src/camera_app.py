@@ -1094,11 +1094,7 @@ class CameraApp(QtWidgets.QWidget):
         except Exception as e:
             print(f"[NIR] hand mask: {e}")
             return None
-        fg_ratio = float(np.count_nonzero(mask > 127)) / float(mask.size) if mask.size else 0.0
-        has_foreground = fg_ratio > 0.002
-        if self._suppress_projector_until_foreground and has_foreground:
-            self._suppress_projector_until_foreground = False
-        if (not has_foreground) or self._suppress_projector_until_foreground:
+        if self._suppress_projector_until_foreground:
             self._clear_projector_overlay()
             return None
         nir_u8 = np.ascontiguousarray(cropped)
@@ -1139,9 +1135,6 @@ class CameraApp(QtWidgets.QWidget):
     def _on_nir_vein_mask_ready(self, vein_mask: np.ndarray):
         """Project the NIR crop mask into projector pixel coordinates."""
         if not self.projector_overlay_button.isChecked() or self._projector_window is None:
-            return
-        if self._suppress_projector_until_foreground:
-            self._clear_projector_overlay()
             return
         proj_rgb = self._project_vein_mask_to_projector_rgb(vein_mask)
         if proj_rgb is None:
@@ -1316,6 +1309,7 @@ class CameraApp(QtWidgets.QWidget):
 
     def _finalize_background_capture(self):
         self._bg_capture_pending = False
+        self._suppress_projector_until_foreground = False
         if self._last_frame_rgb is not None:
             rgb_avg = self._average_frame_stack(self._bg_capture_rgb_frames)
             if rgb_avg is None:
