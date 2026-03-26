@@ -1,5 +1,6 @@
 import copy
 import os
+import time
 import numpy as np
 import cv2 as cv
 
@@ -680,9 +681,24 @@ class CameraApp(QtWidgets.QWidget):
         self._suppress_projector_until_foreground = False
         self._latest_nir_hand_mask_cropped = None
         self._projector_cycle_white_ms = 300
+        self._projector_cycle_white_max_ms = 800
         self._projector_cycle_interval_ms = 2000
         self._projector_display_rgb = None
         self._projector_next_rgb = None
+        self._projector_cycle_anchor_t = 0.0
+        self._projector_wait_for_processing = False
+        self._projector_white_phase_active = False
+        self._projector_white_phase_started_at = 0.0
+        self._projector_white_rgb_frame = None
+        self._projector_white_nir_frame = None
+        self._projector_white_rgb_count = 0
+        self._projector_white_nir_count = 0
+        self._projector_white_extend_ms = 80
+        self._debug_cycle_dump_enabled = True
+        self._debug_cycle_dump_dir = os.path.join(self.output_dir, "debug_cycle")
+        self._debug_cycle_idx = 0
+        self._debug_active_idx = None
+        os.makedirs(self._debug_cycle_dump_dir, exist_ok=True)
         self._projector_cycle_timer = QtCore.QTimer(self)
         self._projector_cycle_timer.setSingleShot(True)
         self._projector_cycle_timer.timeout.connect(self._start_projector_white_phase)
@@ -1010,6 +1026,9 @@ class CameraApp(QtWidgets.QWidget):
     def update_image1(self, frame: np.ndarray):
         """Update GUI image for camera 1 (RGB); frame is already 180°-corrected in the worker."""
         self._last_frame_rgb = np.ascontiguousarray(frame)
+        if self._projector_white_phase_active:
+            self._projector_white_rgb_frame = self._last_frame_rgb.copy()
+            self._projector_white_rgb_count += 1
         if self._bg_capture_pending:
             self._bg_capture_rgb_frames.append(self._last_frame_rgb.copy())
             self._try_finalize_background_capture()
@@ -1020,6 +1039,9 @@ class CameraApp(QtWidgets.QWidget):
     def update_image2(self, frame: np.ndarray):
         """Update GUI image for camera 2 (NIR); raw crop updates live; mask preview is Einzelbild-only."""
         self._last_frame_nir = np.ascontiguousarray(frame)
+        if self._projector_white_phase_active:
+            self._projector_white_nir_frame = self._last_frame_nir.copy()
+            self._projector_white_nir_count += 1
         if self._bg_capture_pending:
             self._bg_capture_nir_frames.append(self._last_frame_nir.copy())
             self._try_finalize_background_capture()
@@ -1084,19 +1106,27 @@ class CameraApp(QtWidgets.QWidget):
             "vein_min_component_area": int(self.nir_vein_min_area_spin.value()),
         }
 
-    def _snapshot_nir_pipeline_inputs(self, *, allow_suppressed: bool = False):
+    def _snapshot_nir_pipeline_inputs(
+        self,
+        *,
+        allow_suppressed: bool = False,
+        nir_full_frame: np.ndarray = None,
+        rgb_full_frame: np.ndarray = None,
+    ):
         """Return (nir_u8, hand_mask, kwargs) or None from the latest live frame."""
-        if self._last_frame_nir is None:
+        nir_src = self._last_frame_nir if nir_full_frame is None else nir_full_frame
+        rgb_src = self._last_frame_rgb if rgb_full_frame is None else rgb_full_frame
+        if nir_src is None:
             return None
         c = self._crop2
         crop_tuple = (c["left"], c["right"], c["top"], c["bottom"])
-        cropped = self._crop_nir_frame(self._last_frame_nir, crop_tuple)
+        cropped = self._crop_nir_frame(nir_src, crop_tuple)
         if cropped.size == 0:
             return None
         try:
             mask = self._rgb_hand_mask_for_nir_preprocess(
                 cropped.shape[:2],
-                rgb_frame=self._last_frame_rgb,
+                rgb_frame=rgb_src,
                 freeze_rgb=False,
             )
             self._latest_nir_hand_mask_cropped = np.ascontiguousarray(mask).copy()
@@ -1130,6 +1160,9 @@ class CameraApp(QtWidgets.QWidget):
     def _on_nir_preview_ready(self, vis: np.ndarray):
         self._nir_pipeline_busy = False
         self._set_label_nir(self.label_nir_proc, vis)
+        if self._projector_wait_for_processing and self.projector_overlay_button.isChecked():
+            self._projector_wait_for_processing = False
+            self._schedule_next_projector_white_phase()
         if self._nir_rerun_pending:
             self._nir_rerun_pending = False
             self._emit_nir_pipeline_job()
@@ -1137,18 +1170,57 @@ class CameraApp(QtWidgets.QWidget):
     def _on_nir_preview_error(self, msg: str):
         print(f"[NIR pipeline] {msg}")
         self._nir_pipeline_busy = False
+        self._debug_active_idx = None
+        if self._projector_wait_for_processing and self.projector_overlay_button.isChecked():
+            self._projector_wait_for_processing = False
+            self._schedule_next_projector_white_phase()
         if self._nir_rerun_pending:
             self._nir_rerun_pending = False
             self._emit_nir_pipeline_job()
 
     def _on_nir_vein_mask_ready(self, vein_mask: np.ndarray):
         """Project the NIR crop mask into projector pixel coordinates."""
+        self._debug_save_cycle_vein_mask(vein_mask)
         if not self.projector_overlay_button.isChecked() or self._projector_window is None:
             return
         proj_rgb = self._project_vein_mask_to_projector_rgb(vein_mask)
         if proj_rgb is None:
             return
         self._projector_next_rgb = proj_rgb
+
+    def _debug_save_cycle_inputs(self, idx: int, rgb_full_frame: np.ndarray, nir_u8: np.ndarray):
+        if not self._debug_cycle_dump_enabled:
+            return
+        try:
+            if rgb_full_frame is not None and rgb_full_frame.size > 0:
+                rgb = np.ascontiguousarray(rgb_full_frame)
+                if rgb.ndim == 3 and rgb.shape[2] >= 3:
+                    rgb_bgr = cv.cvtColor(rgb[:, :, :3], cv.COLOR_RGB2BGR)
+                else:
+                    rgb_bgr = rgb
+                cv.imwrite(os.path.join(self._debug_cycle_dump_dir, f"rgb_{idx}.png"), rgb_bgr)
+            if nir_u8 is not None and nir_u8.size > 0:
+                cv.imwrite(
+                    os.path.join(self._debug_cycle_dump_dir, f"nir_{idx}.png"),
+                    np.ascontiguousarray(nir_u8),
+                )
+        except Exception as e:
+            print(f"[DEBUG cycle save inputs] {e}")
+
+    def _debug_save_cycle_vein_mask(self, vein_mask: np.ndarray):
+        if not self._debug_cycle_dump_enabled:
+            return
+        idx = self._debug_active_idx
+        if idx is None:
+            return
+        try:
+            v = np.clip(np.asarray(vein_mask, dtype=np.float32), 0.0, 1.0)
+            v = np.ascontiguousarray((v * 255.0).astype(np.uint8))
+            cv.imwrite(os.path.join(self._debug_cycle_dump_dir, f"veins_{idx}.png"), v)
+        except Exception as e:
+            print(f"[DEBUG cycle save veins] {e}")
+        finally:
+            self._debug_active_idx = None
 
     def _project_vein_mask_to_projector_rgb(self, vein_mask: np.ndarray):
         ov = self._overlap_homographies
@@ -1586,30 +1658,67 @@ class CameraApp(QtWidgets.QWidget):
             self._show_projector_white_roi()
             return
         self._suppress_projector_until_foreground = True
+        self._projector_white_phase_active = True
+        self._projector_white_phase_started_at = time.monotonic()
+        self._projector_white_rgb_frame = None
+        self._projector_white_nir_frame = None
+        self._projector_white_rgb_count = 0
+        self._projector_white_nir_count = 0
         self._show_projector_white_roi()
         QtCore.QTimer.singleShot(self._projector_cycle_white_ms, self._finish_projector_white_phase)
 
     def _finish_projector_white_phase(self):
         if not self.projector_overlay_button.isChecked() or self._projector_window is None:
             return
+        have_rgb = self._last_frame_rgb is None or self._projector_white_rgb_count > 0
+        have_nir = self._last_frame_nir is None or self._projector_white_nir_count > 0
+        elapsed_ms = int((time.monotonic() - self._projector_white_phase_started_at) * 1000.0)
+        if (not (have_rgb and have_nir)) and elapsed_ms < self._projector_cycle_white_max_ms:
+            QtCore.QTimer.singleShot(self._projector_white_extend_ms, self._finish_projector_white_phase)
+            return
         self._suppress_projector_until_foreground = False
+        self._projector_white_phase_active = False
         if self._projector_next_rgb is not None:
             self._projector_display_rgb = np.ascontiguousarray(self._projector_next_rgb)
             self._projector_next_rgb = None
         if self._projector_display_rgb is not None:
             self._projector_window.set_image_rgb(self._projector_display_rgb)
 
+        self._projector_cycle_anchor_t = time.monotonic()
+        launched_processing = False
         if not self._nir_pipeline_busy:
-            snap = self._snapshot_nir_pipeline_inputs(allow_suppressed=True)
+            snap = self._snapshot_nir_pipeline_inputs(
+                allow_suppressed=True,
+                nir_full_frame=self._projector_white_nir_frame,
+                rgb_full_frame=self._projector_white_rgb_frame,
+            )
             if snap is not None:
                 nir_u8, mask, kwargs = snap
                 self._nir_pipeline_busy = True
+                launched_processing = True
+                self._debug_cycle_idx += 1
+                self._debug_active_idx = self._debug_cycle_idx
+                self._debug_save_cycle_inputs(
+                    self._debug_cycle_idx,
+                    self._projector_white_rgb_frame,
+                    nir_u8,
+                )
                 self._request_nir_pipeline.emit(
                     np.ascontiguousarray(nir_u8),
                     np.ascontiguousarray(mask),
                     dict(kwargs),
                 )
-        self._projector_cycle_timer.start(self._projector_cycle_interval_ms)
+        self._projector_wait_for_processing = launched_processing
+        if not launched_processing:
+            self._schedule_next_projector_white_phase()
+
+    def _schedule_next_projector_white_phase(self):
+        if not self.projector_overlay_button.isChecked() or self._projector_window is None:
+            return
+        elapsed_ms = int((time.monotonic() - self._projector_cycle_anchor_t) * 1000.0)
+        wait_ms = max(0, int(self._projector_cycle_interval_ms) - elapsed_ms)
+        self._projector_cycle_timer.stop()
+        self._projector_cycle_timer.start(wait_ms)
 
     def _on_projector_window_closed(self):
         """User closed the projector window with the title-bar [X]."""
