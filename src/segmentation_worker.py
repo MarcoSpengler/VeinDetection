@@ -28,7 +28,10 @@ class HandSegmentationWorker(QObject):
     projector_preview_ready = pyqtSignal(np.ndarray)
     error_occurred = pyqtSignal(str)
 
-    def __init__(self, parent=None):
+    def __init__(self, parent=None) -> None:
+        """
+        :param parent: Optional Qt parent object.
+        """
         super().__init__(parent)
         self._timer = QTimer(self)
         self._timer.setInterval(15)
@@ -43,11 +46,13 @@ class HandSegmentationWorker(QObject):
         self._rgb_dirty = False
 
     @pyqtSlot()
-    def start(self):
+    def start(self) -> None:
+        """Start periodic worker ticks."""
         self._timer.start()
 
     @pyqtSlot()
-    def stop(self):
+    def stop(self) -> None:
+        """Stop worker ticks and clear latest buffered RGB frame."""
         self._timer.stop()
         with QMutexLocker(self._lock):
             self._latest_rgb = None
@@ -55,20 +60,24 @@ class HandSegmentationWorker(QObject):
             self._rgb_dirty = False
 
     def publish_rgb(self, frame: np.ndarray, meta: Dict[str, Any]) -> None:
+        """Publish latest RGB frame and metadata (replace-buffer strategy)."""
         with QMutexLocker(self._lock):
             self._latest_rgb = np.ascontiguousarray(frame).copy()
             self._meta_rgb = dict(meta)
             self._rgb_dirty = True
 
     def set_background(self, bg_rgb: np.ndarray) -> None:
+        """Set background frame used for RGB absdiff segmentation."""
         with QMutexLocker(self._lock):
             self._bg_rgb = np.ascontiguousarray(bg_rgb).copy()
 
     def clear_background(self) -> None:
+        """Clear background so segmentation falls back to plain cropped preview."""
         with QMutexLocker(self._lock):
             self._bg_rgb = None
 
-    def _on_tick(self):
+    def _on_tick(self) -> None:
+        """Process newest pending RGB buffer, if any."""
         meta_rgb: Optional[Dict[str, Any]] = None
         rgb: Optional[np.ndarray] = None
         with QMutexLocker(self._lock):
@@ -83,7 +92,11 @@ class HandSegmentationWorker(QObject):
             except Exception as e:
                 self.error_occurred.emit(f"segmentation RGB: {e}")
 
-    def _process_rgb(self, frame: np.ndarray, meta: Dict[str, Any]):
+    def _process_rgb(self, frame: np.ndarray, meta: Dict[str, Any]) -> None:
+        """Run segmentation/crop/overlay path for one RGB frame.
+
+        Emits ``rgb_preview_ready`` and optionally ``projector_preview_ready``.
+        """
         crop1 = meta.get("crop1") or {}
         crop_rect = CropRect.from_dict(crop1)
         overlay = bool(meta.get("overlay", False))

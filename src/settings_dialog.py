@@ -1,3 +1,7 @@
+"""Settings dialog assembling existing camera-app control widgets into groups."""
+
+from __future__ import annotations
+
 from PyQt5 import QtWidgets
 
 
@@ -15,7 +19,18 @@ class CameraSettingsDialog(QtWidgets.QDialog):
         nir_pre_layout: QtWidgets.QLayout,
         crop_container: QtWidgets.QWidget,
         save_settings_button: QtWidgets.QPushButton,
-    ):
+    ) -> None:
+        """Build the grouped settings dialog.
+
+        :param parent: Parent widget (camera app).
+        :param record_format_combo: Existing combo box for record format selection.
+        :param hand_overlay_check: Existing checkbox for hand overlay toggle.
+        :param bg_layout: Layout with initialization/background controls.
+        :param projector_align_layout: Layout with projector/registration controls.
+        :param nir_pre_layout: Layout with NIR preprocessing controls.
+        :param crop_container: Widget containing crop controls.
+        :param save_settings_button: Existing save button reused in dialog footer.
+        """
         super().__init__(parent)
         self.setWindowTitle("Settings")
         self.resize(980, 780)
@@ -56,7 +71,8 @@ class CameraSettingsDialog(QtWidgets.QDialog):
         footer.addWidget(save_settings_button)
         outer.addLayout(footer)
 
-    def open_dialog(self):
+    def open_dialog(self) -> None:
+        """Show and focus the dialog window."""
         self.show()
         self.raise_()
         self.activateWindow()

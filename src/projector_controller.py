@@ -1,3 +1,11 @@
+"""Projector overlay lifecycle and white-phase synchronization with NIR processing.
+
+The controller alternates between a short white ROI phase (for stable frame capture)
+and displaying the latest projected vein mask frame.
+"""
+
+from __future__ import annotations
+
 import time
 
 import numpy as np
@@ -7,15 +15,19 @@ from projector_window import ProjectorOverlayWindow, build_white_roi_frame
 
 
 class ProjectorController:
-    """Projector window lifecycle and white-phase cycle orchestration."""
+    """Manage projector window state, white-phase cycle timing, and pipeline handoff."""
 
-    def __init__(self, app):
+    def __init__(self, app) -> None:
+        """
+        :param app: Main camera application instance (``CameraApp``).
+        """
         self.app = app
         self.app._projector_cycle_timer = QtCore.QTimer(self.app)
         self.app._projector_cycle_timer.setSingleShot(True)
         self.app._projector_cycle_timer.timeout.connect(self.start_projector_white_phase)
 
-    def apply_projector_preview(self, rgb: np.ndarray):
+    def apply_projector_preview(self, rgb: np.ndarray) -> None:
+        """Push an RGB preview frame to the projector window when overlay is active."""
         if rgb.size == 0:
             return
         if (
@@ -24,7 +36,12 @@ class ProjectorController:
         ):
             self.app._projector_window.set_image_rgb(rgb)
 
-    def on_projector_toggled(self, checked: bool):
+    def on_projector_toggled(self, checked: bool) -> None:
+        """Handle projector overlay toggle: create/show window or stop/hide it.
+
+        :param checked: Toggle state from the GUI button.
+        :type checked: bool
+        """
         if checked:
             if self.app._projector_window is None:
                 w = ProjectorOverlayWindow()
@@ -42,7 +59,8 @@ class ProjectorController:
             if self.app._projector_window is not None:
                 self.app._projector_window.hide()
 
-    def ensure_projector_cycle_running(self):
+    def ensure_projector_cycle_running(self) -> None:
+        """Start a white phase if projector is active and no background capture is pending."""
         if (
             self.app.projector_overlay_button.isChecked()
             and self.app._projector_window is not None
@@ -50,7 +68,8 @@ class ProjectorController:
         ):
             self.start_projector_white_phase()
 
-    def start_projector_white_phase(self):
+    def start_projector_white_phase(self) -> None:
+        """Enter white phase, reset counters, show ROI, and schedule white-phase finish."""
         if (
             not self.app.projector_overlay_button.isChecked()
             or self.app._projector_window is None
@@ -73,7 +92,8 @@ class ProjectorController:
             self.app._projector_cycle_white_ms, self.finish_projector_white_phase
         )
 
-    def finish_projector_white_phase(self):
+    def finish_projector_white_phase(self) -> None:
+        """Finalize white phase and optionally launch NIR processing for this cycle."""
         if (
             not self.app.projector_overlay_button.isChecked()
             or self.app._projector_window is None
@@ -135,7 +155,8 @@ class ProjectorController:
         if not launched_processing:
             self.schedule_next_projector_white_phase()
 
-    def schedule_next_projector_white_phase(self):
+    def schedule_next_projector_white_phase(self) -> None:
+        """Schedule next white phase, compensating for elapsed cycle time."""
         if (
             not self.app.projector_overlay_button.isChecked()
             or self.app._projector_window is None
@@ -146,7 +167,8 @@ class ProjectorController:
         self.app._projector_cycle_timer.stop()
         self.app._projector_cycle_timer.start(wait_ms)
 
-    def on_projector_window_closed(self):
+    def on_projector_window_closed(self) -> None:
+        """React to manual projector-window close and optionally auto-reopen."""
         self.app.projector_overlay_button.blockSignals(True)
         self.app.projector_overlay_button.setChecked(False)
         self.app.projector_overlay_button.blockSignals(False)
@@ -156,7 +178,8 @@ class ProjectorController:
                 50, lambda: self.app.projector_overlay_button.setChecked(True)
             )
 
-    def clear_projector_overlay(self):
+    def clear_projector_overlay(self) -> None:
+        """Display a black frame on the projector window if overlay is enabled."""
         if (
             self.app.projector_overlay_button.isChecked()
             and self.app._projector_window is not None
@@ -165,7 +188,8 @@ class ProjectorController:
             w = max(1, int(self.app._projector_window.width()))
             self.app._projector_window.set_image_rgb(np.zeros((h, w, 3), dtype=np.uint8))
 
-    def show_projector_white_roi(self):
+    def show_projector_white_roi(self) -> None:
+        """Render a white ROI (or full white fallback) on the projector window."""
         if (
             not self.app.projector_overlay_button.isChecked()
             or self.app._projector_window is None
@@ -180,7 +204,12 @@ class ProjectorController:
         )
         self.app._projector_window.set_image_rgb(rgb)
 
-    def on_rgb_frame(self, frame_rgb: np.ndarray):
+    def on_rgb_frame(self, frame_rgb: np.ndarray) -> None:
+        """Capture latest RGB frame/counters during white phase.
+
+        :param frame_rgb: Full RGB frame from camera stream.
+        :type frame_rgb: numpy.ndarray
+        """
         if self.app._projector_white_phase_active:
             self.app._projector_white_rgb_frame = frame_rgb.copy()
             self.app._projector_white_rgb_count += 1
@@ -190,7 +219,12 @@ class ProjectorController:
             ):
                 self.app._projector_white_rgb_accept_count += 1
 
-    def on_nir_frame(self, frame_nir: np.ndarray):
+    def on_nir_frame(self, frame_nir: np.ndarray) -> None:
+        """Capture latest NIR frame/counters during white phase.
+
+        :param frame_nir: Full NIR frame from camera stream.
+        :type frame_nir: numpy.ndarray
+        """
         if self.app._projector_white_phase_active:
             self.app._projector_white_nir_frame = frame_nir.copy()
             self.app._projector_white_nir_count += 1
@@ -200,7 +234,8 @@ class ProjectorController:
             ):
                 self.app._projector_white_nir_accept_count += 1
 
-    def on_nir_mask_ready(self, vein_mask: np.ndarray):
+    def on_nir_mask_ready(self, vein_mask: np.ndarray) -> None:
+        """Receive processed vein mask and cache the projector-mapped RGB frame."""
         if (
             not self.app.projector_overlay_button.isChecked()
             or self.app._projector_window is None
@@ -211,7 +246,8 @@ class ProjectorController:
             return
         self.app._projector_next_rgb = proj_rgb
 
-    def on_nir_pipeline_done(self):
+    def on_nir_pipeline_done(self) -> None:
+        """Continue cycle scheduling once NIR processing for current cycle has completed."""
         if (
             self.app._projector_wait_for_processing
             and self.app.projector_overlay_button.isChecked()

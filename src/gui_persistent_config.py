@@ -1,12 +1,29 @@
-"""GUI defaults: JSON in the project root (next to `src/`)."""
+"""Load and save the camera GUI configuration from a JSON file.
+
+The settings file lives at the project root (next to ``src/``), default name
+``camera_gui.json``. Values are merged into :data:`DEFAULT_GUI_CONFIG` so new
+keys added in code still get defaults when absent from the file.
+
+.. seealso::
+
+   The camera app reads this dict for crop rectangles, NIR processing
+   parameters, camera exposure, overlap homographies, and window geometry.
+"""
+
+from __future__ import annotations
 
 import json
 from copy import deepcopy
 from pathlib import Path
 
 _PROJECT_ROOT = Path(__file__).resolve().parent.parent
+
+#: Path to the JSON file used by :func:`load_gui_config` / :func:`save_gui_config`.
 CONFIG_PATH = _PROJECT_ROOT / "camera_gui.json"
 
+#: Default GUI settings used when the file is missing or keys are omitted.
+#: Nested dicts (e.g. ``cam1``, ``crop1``) are merged recursively; unknown keys
+#: in the file are ignored.
 DEFAULT_GUI_CONFIG = {
     "crop1": {"left": 0, "right": 649, "top": 175, "bottom": 195},
     "crop2": {"left": 475, "right": 194, "top": 649, "bottom": 481},
@@ -65,10 +82,16 @@ DEFAULT_GUI_CONFIG = {
 
 
 def config_file_path() -> str:
+    """Return the absolute path to the GUI config JSON file as a string.
+
+    :returns: Path to ``camera_gui.json`` under the project root.
+    :rtype: str
+    """
     return str(CONFIG_PATH)
 
 
 def _merge(base: dict, patch: dict) -> None:
+    """Recursively overlay ``patch`` onto ``base`` for keys that exist in ``base``."""
     for k, v in patch.items():
         if k not in base:
             continue
@@ -79,6 +102,18 @@ def _merge(base: dict, patch: dict) -> None:
 
 
 def load_gui_config() -> dict:
+    """Load GUI settings from disk, merged with :data:`DEFAULT_GUI_CONFIG`.
+
+    If the file is missing, returns a deep copy of the defaults. If the file
+    is invalid JSON or unreadable, prints a short message and still returns
+    defaults (possibly partially merged if parsing started).
+
+    Migrates legacy ``nir_mask_overlay`` string values to ``nir_mask_type``
+    integers when ``nir_mask_type`` is absent.
+
+    :returns: Configuration dict for the camera GUI.
+    :rtype: dict
+    """
     c = deepcopy(DEFAULT_GUI_CONFIG)
     if not CONFIG_PATH.is_file():
         return c
@@ -104,6 +139,14 @@ def load_gui_config() -> dict:
 
 
 def save_gui_config(c: dict) -> bool:
+    """Write the given configuration dict to :data:`CONFIG_PATH` as JSON.
+
+    :param c: Full or partial settings to persist (typically the in-memory GUI state).
+    :type c: dict
+
+    :returns: ``True`` on success; ``False`` if writing fails (error is printed).
+    :rtype: bool
+    """
     try:
         with open(CONFIG_PATH, "w", encoding="utf-8") as f:
             json.dump(c, f, indent=2)

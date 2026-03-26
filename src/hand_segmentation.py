@@ -1,13 +1,19 @@
-"""
-Hand region segmentation for live preview.
+"""Hand region segmentation for live preview.
 
-- **Background model** (RGB): absdiff vs a stored empty scene — primary path for
-  visible camera; initialize from the GUI when the scene is clear.
-- **NIR**: Canny edges, morphology to merge gaps, fill largest contour, then
-  flood-fill interior holes so the mask is solid — no background model.
-- **RGB with background**: absdiff vs stored empty scene.
+- **Background model (RGB)** — ``|frame − background|`` thresholded (see
+  :func:`segment_hand_from_background`); primary path for the visible camera;
+  initialize the empty scene from the GUI when the view is clear.
+- **NIR** — Canny edges, morphology to bridge gaps, fill the largest plausible
+  contour, then flood-fill interior holes (:func:`segment_hand_nir`); no
+  background model.
+- **Overlay** — :func:`blend_overlay_rgb` and :func:`blend_rgb_mask_on_nir` tint
+  the preview with the mask.
 
-Outputs are uint8 masks in full sensor space; crop is applied in the GUI.
+Outputs are ``uint8`` masks in full sensor space; cropping is applied in the GUI.
+
+Most code paths require OpenCV (:mod:`cv2`); import fails at call time if
+OpenCV is missing, except for pure NumPy helpers such as
+:func:`blend_overlay_rgb` and :func:`mask_preview_rgb`.
 """
 
 from __future__ import annotations
@@ -25,17 +31,35 @@ except ImportError:  # pragma: no cover
 
 @dataclass
 class HandSegmentationResult:
+    """Binary mask and optional contour from a segmentation step.
+
+    :ivar mask: Foreground mask, ``uint8`` with values ``0`` or ``255``.
+    :vartype mask: numpy.ndarray
+    :ivar contour: Largest selected contour in OpenCV format, if any.
+    :vartype contour: numpy.ndarray or None
+    """
+
     mask: np.ndarray  # uint8, 0 / 255
     contour: Optional[np.ndarray] = None
 
 
-def _require_cv2():
+def _require_cv2() -> None:
+    """Raise ImportError if OpenCV was not imported."""
     if cv2 is None:
         raise ImportError("hand_segmentation requires OpenCV (pip install opencv-python)")
 
 
 def _to_gray_u8(frame: np.ndarray) -> np.ndarray:
-    """Single-channel or RGB → uint8 grayscale."""
+    """Convert a frame to single-channel ``uint8`` grayscale.
+
+    :param frame: Grayscale, single-channel, or RGB (first three channels used).
+    :type frame: numpy.ndarray
+
+    :returns: Contiguous 2D ``uint8`` image.
+    :rtype: numpy.ndarray
+
+    :raises ValueError: If ``frame`` has an unsupported shape.
+    """
     _require_cv2()
     if frame.ndim == 2:
         return np.ascontiguousarray(frame.astype(np.uint8, copy=False))
@@ -53,7 +77,18 @@ def _largest_plausible_blob(
     min_area_ratio: float,
     max_area_ratio: float,
 ) -> HandSegmentationResult:
-    """Pick the largest contour whose area lies in [min, max] × image area."""
+    """Select the largest contour whose area lies in the given fraction of image area.
+
+    :param binary: Binary image (e.g. ``255`` foreground).
+    :type binary: numpy.ndarray
+    :param min_area_ratio: Minimum contour area as a fraction of ``H * W``.
+    :type min_area_ratio: float
+    :param max_area_ratio: Maximum contour area as a fraction of ``H * W``.
+    :type max_area_ratio: float
+
+    :returns: Filled mask for the best contour and the contour array, or empty mask.
+    :rtype: HandSegmentationResult
+    """
     _require_cv2()
     h, w = binary.shape[:2]
     area_img = float(h * w)
@@ -83,10 +118,30 @@ def segment_hand_from_background(
     min_area_ratio: float = 0.003,
     max_area_ratio: float = 0.92,
 ) -> HandSegmentationResult:
-    """
-    Foreground mask = pixels that differ from a reference background (empty scene).
+    """Segment foreground vs a stored empty-scene background (RGB path).
 
-    Uses luminance |frame − bg| thresholded, then morphology + largest blob.
+    Converts ``frame`` and ``background`` to grayscale, computes absolute
+    difference, Gaussian blur, threshold, morphology (open/close), then keeps
+    the largest contour whose area lies between ``min_area_ratio`` and
+    ``max_area_ratio`` of the image.
+
+    :param frame: Current frame (grayscale or RGB).
+    :type frame: numpy.ndarray
+    :param background: Reference background of the same spatial size as ``frame``.
+    :type background: numpy.ndarray
+    :param diff_threshold: Threshold on the blurred absolute difference (clamped to ``1…254``).
+    :type diff_threshold: int, optional
+    :param blur_ksize: Gaussian kernel size (odd, at least ``3``).
+    :type blur_ksize: int, optional
+    :param min_area_ratio: Minimum contour area as a fraction of image pixels.
+    :type min_area_ratio: float, optional
+    :param max_area_ratio: Maximum contour area as a fraction of image pixels.
+    :type max_area_ratio: float, optional
+
+    :returns: Filled binary mask and contour for the selected blob.
+    :rtype: HandSegmentationResult
+
+    :raises ValueError: If ``frame`` and ``background`` differ in height/width.
     """
     _require_cv2()
     if frame.shape[:2] != background.shape[:2]:
@@ -106,13 +161,17 @@ def segment_hand_from_background(
 
 
 def _fill_holes_u8(fg: np.ndarray) -> np.ndarray:
-    """
-    Fill enclosed holes in a binary foreground mask (uint8 0 / 255).
+    """Fill enclosed holes in a binary foreground mask (``uint8`` ``0`` / ``255``).
 
-    Background is assumed 0; foreground 255. Uses flood-fill from the image border
-    on the inverted mask, then ORs with the original so interior holes become
-    foreground. If the hand touches the image border, holes touching the border
-    are not filled (intrinsic limitation).
+    Background is ``0``; foreground ``255``. Flood-fills from the image border on
+    the inverted mask, then ORs with ``fg`` so interior holes become foreground.
+    If the region touches the border, holes that touch the border are not filled.
+
+    :param fg: Binary foreground mask.
+    :type fg: numpy.ndarray
+
+    :returns: Mask with interior holes filled where possible.
+    :rtype: numpy.ndarray
     """
     _require_cv2()
     if fg.size == 0:
@@ -130,7 +189,20 @@ def _segment_hand_nir_otsu_fallback(
     min_area_ratio: float,
     max_area_ratio: float,
 ) -> HandSegmentationResult:
-    """Intensity Otsu + morphology + largest blob (legacy fallback)."""
+    """Fallback when Canny-based NIR segmentation finds no valid contour.
+
+    Runs Otsu (normal and inverted), morphology, picks the largest qualifying blob.
+
+    :param blur: Blurred grayscale ``uint8`` image.
+    :type blur: numpy.ndarray
+    :param min_area_ratio: Minimum contour area as a fraction of image area.
+    :type min_area_ratio: float
+    :param max_area_ratio: Maximum contour area as a fraction of image area.
+    :type max_area_ratio: float
+
+    :returns: Mask and contour from the best candidate, or an empty mask.
+    :rtype: HandSegmentationResult
+    """
     _require_cv2()
     h, w = blur.shape
     area_img = float(h * w)
@@ -182,12 +254,30 @@ def segment_hand_nir(
     edge_dilate_iters: int = 2,
     edge_close_iters: int = 4,
 ) -> HandSegmentationResult:
-    """
-    Segment hand/arm in NIR via edges + fill + hole closing (no background subtraction).
+    """Segment hand/arm in NIR using edges and hole fill (no background model).
 
-    Canny on blurred luminance, morphology to merge the edge band, largest filled
-    contour in area bounds, then flood-fill from the image border to paint interior
-    holes solid. If no contour qualifies, falls back to Otsu intensity segmentation.
+    Pipeline: Gaussian blur → Canny (thresholds from median and ``canny_sigma``)
+    → dilate/close edges → large morphological close to merge gaps → largest
+    filled contour within area bounds → interior hole fill → light close.
+    If no contour qualifies, falls back to Otsu-based intensity segmentation.
+
+    :param frame_gray: Grayscale NIR frame (2D or single-/multi-channel convertible to gray).
+    :type frame_gray: numpy.ndarray
+    :param min_area_ratio: Minimum filled area as a fraction of image pixels.
+    :type min_area_ratio: float, optional
+    :param max_area_ratio: Maximum filled area as a fraction of image pixels.
+    :type max_area_ratio: float, optional
+    :param blur_ksize: Gaussian blur kernel size (odd, at least ``3``).
+    :type blur_ksize: int, optional
+    :param canny_sigma: Scales Canny bounds around the median intensity.
+    :type canny_sigma: float, optional
+    :param edge_dilate_iters: Dilation iterations on the edge map.
+    :type edge_dilate_iters: int, optional
+    :param edge_close_iters: Closing iterations on the dilated edges.
+    :type edge_close_iters: int, optional
+
+    :returns: Binary mask and contour, or Otsu fallback result.
+    :rtype: HandSegmentationResult
     """
     _require_cv2()
     if frame_gray.ndim == 2:
@@ -256,11 +346,23 @@ def blend_overlay_rgb(
     alpha: float = 0.35,
     mask_offset_x: int = 0,
 ) -> np.ndarray:
-    """
-    Blend a semi-transparent color overlay (RGB frames, mask 0 / 255).
+    """Blend a semi-transparent color onto an RGB frame where ``mask`` is foreground.
 
-    ``mask_offset_x`` shifts where the overlay is drawn: output column ``x`` uses
-    ``mask[:, x - mask_offset_x]`` (same effect as shifting the mask, no extra mask buffer).
+    :param frame_rgb: RGB image, ``uint8``, shape ``(H, W, 3)``.
+    :type frame_rgb: numpy.ndarray
+    :param mask: Binary mask ``0`` / ``255``, same ``H`` and ``W`` as ``frame_rgb``.
+    :type mask: numpy.ndarray
+    :param color_rgb: Overlay RGB tuple ``(R, G, B)``.
+    :type color_rgb: tuple[int, int, int], optional
+    :param alpha: Blend factor for the overlay color (``0`` = unchanged, ``1`` = solid color).
+    :type alpha: float, optional
+    :param mask_offset_x: Column shift for sampling the mask: column ``x`` uses ``mask[:, x - mask_offset_x]``.
+    :type mask_offset_x: int, optional
+
+    :returns: Blended RGB image, ``uint8``.
+    :rtype: numpy.ndarray
+
+    :raises ValueError: If ``frame_rgb`` and ``mask`` differ in height/width.
     """
     if mask.shape[:2] != frame_rgb.shape[:2]:
         raise ValueError("frame and mask must have the same height and width")
@@ -284,7 +386,18 @@ def mask_preview_rgb(
     color_rgb: Tuple[int, int, int] = (0, 255, 0),
     color_bg: Tuple[int, int, int] = (255, 255, 255)
 ) -> np.ndarray:
-    """Solid color on black — for projector-only window."""
+    """Build an RGB visualization: foreground and background colors (e.g. projector preview).
+
+    :param mask: Binary mask, ``0`` / ``255``.
+    :type mask: numpy.ndarray
+    :param color_rgb: RGB color where ``mask > 0``.
+    :type color_rgb: tuple[int, int, int], optional
+    :param color_bg: RGB color where ``mask == 0``.
+    :type color_bg: tuple[int, int, int], optional
+
+    :returns: RGB image ``(H, W, 3)``, ``uint8``.
+    :rtype: numpy.ndarray
+    """
     h, w = mask.shape[:2]
     out = np.zeros((h, w, 3), dtype=np.uint8)
     out[mask > 0] = color_rgb
@@ -293,7 +406,18 @@ def mask_preview_rgb(
 
 
 def resize_mask_to_shape(mask: np.ndarray, height: int, width: int) -> np.ndarray:
-    """Nearest-neighbor resize so an RGB-crop mask can be overlaid on NIR crop dimensions."""
+    """Resize a mask with nearest-neighbor interpolation (e.g. RGB crop → NIR crop size).
+
+    :param mask: Single-channel mask.
+    :type mask: numpy.ndarray
+    :param height: Target height in pixels.
+    :type height: int
+    :param width: Target width in pixels.
+    :type width: int
+
+    :returns: Mask of shape ``(height, width)``; unchanged if size already matches.
+    :rtype: numpy.ndarray
+    """
     _require_cv2()
     if mask.shape[0] == height and mask.shape[1] == width:
         return mask
@@ -309,10 +433,29 @@ def blend_rgb_mask_on_nir(
     color_rgb: Tuple[int, int, int] = (0, 255, 0),
     alpha: float = 0.35,
 ) -> np.ndarray:
-    """
-    Resize the RGB hand mask to the NIR crop size, blend on NIR.
-    Horizontal alignment uses ``mask_offset_x`` inside the blend (no extra shifted mask).
-    nir_frame is already cropped to the NIR region (2D or 3D).
+    """Resize the RGB hand mask to the NIR crop size and blend a colored overlay on NIR.
+
+    ``nir_frame`` is already cropped to the NIR region (2D grayscale or color).
+    Horizontal alignment between RGB-derived mask and NIR uses ``offset_x`` in
+    :func:`blend_overlay_rgb` (no separate shifted mask buffer).
+
+    :param nir_frame: NIR crop (2D or 3D); if 2D, it is stacked to RGB for blending.
+    :type nir_frame: numpy.ndarray
+    :param rgb_mask_cropped: Hand mask in RGB crop space (same scaling as ``rgb_mask`` from RGB).
+    :type rgb_mask_cropped: numpy.ndarray
+    :param nir_crop_height: Target mask height (NIR crop height).
+    :type nir_crop_height: int
+    :param nir_crop_width: Target mask width (NIR crop width).
+    :type nir_crop_width: int
+    :param offset_x: Horizontal column offset passed to :func:`blend_overlay_rgb`.
+    :type offset_x: int
+    :param color_rgb: Overlay RGB tuple.
+    :type color_rgb: tuple[int, int, int], optional
+    :param alpha: Overlay blend strength (see :func:`blend_overlay_rgb`).
+    :type alpha: float, optional
+
+    :returns: RGB ``uint8`` image of the tinted NIR preview.
+    :rtype: numpy.ndarray
     """
     m = resize_mask_to_shape(rgb_mask_cropped, nir_crop_height, nir_crop_width)
     if nir_frame.ndim == 2:

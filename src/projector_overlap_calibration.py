@@ -18,7 +18,7 @@ import cv2 as cv
 
 @dataclass
 class CharucoLayout:
-    """Board geometry (OpenCV CharucoBoard)."""
+    """OpenCV ChArUco board geometry parameters."""
 
     squares_x: int = 16
     squares_y: int = 12
@@ -29,17 +29,25 @@ class CharucoLayout:
 
 @dataclass
 class OverlapCalibrationResult:
+    """Computed projector-to-camera overlap calibration outputs."""
+
+    #: Projector framebuffer size ``(width, height)`` used during calibration.
     projector_size: Tuple[int, int]  # (width, height)
+    #: Number of corner IDs that were jointly detected in projector/RGB/NIR.
     mutual_corner_count: int
-    """3×3 homography: projector pixel (x,y,1) → camera pixel."""
+    #: 3x3 homography mapping projector pixel ``(x, y, 1)`` to RGB camera pixel.
     proj_to_rgb_H: np.ndarray
+    #: 3x3 homography mapping projector pixel ``(x, y, 1)`` to NIR camera pixel.
     proj_to_nir_H: np.ndarray
-    """Axis-aligned GUI crops (left, right, top, bottom) on full sensor frames."""
+    #: Axis-aligned GUI crop dict for RGB full frame.
     crop1: Dict[str, int]
+    #: Axis-aligned GUI crop dict for NIR full frame.
     crop2: Dict[str, int]
-    """Projector-axis-aligned ROI (pixels) used for crops; corners in projector space."""
+    #: Projector ROI ``(x, y, w, h)`` used as common overlap area.
     proj_roi_xywh: Tuple[int, int, int, int]
+    #: RMS reprojection error (pixels) for projector->RGB homography.
     reproj_rms_rgb: float
+    #: RMS reprojection error (pixels) for projector->NIR homography.
     reproj_rms_nir: float
 
 
@@ -375,4 +383,5 @@ def compute_overlap_calibration(
 
 
 def homography_to_list(H: np.ndarray) -> List[List[float]]:
+    """Convert a 3x3 homography matrix to nested Python float lists."""
     return H.reshape(3, 3).astype(float).tolist()
