@@ -707,7 +707,8 @@ class CameraApp(QtWidgets.QWidget):
         self._projector_white_skip_initial_frames = 1
         self._projector_white_required_frames = 1
         self._projector_white_extend_ms = 80
-        self._debug_cycle_dump_enabled = True
+        # Debug cycle image dumping disabled by default.
+        self._debug_cycle_dump_enabled = False
         self._debug_cycle_dump_dir = os.path.join(self.output_dir, "debug_cycle")
         self._debug_cycle_idx = 0
         self._debug_active_idx = None
