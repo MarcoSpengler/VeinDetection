@@ -60,16 +60,18 @@ class TestProjectorOverlapCalibration(unittest.TestCase):
             rgb_frame = np.zeros((300, 400, 3), dtype=np.uint8)
             nir_frame = np.zeros((300, 400), dtype=np.uint8)
             result = poc.compute_overlap_calibration(
-                rgb_frame=rgb_frame,
-                nir_frame=nir_frame,
-                projector_width=1920,
-                projector_height=1080,
-                margin_px=0,
+                poc.OverlapCalibrationInputs(
+                    rgb_frame=rgb_frame,
+                    nir_frame=nir_frame,
+                    projector_width=1920,
+                    projector_height=1080,
+                    margin_px=0,
+                )
             )
 
         self.assertEqual(result.mutual_corner_count, 6)
-        self.assertTrue(np.allclose(result.proj_to_rgb_H, H_pr))
-        self.assertTrue(np.allclose(result.proj_to_nir_H, H_pn))
+        self.assertTrue(np.allclose(result.proj_to_rgb_homography, H_pr))
+        self.assertTrue(np.allclose(result.proj_to_nir_homography, H_pn))
         self.assertGreaterEqual(result.reproj_rms_rgb, 0.0)
         self.assertGreaterEqual(result.reproj_rms_nir, 0.0)
 
@@ -107,10 +109,12 @@ class TestProjectorOverlapCalibration(unittest.TestCase):
         ):
             with self.assertRaisesRegex(RuntimeError, "Kalibrierung nicht möglich"):
                 poc.compute_overlap_calibration(
-                    rgb_frame=np.zeros((120, 160), dtype=np.uint8),
-                    nir_frame=np.zeros((120, 160), dtype=np.uint8),
-                    projector_width=1280,
-                    projector_height=720,
+                    poc.OverlapCalibrationInputs(
+                        rgb_frame=np.zeros((120, 160), dtype=np.uint8),
+                        nir_frame=np.zeros((120, 160), dtype=np.uint8),
+                        projector_width=1280,
+                        projector_height=720,
+                    )
                 )
 
     def test_compute_overlap_calibration_raises_when_projector_map_too_small(self) -> None:
@@ -124,10 +128,12 @@ class TestProjectorOverlapCalibration(unittest.TestCase):
         ):
             with self.assertRaisesRegex(RuntimeError, "synthetische Muster nicht auswerten"):
                 poc.compute_overlap_calibration(
-                    rgb_frame=np.zeros((120, 160), dtype=np.uint8),
-                    nir_frame=np.zeros((120, 160), dtype=np.uint8),
-                    projector_width=1280,
-                    projector_height=720,
+                    poc.OverlapCalibrationInputs(
+                        rgb_frame=np.zeros((120, 160), dtype=np.uint8),
+                        nir_frame=np.zeros((120, 160), dtype=np.uint8),
+                        projector_width=1280,
+                        projector_height=720,
+                    )
                 )
 
     def test_compute_overlap_calibration_raises_when_charuco_missing_in_camera_frames(self) -> None:
@@ -147,10 +153,12 @@ class TestProjectorOverlapCalibration(unittest.TestCase):
         ):
             with self.assertRaisesRegex(RuntimeError, "Kalibrierung nicht möglich"):
                 poc.compute_overlap_calibration(
-                    rgb_frame=np.zeros((120, 160), dtype=np.uint8),
-                    nir_frame=np.zeros((120, 160), dtype=np.uint8),
-                    projector_width=1280,
-                    projector_height=720,
+                    poc.OverlapCalibrationInputs(
+                        rgb_frame=np.zeros((120, 160), dtype=np.uint8),
+                        nir_frame=np.zeros((120, 160), dtype=np.uint8),
+                        projector_width=1280,
+                        projector_height=720,
+                    )
                 )
 
     def test_compute_overlap_calibration_raises_when_homography_fails(self) -> None:
@@ -174,10 +182,12 @@ class TestProjectorOverlapCalibration(unittest.TestCase):
         ):
             with self.assertRaisesRegex(RuntimeError, "Homographie-Schätzung fehlgeschlagen"):
                 poc.compute_overlap_calibration(
-                    rgb_frame=np.zeros((120, 160), dtype=np.uint8),
-                    nir_frame=np.zeros((120, 160), dtype=np.uint8),
-                    projector_width=1280,
-                    projector_height=720,
+                    poc.OverlapCalibrationInputs(
+                        rgb_frame=np.zeros((120, 160), dtype=np.uint8),
+                        nir_frame=np.zeros((120, 160), dtype=np.uint8),
+                        projector_width=1280,
+                        projector_height=720,
+                    )
                 )
 
     def test_normalize_charuco_output_accepts_flat_shapes(self) -> None:

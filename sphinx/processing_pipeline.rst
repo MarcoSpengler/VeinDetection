@@ -12,6 +12,10 @@ In case cv2.cvtColor is used, note the GUI path uses RGB order for multichannel 
 Unless stated otherwise, all functions return a NumPy array in the shape of a cv2 image (= the shape of a camera frame).
 
 .. default-domain:: py
+.. autoclass:: processing_pipeline::PreprocessNirParams
+   :members:
+.. autoclass:: processing_pipeline::ProcessImagesParams
+   :members:
 .. autofunction:: processing_pipeline::process_images
 .. autofunction:: processing_pipeline::preprocess_nir
 .. autofunction:: processing_pipeline::refine_binary_vein_mask

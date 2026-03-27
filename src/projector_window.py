@@ -52,7 +52,7 @@ class ProjectorOverlayWindow(QtWidgets.QWidget):
         self.setLayout(self._layout)
         self.resize(1280, 720)
 
-    def resizeEvent(self, event) -> None:
+    def resizeEvent(self, event) -> None:  # pylint: disable=invalid-name
         """
         When the owner is in startup-banner mode, rebuild the banner to match the new size.
         """
@@ -128,7 +128,7 @@ class ProjectorOverlayWindow(QtWidgets.QWidget):
         self._label.clear()
         self.set_left_margin_px(left_margin_px)
 
-    def closeEvent(self, event) -> None:
+    def closeEvent(self, event) -> None:  # pylint: disable=invalid-name
         """
         Notify owner callback before accepting close event.
 
@@ -169,6 +169,59 @@ def build_white_roi_frame(width: int, height: int, roi_xywh=None) -> np.ndarray:
     return rgb
 
 
+def _draw_countdown_warning_line(
+    rgb: np.ndarray,
+    w: int,
+    h: int,
+    warning_text: str,
+) -> None:
+    font_warn = cv.FONT_HERSHEY_SIMPLEX
+    margin = max(24, min(w, h) // 40)
+    max_tw = w - 2 * margin
+    thick_w = max(2, min(w, h) // 350)
+    scale_warn = min(w, h) / 160.0
+    for _ in range(40):
+        tw, th = cv.getTextSize(warning_text, font_warn, scale_warn, thick_w)[0]
+        if tw <= max_tw:
+            break
+        scale_warn *= 0.88
+    else:
+        scale_warn = max(0.6, scale_warn)
+    tw, th = cv.getTextSize(warning_text, font_warn, scale_warn, thick_w)[0]
+    x_warn = (w - tw) // 2
+    y_warn = max(th + margin, h // 4 + th // 2)
+    cv.putText(
+        rgb,
+        warning_text,
+        (x_warn, y_warn),
+        font_warn,
+        scale_warn,
+        (255, 255, 255),
+        thick_w,
+        cv.LINE_AA,
+    )
+
+
+def _draw_countdown_digit(rgb: np.ndarray, w: int, h: int, value: int) -> None:
+    count = str(max(0, int(value)))
+    font_num = cv.FONT_HERSHEY_DUPLEX
+    scale_num = max(2.0, min(w, h) / 220.0)
+    thick_n = 5
+    (nw, nh), _ = cv.getTextSize(count, font_num, scale_num, thick_n)
+    x_num = (w - nw) // 2
+    y_num = h // 2 + nh // 2
+    cv.putText(
+        rgb,
+        count,
+        (x_num, y_num),
+        font_num,
+        scale_num,
+        (255, 255, 255),
+        thick_n,
+        cv.LINE_AA,
+    )
+
+
 def build_countdown_frame(width: int, height: int, value: int, warning_text: str) -> np.ndarray:
     """
     Build RGB countdown image with warning text for projector initialization.
@@ -181,54 +234,92 @@ def build_countdown_frame(width: int, height: int, value: int, warning_text: str
     h = max(1, int(height))
     w = max(1, int(width))
     rgb = np.zeros((h, w, 3), dtype=np.uint8)
-    count = str(max(0, int(value)))
-    font_warn = cv.FONT_HERSHEY_SIMPLEX
-    font_num = cv.FONT_HERSHEY_DUPLEX
-    margin = max(24, min(w, h) // 40)
-    max_tw = w - 2 * margin
-    thick_w = max(2, min(w, h) // 350)
-
-    scale_warn = min(w, h) / 160.0
-    for _ in range(40):
-        tw, th = cv.getTextSize(warning_text, font_warn, scale_warn, thick_w)[0]
-        if tw <= max_tw:
-            break
-        scale_warn *= 0.88
-    else:
-        scale_warn = max(0.6, scale_warn)
-    tw, th = cv.getTextSize(warning_text, font_warn, scale_warn, thick_w)[0]
-    x_warn = (w - tw) // 2
-    # Baseline so the line sits in the upper third, horizontally centered
-    y_warn = max(th + margin, h // 4 + th // 2)
-
-    cv.putText(
-        rgb,
-        warning_text,
-        (x_warn, y_warn),
-        font_warn,
-        scale_warn,
-        (255, 255, 255),
-        thick_w,
-        cv.LINE_AA,
-    )
-
-    scale_num = max(2.0, min(w, h) / 220.0)
-    thick_n = 5
-    (nw, nh), _ = cv.getTextSize(count, font_num, scale_num, thick_n)
-    x_num = (w - nw) // 2
-    y_num = h // 2 + nh // 2
-
-    cv.putText(
-        rgb,
-        count,
-        (x_num, y_num),
-        font_num,
-        scale_num,
-        (255, 255, 255),
-        thick_n,
-        cv.LINE_AA,
-    )
+    _draw_countdown_warning_line(rgb, w, h, warning_text)
+    _draw_countdown_digit(rgb, w, h, value)
     return rgb
+
+
+def _banner_best_text_scale(
+    text: str,
+    font: int,
+    *,
+    w: int,
+    h: int,
+    max_tw: int,
+    thick: int,
+) -> float:
+    lo, hi = 0.4, min(w, h) / 28.0
+    best = lo
+    for _ in range(28):
+        mid = (lo + hi) / 2.0
+        tw, _ = cv.getTextSize(text, font, mid, thick)[0]
+        if tw <= max_tw:
+            best = mid
+            lo = mid
+        else:
+            hi = mid
+    return best
+
+
+def _banner_draw_two_lines(  # pylint: disable=too-many-locals
+    rgb: np.ndarray,
+    *,
+    w: int,
+    h: int,
+    primary: str,
+    secondary: str,
+    font: int,
+    max_tw: int,
+) -> None:
+    thick_p = max(2, min(w, h) // 400)
+    scale_p = _banner_best_text_scale(
+        primary, font, w=w, h=h, max_tw=max_tw, thick=thick_p
+    )
+    (tw, th), bl = cv.getTextSize(primary, font, scale_p, thick_p)
+    thick_s = max(1, min(w, h) // 500)
+    scale_s = min(
+        _banner_best_text_scale(
+            secondary, font, w=w, h=h, max_tw=max_tw, thick=thick_s
+        ),
+        scale_p * 0.55,
+    )
+    (tw2, th2), bl2 = cv.getTextSize(secondary, font, scale_s, thick_s)
+    gap = max(16, h // 28)
+    total = th + bl + gap + th2 + bl2
+    y_base1 = h // 2 - total // 2 + th
+    x0 = (w - tw) // 2
+    cv.putText(rgb, primary, (x0, y_base1), font, scale_p, (255, 255, 255), thick_p, cv.LINE_AA)
+    x1 = (w - tw2) // 2
+    y_base2 = y_base1 + bl + gap + th2
+    cv.putText(
+        rgb,
+        secondary,
+        (x1, y_base2),
+        font,
+        scale_s,
+        (220, 220, 220),
+        thick_s,
+        cv.LINE_AA,
+    )
+
+
+def _banner_draw_single_line(
+    rgb: np.ndarray,
+    *,
+    w: int,
+    h: int,
+    primary: str,
+    font: int,
+    max_tw: int,
+) -> None:
+    thick_p = max(2, min(w, h) // 400)
+    scale_p = _banner_best_text_scale(
+        primary, font, w=w, h=h, max_tw=max_tw, thick=thick_p
+    )
+    (tw, th), _ = cv.getTextSize(primary, font, scale_p, thick_p)
+    y_base1 = h // 2 + th // 2
+    x0 = (w - tw) // 2
+    cv.putText(rgb, primary, (x0, y_base1), font, scale_p, (255, 255, 255), thick_p, cv.LINE_AA)
 
 
 def build_projector_banner_frame(
@@ -246,48 +337,10 @@ def build_projector_banner_frame(
     font = cv.FONT_HERSHEY_SIMPLEX
     margin = max(24, min(w, h) // 40)
     max_tw = w - 2 * margin
-
-    def best_scale(text: str, thick: int) -> float:
-        lo, hi = 0.4, min(w, h) / 28.0
-        best = lo
-        for _ in range(28):
-            mid = (lo + hi) / 2.0
-            tw, _ = cv.getTextSize(text, font, mid, thick)[0]
-            if tw <= max_tw:
-                best = mid
-                lo = mid
-            else:
-                hi = mid
-        return best
-
-    thick_p = max(2, min(w, h) // 400)
-    scale_p = best_scale(primary, thick_p)
-    (tw, th), bl = cv.getTextSize(primary, font, scale_p, thick_p)
-
     if secondary:
-        thick_s = max(1, min(w, h) // 500)
-        scale_s = min(best_scale(secondary, thick_s), scale_p * 0.55)
-        (tw2, th2), bl2 = cv.getTextSize(secondary, font, scale_s, thick_s)
-        gap = max(16, h // 28)
-        total = th + bl + gap + th2 + bl2
-        y_base1 = h // 2 - total // 2 + th
-    else:
-        tw2 = th2 = bl2 = 0
-        y_base1 = h // 2 + th // 2
-
-    x0 = (w - tw) // 2
-    cv.putText(rgb, primary, (x0, y_base1), font, scale_p, (255, 255, 255), thick_p, cv.LINE_AA)
-    if secondary:
-        x1 = (w - tw2) // 2
-        y_base2 = y_base1 + bl + gap + th2
-        cv.putText(
-            rgb,
-            secondary,
-            (x1, y_base2),
-            font,
-            scale_s,
-            (220, 220, 220),
-            thick_s,
-            cv.LINE_AA,
+        _banner_draw_two_lines(
+            rgb, w=w, h=h, primary=primary, secondary=secondary, font=font, max_tw=max_tw
         )
+    else:
+        _banner_draw_single_line(rgb, w=w, h=h, primary=primary, font=font, max_tw=max_tw)
     return rgb

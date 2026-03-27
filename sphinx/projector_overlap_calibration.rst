@@ -12,6 +12,8 @@ with a common aspect ratio that cover the mutual projector ROI.
    :members:
 .. autoclass:: projector_overlap_calibration::OverlapCalibrationResult
    :members:
+.. autoclass:: projector_overlap_calibration::OverlapCalibrationInputs
+   :members:
 .. autofunction:: projector_overlap_calibration::build_charuco_board_image
 .. autofunction:: projector_overlap_calibration::build_projector_corner_map
 .. autofunction:: projector_overlap_calibration::compute_overlap_calibration

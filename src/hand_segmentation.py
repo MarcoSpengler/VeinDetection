@@ -36,6 +36,22 @@ class HandSegmentationResult:
     mask: np.ndarray  # uint8, 0 / 255
 
 
+@dataclass
+class HandSegmentationParams:
+    """Tuning knobs for :func:`segment_hand_from_background`.
+
+    :ivar diff_threshold: Threshold on the blurred absolute difference (clamped to ``1…254``).
+    :ivar blur_ksize: Gaussian kernel size (odd, at least ``3``).
+    :ivar min_area_ratio: Minimum contour area as a fraction of image pixels.
+    :ivar max_area_ratio: Maximum contour area as a fraction of image pixels.
+    """
+
+    diff_threshold: int = 25
+    blur_ksize: int = 5
+    min_area_ratio: float = 0.003
+    max_area_ratio: float = 0.92
+
+
 def _require_cv2() -> None:
     """Raise ImportError if OpenCV was not imported."""
     if cv2 is None:
@@ -106,30 +122,21 @@ def _largest_plausible_blob(
 def segment_hand_from_background(
         frame: np.ndarray,
         background: np.ndarray,
-        diff_threshold: int = 25,
-        blur_ksize: int = 5,
-        min_area_ratio: float = 0.003,
-        max_area_ratio: float = 0.92,
+        params: HandSegmentationParams | None = None,
 ) -> HandSegmentationResult:
     """Segment foreground vs a stored empty-scene background (RGB path).
 
     Converts ``frame`` and ``background`` to grayscale, computes absolute
     difference, Gaussian blur, threshold, morphology (open/close), then keeps
     the largest contour whose area lies between ``min_area_ratio`` and
-    ``max_area_ratio`` of the image.
+    ``max_area_ratio`` of the image (see :class:`HandSegmentationParams`).
 
     :param frame: Current frame (grayscale or RGB).
     :type frame: numpy.ndarray
     :param background: Reference background of the same spatial size as ``frame``.
     :type background: numpy.ndarray
-    :param diff_threshold: Threshold on the blurred absolute difference (clamped to ``1…254``).
-    :type diff_threshold: int, optional
-    :param blur_ksize: Gaussian kernel size (odd, at least ``3``).
-    :type blur_ksize: int, optional
-    :param min_area_ratio: Minimum contour area as a fraction of image pixels.
-    :type min_area_ratio: float, optional
-    :param max_area_ratio: Maximum contour area as a fraction of image pixels.
-    :type max_area_ratio: float, optional
+    :param params: Segmentation tuning; defaults used when ``None``.
+    :type params: HandSegmentationParams, optional
 
     :returns: Filled binary mask and contour for the selected blob.
     :rtype: HandSegmentationResult
@@ -137,20 +144,21 @@ def segment_hand_from_background(
     :raises ValueError: If ``frame`` and ``background`` differ in height/width.
     """
     _require_cv2()
+    p = params or HandSegmentationParams()
     if frame.shape[:2] != background.shape[:2]:
         raise ValueError("frame and background must have the same height and width")
     gf = _to_gray_u8(frame)
     gb = _to_gray_u8(background)
     diff = cv2.absdiff(gf, gb)
-    k = max(3, blur_ksize | 1)
+    k = max(3, p.blur_ksize | 1)
     diff = cv2.GaussianBlur(diff, (k, k), 0)
     _, binary = cv2.threshold(
-        diff, int(np.clip(diff_threshold, 1, 254)), 255, cv2.THRESH_BINARY
+        diff, int(np.clip(p.diff_threshold, 1, 254)), 255, cv2.THRESH_BINARY
     )
     kernel = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (5, 5))
     opened = cv2.morphologyEx(binary, cv2.MORPH_OPEN, kernel, iterations=2)
     closed = cv2.morphologyEx(opened, cv2.MORPH_CLOSE, kernel, iterations=2)
-    return _largest_plausible_blob(closed, min_area_ratio, max_area_ratio)
+    return _largest_plausible_blob(closed, p.min_area_ratio, p.max_area_ratio)
 
 
 def blend_overlay_rgb(

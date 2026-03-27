@@ -11,13 +11,14 @@ from PyQt5 import QtWidgets, QtGui, QtCore
 # Custom camera worker handling acquisition in a separate thread
 from camera_worker import CameraWorker
 from projector_overlap_calibration import (
+    OverlapCalibrationInputs,
+    build_charuco_board_image,
     compute_overlap_calibration,
     homography_to_list,
-    build_charuco_board_image,
 )
 from gui_persistent_config import config_file_path, load_gui_config, save_gui_config
 from hand_segmentation import blend_overlay_rgb
-from processing_pipeline import process_images
+from processing_pipeline import ProcessImagesParams, process_images
 from initialization_controller import InitializationController
 from nir_pipeline_controller import NirPipelineController
 from projector_controller import ProjectorController
@@ -56,7 +57,9 @@ class NirPipelineWorker(QtCore.QObject):
     @QtCore.pyqtSlot(np.ndarray, np.ndarray, object)
     def run(self, nir_u8: np.ndarray, mask: np.ndarray, kwargs: dict):
         try:
-            vein_mask = process_images(nir_u8, mask, **kwargs)
+            vein_mask = process_images(
+                nir_u8, mask, ProcessImagesParams.from_mapping(kwargs)
+            )
             vis = _nir_preview_with_mask_overlay(nir_u8, vein_mask)
             self.preview_ready.emit(np.ascontiguousarray(vis))
             self.vein_mask_ready.emit(np.ascontiguousarray(vein_mask.astype(np.float32)))
@@ -619,7 +622,7 @@ class CameraApp(QtWidgets.QWidget):
             cam=self.cam1,
             cam_id=self.cam_id1,
             parent=None,
-            dir=path1,
+            output_dir=path1,
             config=self._cam_worker_config1,
         )
 
@@ -627,7 +630,7 @@ class CameraApp(QtWidgets.QWidget):
             cam=self.cam2,
             cam_id=self.cam_id2,
             parent=None,
-            dir=path2,
+            output_dir=path2,
             config=self._cam_worker_config2,
         )
         self.cam_thread1.set_record_crop(self._crop1)
@@ -1512,10 +1515,12 @@ class CameraApp(QtWidgets.QWidget):
             if self._last_frame_rgb is None or self._last_frame_nir is None:
                 raise RuntimeError("Keine vollständigen Kamerabilder — kurz warten und erneut versuchen.")
             res = compute_overlap_calibration(
-                np.ascontiguousarray(self._last_frame_rgb),
-                np.ascontiguousarray(self._last_frame_nir),
-                pw,
-                ph,
+                OverlapCalibrationInputs(
+                    rgb_frame=np.ascontiguousarray(self._last_frame_rgb),
+                    nir_frame=np.ascontiguousarray(self._last_frame_nir),
+                    projector_width=pw,
+                    projector_height=ph,
+                )
             )
             self._crop1.update(res.crop1)
             self._crop2.update(res.crop2)
@@ -1524,8 +1529,8 @@ class CameraApp(QtWidgets.QWidget):
             self._on_seg_params_changed()
             self._overlap_homographies = {
                 "projector_wh": [pw, ph],
-                "proj_to_rgb": homography_to_list(res.proj_to_rgb_H),
-                "proj_to_nir": homography_to_list(res.proj_to_nir_H),
+                "proj_to_rgb": homography_to_list(res.proj_to_rgb_homography),
+                "proj_to_nir": homography_to_list(res.proj_to_nir_homography),
                 "mutual_corners": res.mutual_corner_count,
                 "reproj_rms_rgb": res.reproj_rms_rgb,
                 "reproj_rms_nir": res.reproj_rms_nir,

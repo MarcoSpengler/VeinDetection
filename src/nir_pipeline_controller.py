@@ -12,7 +12,7 @@ import numpy as np
 from PyQt5 import QtCore
 
 from camera_calibration import CropRect, apply_crop
-from hand_segmentation import segment_hand_from_background
+from hand_segmentation import HandSegmentationParams, segment_hand_from_background
 
 
 class NirPipelineController:
@@ -67,7 +67,9 @@ class NirPipelineController:
         seg = segment_hand_from_background(
             np.ascontiguousarray(rgb_src),
             np.ascontiguousarray(self.app._bg_rgb),
-            diff_threshold=int(self.app.bg_diff_spin.value()),
+            HandSegmentationParams(
+                diff_threshold=int(self.app.bg_diff_spin.value()),
+            ),
         )
         crop_rect = CropRect.from_dict(self.app._crop1)
         rgb_mask_cropped, _ = apply_crop(seg.mask, crop_rect)

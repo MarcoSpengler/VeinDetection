@@ -1,0 +1,13 @@
+strictness: high
+
+pylint:
+  disable:
+    - c-extension-no-member
+    - protected-access
+    - line-too-long
+    - broad-exception-caught
+    - too-many-arguments
+
+pycodestyle:
+  disable:
+    - E501

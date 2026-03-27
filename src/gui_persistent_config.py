@@ -249,14 +249,12 @@ def _merge(base: dict, patch: dict) -> None:
             base[k] = v
 
 
-def _sanitize_gui_config(c: dict) -> None:
-    """
-    Ensure merged config matches expected shapes so :class:`camera_app.CameraApp`
-    cannot crash on ``int(...)``, ``.items()``, or deep copies of camera blocks.
+_SANITIZE_SKIP_KEYS = frozenset(
+    {"crop1", "crop2", "cam1", "cam2", "overlap_homographies", "record_format"}
+)
 
-    Mutates ``c`` in place.
-    """
-    d = DEFAULT_GUI_CONFIG
+
+def _sanitize_crops_from_defaults(c: dict, d: dict) -> None:
     for name in ("crop1", "crop2"):
         sub = c.get(name)
         if not isinstance(sub, dict):
@@ -268,6 +266,9 @@ def _sanitize_gui_config(c: dict) -> None:
                 sub[side] = int(raw)
             except (TypeError, ValueError):
                 sub[side] = int(d[name][side])
+
+
+def _sanitize_cam_blocks_from_defaults(c: dict, d: dict) -> None:
     for name in ("cam1", "cam2"):
         sub = c.get(name)
         if not isinstance(sub, dict):
@@ -276,31 +277,58 @@ def _sanitize_gui_config(c: dict) -> None:
         for ck, dv in d[name].items():
             if ck not in sub or sub[ck] is None:
                 sub[ck] = deepcopy(dv) if isinstance(dv, (dict, list)) else dv
+
+
+def _sanitize_overlap_homographies(c: dict) -> None:
     ov = c.get("overlap_homographies")
     if ov is not None and not isinstance(ov, dict):
         c["overlap_homographies"] = None
 
+
+def _sanitize_record_format(c: dict, d: dict) -> None:
     rf = c.get("record_format")
     if not isinstance(rf, str) or not rf.strip():
         c["record_format"] = d["record_format"]
     else:
         c["record_format"] = rf.strip()
 
+
+def _coerce_scalar_from_default(c: dict, k: str, dv) -> None:
+    # bool before int: bool is a subclass of int in Python.
+    if isinstance(dv, bool):
+        c[k] = bool(c.get(k, dv))
+    elif isinstance(dv, int):
+        try:
+            c[k] = int(c.get(k, dv))
+        except (TypeError, ValueError):
+            c[k] = dv
+    elif isinstance(dv, float):
+        try:
+            c[k] = float(c.get(k, dv))
+        except (TypeError, ValueError):
+            c[k] = dv
+
+
+def _sanitize_scalar_keys_from_defaults(c: dict, d: dict) -> None:
     for k, dv in d.items():
-        if k in ("crop1", "crop2", "cam1", "cam2", "overlap_homographies", "record_format"):
+        if k in _SANITIZE_SKIP_KEYS:
             continue
-        if type(dv) is int:
-            try:
-                c[k] = int(c.get(k, dv))
-            except (TypeError, ValueError):
-                c[k] = dv
-        elif type(dv) is float:
-            try:
-                c[k] = float(c.get(k, dv))
-            except (TypeError, ValueError):
-                c[k] = dv
-        elif type(dv) is bool:
-            c[k] = bool(c.get(k, dv))
+        _coerce_scalar_from_default(c, k, dv)
+
+
+def _sanitize_gui_config(c: dict) -> None:
+    """
+    Ensure merged config matches expected shapes so :class:`camera_app.CameraApp`
+    cannot crash on ``int(...)``, ``.items()``, or deep copies of camera blocks.
+
+    Mutates ``c`` in place.
+    """
+    d = DEFAULT_GUI_CONFIG
+    _sanitize_crops_from_defaults(c, d)
+    _sanitize_cam_blocks_from_defaults(c, d)
+    _sanitize_overlap_homographies(c)
+    _sanitize_record_format(c, d)
+    _sanitize_scalar_keys_from_defaults(c, d)
 
 
 def _config_file_to_read() -> Path | None:

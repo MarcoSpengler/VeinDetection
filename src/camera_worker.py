@@ -1,8 +1,9 @@
 from collections import deque
 import os
+import time
+
 import numpy as np
 from PyQt5.QtCore import QObject, QThread, QTimer, pyqtSignal, pyqtSlot, Qt
-import time
 
 try:
     from PIL import Image
@@ -98,7 +99,7 @@ def _rotate_frame_180(img: np.ndarray) -> np.ndarray:
     return np.rot90(img, 2)
 
 
-class CameraWorker(QObject):
+class CameraWorker(QObject):  # pylint: disable=too-many-instance-attributes
     """
     Worker object for one camera.
 
@@ -128,7 +129,9 @@ class CameraWorker(QObject):
     _sig_init = pyqtSignal()
     _sig_shutdown = pyqtSignal()
 
-    def __init__(self, cam, cam_id: int, parent=None, dir=None, config=None):
+    def __init__(  # pylint: disable=too-many-arguments
+        self, cam, cam_id: int, *, parent=None, output_dir=None, config=None
+    ):
         """
         Initialize the worker for one camera.
 
@@ -140,7 +143,7 @@ class CameraWorker(QObject):
             Camera identifier.
         parent : QObject, optional
             Optional Qt parent object.
-        dir : str, optional
+        output_dir : str, optional
             Output directory for recording.
         config : dict, optional
             Camera configuration parameters such as fps, exposure and gain.
@@ -149,9 +152,8 @@ class CameraWorker(QObject):
 
         self.cam = cam
         self.cam_id = cam_id
-        self.dir = dir
         self.config = config
-        self._record_dir = dir
+        self._record_dir = output_dir
         self._record_ext = "raw"
         self._frame_count = 0
         self._record_crop = {"left": 0, "right": 0, "top": 0, "bottom": 0}
@@ -231,9 +233,9 @@ class CameraWorker(QObject):
                 self._cb_ref = self._sdk_callback
 
             # Ensure the output directory exists and capture current contents
-            if self.dir:
-                os.makedirs(self.dir, exist_ok=True)
-                before = set(os.listdir(self.dir))
+            if self._record_dir:
+                os.makedirs(self._record_dir, exist_ok=True)
+                before = set(os.listdir(self._record_dir))
             else:
                 before = set()
 
@@ -244,12 +246,12 @@ class CameraWorker(QObject):
             self.cam.stop_recording()
 
             # Remove any files created during the dummy recording
-            if self.dir:
-                after = set(os.listdir(self.dir))
+            if self._record_dir:
+                after = set(os.listdir(self._record_dir))
                 created = sorted(after - before)
                 for fname in created:
                     try:
-                        os.remove(os.path.join(self.dir, fname))
+                        os.remove(os.path.join(self._record_dir, fname))
                     except Exception:
                         pass
 
@@ -297,7 +299,7 @@ class CameraWorker(QObject):
     # ------------------------------------------------------------------
     # SDK callback
     # ------------------------------------------------------------------
-    def _sdk_callback(self, data, size, _ts, _flags):
+    def _sdk_callback(self, data, _size, _ts, _flags):
         """
         Callback function invoked by the camera SDK when a frame arrives.
 
@@ -306,7 +308,7 @@ class CameraWorker(QObject):
         data :
             Raw image buffer.
         size :
-            Buffer size.
+            Buffer size (unused; kept for SDK callback signature).
         ts :
             Timestamp from the SDK.
         flags :

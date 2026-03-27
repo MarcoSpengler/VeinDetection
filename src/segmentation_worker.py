@@ -15,7 +15,12 @@ import numpy as np
 from PyQt5.QtCore import QObject, QMutex, QMutexLocker, QTimer, pyqtSignal, pyqtSlot
 
 from camera_calibration import CropRect, apply_crop
-from hand_segmentation import blend_overlay_rgb, mask_preview_rgb, segment_hand_from_background
+from hand_segmentation import (
+    HandSegmentationParams,
+    blend_overlay_rgb,
+    mask_preview_rgb,
+    segment_hand_from_background,
+)
 
 
 class HandSegmentationWorker(QObject):
@@ -106,7 +111,9 @@ class HandSegmentationWorker(QObject):
         rgb_mask_cropped: Optional[np.ndarray] = None
         if bg is not None and bg.shape[:2] == frame.shape[:2]:
             seg = segment_hand_from_background(
-                frame, bg, diff_threshold=diff_threshold
+                frame,
+                bg,
+                HandSegmentationParams(diff_threshold=diff_threshold),
             )
             fr, _ = apply_crop(frame, crop_rect)
             rgb_mask_cropped, _ = apply_crop(seg.mask, crop_rect)
