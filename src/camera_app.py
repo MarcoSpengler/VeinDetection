@@ -173,7 +173,7 @@ class CameraApp(QtWidgets.QWidget):
         self.label_nir_raw.setAlignment(QtCore.Qt.AlignCenter)
         self.label_nir_raw.setToolTip("NIR unverarbeitet (Cam 2)")
 
-        self.caption_nir_raw = QtWidgets.QLabel("Infrarot (Rohbild)")
+        self.caption_nir_raw = QtWidgets.QLabel("Infrarotbild")
         self.caption_nir_raw.setStyleSheet(_caption_style)
         self.caption_nir_raw.setAlignment(QtCore.Qt.AlignHCenter)
 
