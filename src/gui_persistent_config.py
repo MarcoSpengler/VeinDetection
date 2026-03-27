@@ -14,8 +14,11 @@ keys added in code still get defaults when absent from the file.
 from __future__ import annotations
 
 import json
+import logging
 from copy import deepcopy
 from pathlib import Path
+
+_log = logging.getLogger("vein.config")
 
 _PROJECT_ROOT = Path(__file__).resolve().parent.parent
 
@@ -331,6 +334,7 @@ def load_gui_config() -> dict:
     c = deepcopy(DEFAULT_GUI_CONFIG)
     path = _config_file_to_read()
     if path is None:
+        _log.info("load_gui_config: no file at %s or %s, using defaults", CONFIG_PATH, CONFIG_PATH_TYPO)
         return c
     try:
         with open(path, encoding="utf-8") as f:
@@ -350,11 +354,12 @@ def load_gui_config() -> dict:
                     }.get(legacy, 0)
         _sanitize_gui_config(c)
     except (json.JSONDecodeError, OSError) as e:
-        print(f"[GUI config] load failed ({path}): {e}")
+        _log.warning("load_gui_config failed (%s): %s", path, e)
         return deepcopy(DEFAULT_GUI_CONFIG)
     except Exception as e:
-        print(f"[GUI config] invalid or incomplete settings ({path}): {e}")
+        _log.warning("load_gui_config invalid or incomplete (%s): %s", path, e)
         return deepcopy(DEFAULT_GUI_CONFIG)
+    _log.info("load_gui_config: loaded and sanitized %s", path)
     return c
 
 

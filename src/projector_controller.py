@@ -6,12 +6,15 @@ and displaying the latest projected vein mask frame.
 
 from __future__ import annotations
 
+import logging
 import time
 
 import numpy as np
 from PyQt5 import QtCore
 
 from projector_window import ProjectorOverlayWindow, build_white_roi_frame
+
+_log = logging.getLogger("vein.projector")
 
 
 class ProjectorController:
@@ -49,6 +52,12 @@ class ProjectorController:
         :param checked: Toggle state from the GUI button.
         :type checked: bool
         """
+        _log.info(
+            "on_projector_toggled checked=%s banner=%s win=%s",
+            checked,
+            getattr(self.app, "_projector_startup_banner_active", False),
+            self.app._projector_window is not None,
+        )
         if checked:
             if self.app._projector_window is None:
                 w = ProjectorOverlayWindow()

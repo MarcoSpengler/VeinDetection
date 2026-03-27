@@ -1,5 +1,6 @@
 # flake8: noqa
 import copy
+import logging
 import os
 import numpy as np
 import cv2 as cv
@@ -22,6 +23,8 @@ from nir_pipeline_controller import NirPipelineController
 from projector_controller import ProjectorController
 from segmentation_worker import HandSegmentationWorker
 from projector_window import _numpy_to_qimage, build_projector_banner_frame
+
+_log = logging.getLogger("vein.camera_app")
 
 #TODO: docstrings für eigene funktionen
 
@@ -85,8 +88,10 @@ class CameraApp(QtWidgets.QWidget):
             Optional Qt parent widget.
         """
         super().__init__(parent)
+        _log.info("CameraApp.__init__: start")
 
         self._gui_cfg = load_gui_config()
+        _log.info("CameraApp.__init__: gui config loaded (overlap=%s)", type(self._gui_cfg.get("overlap_homographies")).__name__)
         self._projector_screen_index = int(self._gui_cfg["projector_screen_index"])
         self._cam_worker_config1 = copy.deepcopy(self._gui_cfg["cam1"])
         self._cam_worker_config2 = copy.deepcopy(self._gui_cfg["cam2"])
@@ -471,6 +476,7 @@ class CameraApp(QtWidgets.QWidget):
         self.setLayout(main_layout)
 
         self._hide_internal_tuning_widgets()
+        _log.info("CameraApp.__init__: main layout + hidden tuning widgets OK")
 
         # ------------------------------------------------------------------
         # Camera manager and camera initialization
@@ -522,6 +528,7 @@ class CameraApp(QtWidgets.QWidget):
         )
         self.cam_thread1.set_record_crop(self._crop1)
         self.cam_thread2.set_record_crop(self._crop2)
+        _log.info("CameraApp.__init__: camera workers created")
 
         # ------------------------------------------------------------------
         # Hand segmentation + preview blending (image processing pipeline thread)
@@ -540,6 +547,7 @@ class CameraApp(QtWidgets.QWidget):
             self._on_seg_error, QtCore.Qt.QueuedConnection
         )
         self._seg_thread.start()
+        _log.info("CameraApp.__init__: segmentation thread started")
 
         # NIR vein pipeline (Frangi, etc.) off the GUI thread — avoids freezes / crashes from blocking the event loop
         self._nir_pipeline_busy = False
@@ -591,6 +599,7 @@ class CameraApp(QtWidgets.QWidget):
             self._nir_pipeline_worker.run, QtCore.Qt.QueuedConnection
         )
         self._nir_pipeline_thread.start()
+        _log.info("CameraApp.__init__: NIR pipeline thread started")
 
         # Set base file path and format for saving frames
         self._apply_record_format()
@@ -617,6 +626,7 @@ class CameraApp(QtWidgets.QWidget):
         self._update_main_flow_ui()
         QtCore.QTimer.singleShot(0, self.start_stream)
         QtCore.QTimer.singleShot(900, self._ensure_projector_on_and_sync_flow)
+        _log.info("CameraApp.__init__: done (timers: stream t+0ms, projector t+900ms)")
 
     def _hide_internal_tuning_widgets(self) -> None:
         """Keep JSON-driven controls in memory for pipeline/save; no visible UI for them."""
@@ -646,6 +656,13 @@ class CameraApp(QtWidgets.QWidget):
             return
         w = max(1, int(self._projector_window.width()))
         h = max(1, int(self._projector_window.height()))
+        _log.info(
+            "startup banner: %dx%d reg=%s bg=%s",
+            w,
+            h,
+            self._has_overlap_registration(),
+            self._bg_rgb is not None,
+        )
         if not self._has_overlap_registration():
             rgb = build_projector_banner_frame(w, h, "BILDREGISTRIERUNG", "ERFORDERLICH")
         elif self._bg_rgb is None:
@@ -677,12 +694,18 @@ class CameraApp(QtWidgets.QWidget):
         self._refresh_bg_status()
 
     def _ensure_projector_on_and_sync_flow(self) -> None:
+        _log.info(
+            "ensure_projector_on_and_sync_flow: proj_checked=%s banner=%s",
+            self.projector_overlay_button.isChecked(),
+            self._projector_startup_banner_active,
+        )
         self._update_main_flow_ui()
         if not self.projector_overlay_button.isChecked():
             self.projector_overlay_button.setChecked(True)
         elif self._projector_startup_banner_active:
             self._projector_cycle_timer.stop()
             self._refresh_projector_startup_banner()
+        _log.info("ensure_projector_on_and_sync_flow: done")
 
     def _on_initialize_clicked(self):
         if self._initialization_in_progress:
@@ -904,6 +927,7 @@ class CameraApp(QtWidgets.QWidget):
         Camera 2 is started with a short delay to reduce initialization
         conflicts or hardware load peaks.
         """
+        _log.info("start_stream: cam1 live now, cam2 in 300ms")
         self.cam_thread1.start_live()
         QtCore.QTimer.singleShot(300, self.cam_thread2.start_live)
 
