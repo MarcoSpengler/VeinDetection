@@ -26,8 +26,9 @@ from projector_window import _numpy_to_qimage, build_projector_banner_frame
 
 # Stagger second camera live start after the first (USB bandwidth / IDS SDK stability on Windows).
 _CAM2_START_LIVE_DELAY_MS = 1000
-# Brief pauses around IDS ``get_cam`` / open (enumeration → open, then open → open) to reduce GC_ERR_ACCESS.
-_CAM_OPEN_SETTLE_S = 0.4
+# After ``get_cam_count``, wait before ``get_cam`` / ``IFOpenDevice`` (reduces GC_ERR_ACCESS on Windows).
+_CAM_OPEN_SETTLE_MS = 1500
+# Short pause between opening the first and second device.
 _CAM_OPEN_STAGGER_S = 0.5
 
 #TODO: docstrings für eigene funktionen
@@ -494,7 +495,7 @@ class CameraApp(QtWidgets.QWidget):
         if cam_count < 2:
             raise RuntimeError("Two cameras are required.")
 
-        time.sleep(_CAM_OPEN_SETTLE_S)
+        time.sleep(_CAM_OPEN_SETTLE_MS / 1000.0)
         self.cam1 = self.cam_manager.get_cam(self.cam_id1)
         time.sleep(_CAM_OPEN_STAGGER_S)
         self.cam2 = self.cam_manager.get_cam(self.cam_id2)
