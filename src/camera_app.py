@@ -49,17 +49,17 @@ def overlap_registration_valid(ov) -> bool:
     """
     if not isinstance(ov, dict):
         return False
-    for key in ("proj_to_rgb", "proj_to_nir"):
-        m = ov.get(key)
-        if m is None:
-            return False
-        try:
+    try:
+        for key in ("proj_to_rgb", "proj_to_nir"):
+            m = ov.get(key)
+            if m is None:
+                return False
             a = np.asarray(m, dtype=np.float64).reshape(3, 3)
             if not np.isfinite(a).all():
                 return False
-        except (ValueError, TypeError):
-            return False
-    return True
+        return True
+    except Exception:
+        return False
 
 
 class NirPipelineWorker(QtCore.QObject):
@@ -717,9 +717,13 @@ class CameraApp(QtWidgets.QWidget):
             crop_container=self.crop_container,
             save_settings_button=self.save_settings_button,
         )
-        # Live-Kameras sofort; Leerbild + Freigabe der Erkennung nur nach „Initialisieren“.
-        QtCore.QTimer.singleShot(0, self.start_stream)
+        # After the widget tree is up (first event-loop tick): status text, then cameras.
+        QtCore.QTimer.singleShot(0, self._on_boot_ready)
+
+    def _on_boot_ready(self) -> None:
+        """Run once on startup after the window exists: sync labels, then open camera streams."""
         self._refresh_bg_status()
+        self.start_stream()
 
     def _show_projector_startup_notice(self) -> None:
         """Draw the idle message on the projector (registration or init still missing).
