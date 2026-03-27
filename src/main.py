@@ -1,6 +1,7 @@
 # flake8: noqa
 import os
 import sys
+
 dll_paths = [
     r"C:/Program Files/IDS/ids_peak/generic_sdk/ipl/lib/x86_64",
     r"C:/Program Files/IDS/ids_peak/generic_sdk/api/lib/x86_64",  # IDS-DLLs
@@ -17,10 +18,10 @@ except Exception as e:
 from PyQt5 import QtWidgets
 from camera_app import CameraApp
 
+
 def main():
     app = QtWidgets.QApplication(sys.argv)
 
-    # CamManager erzeugen
     manager = mycam.create_cam_manager()
     count = manager.get_cam_count()
     if count < 2:
@@ -31,9 +32,23 @@ def main():
             pass
         sys.exit(1)
 
-    window = CameraApp(cam_manager=manager)
-    window.show()
+    try:
+        window = CameraApp(cam_manager=manager)
+    except RuntimeError as e:
+        QtWidgets.QMessageBox.critical(
+            None,
+            "Kamera",
+            "Die Kamera konnte nicht geöffnet werden "
+            "(z. B. andere Anwendung nutzt das Gerät oder USB instabil).\n\n"
+            f"{e}",
+        )
+        try:
+            mycam.destroy_cam_manager(manager)
+        except Exception:
+            pass
+        sys.exit(1)
 
+    window.show()
     sys.exit(app.exec_())
 
 

@@ -1,6 +1,7 @@
 # flake8: noqa
 import copy
 import os
+import time
 import numpy as np
 import cv2 as cv
 
@@ -25,6 +26,9 @@ from projector_window import _numpy_to_qimage, build_projector_banner_frame
 
 # Stagger second camera live start after the first (USB bandwidth / IDS SDK stability on Windows).
 _CAM2_START_LIVE_DELAY_MS = 1000
+# Brief pauses around IDS ``get_cam`` / open (enumeration → open, then open → open) to reduce GC_ERR_ACCESS.
+_CAM_OPEN_SETTLE_S = 0.4
+_CAM_OPEN_STAGGER_S = 0.5
 
 #TODO: docstrings für eigene funktionen
 
@@ -490,8 +494,9 @@ class CameraApp(QtWidgets.QWidget):
         if cam_count < 2:
             raise RuntimeError("Two cameras are required.")
 
-        # Retrieve camera objects from the manager
+        time.sleep(_CAM_OPEN_SETTLE_S)
         self.cam1 = self.cam_manager.get_cam(self.cam_id1)
+        time.sleep(_CAM_OPEN_STAGGER_S)
         self.cam2 = self.cam_manager.get_cam(self.cam_id2)
 
         # ------------------------------------------------------------------
