@@ -1,4 +1,6 @@
-"""Settings dialog assembling existing camera-app control widgets into groups."""
+"""
+Settings dialog assembling existing camera-app control widgets into groups.
+"""
 
 from __future__ import annotations
 
@@ -6,7 +8,9 @@ from PyQt5 import QtWidgets
 
 
 class CameraSettingsDialog(QtWidgets.QDialog):
-    """Settings window for camera app controls and tunables."""
+    """
+    Settings window for camera app controls and tunables.
+    """
 
     def __init__(
         self,
@@ -20,16 +24,25 @@ class CameraSettingsDialog(QtWidgets.QDialog):
         crop_container: QtWidgets.QWidget,
         save_settings_button: QtWidgets.QPushButton,
     ) -> None:
-        """Build the grouped settings dialog.
+        """
+        Build the grouped settings dialog.
 
         :param parent: Parent widget (camera app).
+        :type parent: QtWidgets.QWidget
         :param record_format_combo: Existing combo box for record format selection.
+        :type record_format_combo: QtWidgets.QComboBox
         :param hand_overlay_check: Existing checkbox for hand overlay toggle.
+        :type hand_overlay_check: QtWidgets.QCheckBox
         :param bg_layout: Layout with initialization/background controls.
+        :type bg_layout: QtWidgets.QLayout
         :param projector_align_layout: Layout with projector/registration controls.
+        :type projector_align_layout: QtWidgets.QLayout
         :param nir_pre_layout: Layout with NIR preprocessing controls.
+        :type nir_pre_layout: QtWidgets.QLayout
         :param crop_container: Widget containing crop controls.
+        :type crop_container: QtWidgets.QWidget
         :param save_settings_button: Existing save button reused in dialog footer.
+        :type save_settings_button: QtWidgets.QPushButton
         """
         super().__init__(parent)
         self.setWindowTitle("Settings")
@@ -72,7 +85,9 @@ class CameraSettingsDialog(QtWidgets.QDialog):
         outer.addLayout(footer)
 
     def open_dialog(self) -> None:
-        """Show and focus the dialog window."""
+        """
+        Show and focus the dialog window.
+        """
         self.show()
         self.raise_()
         self.activateWindow()

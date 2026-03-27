@@ -10,7 +10,8 @@ import numpy as np
 import cv2 as cv
 from PyQt5 import QtWidgets, QtGui, QtCore
 
-#TODO: fix docstrings and delete deprecated functions
+# TODO: fix docstrings and delete deprecated functions
+
 
 def _numpy_to_qimage(frame: np.ndarray) -> QtGui.QImage:
     """
@@ -33,11 +34,7 @@ class ProjectorOverlayWindow(QtWidgets.QWidget):
     def __init__(self) -> None:
         super().__init__(None)
         self._owner = None
-        self.setWindowFlags(
-            QtCore.Qt.Window
-            | QtCore.Qt.WindowCloseButtonHint
-            | QtCore.Qt.WindowMinMaxButtonsHint
-        )
+        self.setWindowFlags(QtCore.Qt.Window | QtCore.Qt.WindowCloseButtonHint | QtCore.Qt.WindowMinMaxButtonsHint)
         self.setWindowTitle("Projektor: Hand-Maske")
         self.setStyleSheet("background-color: black;")
         self._label = QtWidgets.QLabel()
