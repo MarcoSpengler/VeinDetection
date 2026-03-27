@@ -1,7 +1,7 @@
 """NIR vein pipeline orchestration: hand mask from RGB, kwargs from the GUI, worker jobs.
 
-Bridges the main camera GUI to :func:`hand_segmentation.segment_hand_from_background`,
-:func:`camera_calibration.apply_crop`, and the threaded NIR processing worker via Qt
+Bridges the main camera GUI to :py:func:`hand_segmentation.segment_hand_from_background`,
+:py:func:`camera_calibration.apply_crop`, and the threaded NIR processing worker via Qt
 signals. Debounces processed-preview updates with a single-shot timer.
 """
 
@@ -16,15 +16,15 @@ from hand_segmentation import segment_hand_from_background
 
 
 class NirPipelineController:
-    """Snapshot NIR crop + RGB-derived hand mask, build pipeline kwargs, emit worker jobs.
+    """Snapshot NIR crop and RGB-derived hand mask, build pipeline kwargs, emit worker jobs.
 
-    Owns the debounce single-shot ``QTimer`` (220 ms) used before emitting a processed
+    Owns the debounced single-shot ``QTimer`` (220 ms) used before emitting a processed
     NIR preview request. The ``app`` argument is the main camera GUI widget (``CameraApp``).
     """
 
     def __init__(self, app) -> None:
         """
-        :param app: Main camera application instance (``CameraApp``).
+        :param app: Main camera application instance :py:class:`camera_app.CameraApp`.
         """
         self.app = app
         self.app._nir_preview_timer = QtCore.QTimer(self.app)
@@ -47,8 +47,8 @@ class NirPipelineController:
 
         :param nir_hw: Target ``(height, width)`` for the returned mask (NIR crop size).
         :type nir_hw: tuple
-        :param rgb_frame: Optional RGB frame; if ``None`` and ``freeze_rgb`` is false,
-            uses the app's last RGB frame.
+        :param rgb_frame: Optional RGB frame; if ``None`` and ``freeze_rgb=False``,
+            the app's last RGB frame is used.
         :type rgb_frame: numpy.ndarray or None, optional
         :param freeze_rgb: If true, ``rgb_frame`` must be supplied (frozen snapshot).
         :type freeze_rgb: bool, optional
@@ -61,11 +61,8 @@ class NirPipelineController:
             rgb_src = rgb_frame
         else:
             rgb_src = rgb_frame if rgb_frame is not None else self.app._last_frame_rgb
-        if (
-            rgb_src is None
-            or self.app._bg_rgb is None
-            or rgb_src.shape[:2] != self.app._bg_rgb.shape[:2]
-        ):
+
+        if rgb_src is None or self.app._bg_rgb is None or rgb_src.shape[:2] != self.app._bg_rgb.shape[:2]:
             return np.full((h, w), 255, dtype=np.uint8)
         seg = segment_hand_from_background(
             np.ascontiguousarray(rgb_src),
@@ -74,14 +71,16 @@ class NirPipelineController:
         )
         crop_rect = CropRect.from_dict(self.app._crop1)
         rgb_mask_cropped, _ = apply_crop(seg.mask, crop_rect)
+
         if rgb_mask_cropped is None or rgb_mask_cropped.size == 0:
             return np.full((h, w), 255, dtype=np.uint8)
         return np.ascontiguousarray(rgb_mask_cropped)
 
     def nir_pipeline_kwargs(self) -> dict:
-        """Collect NIR processing parameters from GUI spin boxes.
+        """
+        Collect NIR processing parameters from GUI spin boxes.
 
-        Keys match :func:`processing_pipeline.process_images` keyword arguments.
+        Keys match :py:func:`processing_pipeline.process_images` keyword arguments.
 
         :returns: Keyword arguments for the vein pipeline worker.
         :rtype: dict
@@ -113,7 +112,8 @@ class NirPipelineController:
         nir_full_frame: np.ndarray | None = None,
         rgb_full_frame: np.ndarray | None = None,
     ) -> tuple[np.ndarray, np.ndarray, dict] | None:
-        """Crop NIR with ``crop2``, compute RGB hand mask, return inputs for the worker.
+        """
+        Crop NIR with ``crop2``, compute RGB hand mask, return inputs for the worker.
 
         Updates ``app._latest_nir_hand_mask_cropped`` on success. May return ``None``
         during init, on empty crop, hand-mask failure, or when the projector is

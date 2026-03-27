@@ -66,7 +66,7 @@ class CameraApp(QtWidgets.QWidget):
     """
     Main GUI for controlling and displaying two cameras.
 
-    Heavy NIR vein processing runs in :class:`NirPipelineWorker` so the GUI thread stays responsive.
+    Heavy NIR vein processing runs in :py:class:`NirPipelineWorker` so the GUI thread stays responsive.
 
     Responsibilities:
     - Construct the graphical user interface
@@ -424,7 +424,6 @@ class CameraApp(QtWidgets.QWidget):
             shadow.setOffset(0, 5)
             shadow.setColor(QtGui.QColor(0, 0, 0, 60))
             btn.setGraphicsEffect(shadow)
-
 
         # ------------------------------------------------------------------
         # Connect button signals to application logic
@@ -986,7 +985,6 @@ class CameraApp(QtWidgets.QWidget):
             nir_hw, rgb_frame=rgb_frame, freeze_rgb=freeze_rgb
         )
 
-
     def _nir_pipeline_kwargs(self) -> dict:
         return self._nir_controller.nir_pipeline_kwargs()
 
@@ -1062,10 +1060,7 @@ class CameraApp(QtWidgets.QWidget):
                 if isinstance(proj_wh, (list, tuple)) and len(proj_wh) == 2:
                     proj_w, proj_h = int(proj_wh[0]), int(proj_wh[1])
                 p2n_key = "proj_to_nir"
-                if (
-                    self._nir_runtime_undistort_enabled
-                    and ov.get("proj_to_nir_undistorted") is not None
-                ):
+                if self._nir_runtime_undistort_enabled and ov.get("proj_to_nir_undistorted") is not None:
                     p2n_key = "proj_to_nir_undistorted"
                     runtime_undistort = True
                 p2n = ov.get(p2n_key)
@@ -1086,12 +1081,7 @@ class CameraApp(QtWidgets.QWidget):
             if runtime_undistort:
                 K = self._nir_runtime_camera_matrix
                 D = self._nir_runtime_dist_coeffs
-                if (
-                    K is not None
-                    and D is not None
-                    and self._last_frame_nir is not None
-                    and self._last_frame_nir.size > 0
-                ):
+                if K is not None and D is not None and self._last_frame_nir is not None and self._last_frame_nir.size > 0:
                     try:
                         K = np.asarray(K, dtype=np.float64).reshape(3, 3)
                         D = np.asarray(D, dtype=np.float64).reshape(-1)

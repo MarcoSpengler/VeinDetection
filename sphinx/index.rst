@@ -21,3 +21,4 @@ Contents
    projector_window
    settings_dialog
    gui_persistent_config
+   camera_app
