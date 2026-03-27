@@ -173,6 +173,7 @@ class CameraApp(QtWidgets.QWidget):
         self._settings_dialog = None
         self._initialization_in_progress = False
         self._initialization_done = False
+        self._boot_ready_ran = False
         self._app_closing = False
         self._init_controller = InitializationController(self)
         self._projector_controller = ProjectorController(self)
@@ -717,11 +718,16 @@ class CameraApp(QtWidgets.QWidget):
             crop_container=self.crop_container,
             save_settings_button=self.save_settings_button,
         )
-        # After the widget tree is up (first event-loop tick): status text, then cameras.
-        QtCore.QTimer.singleShot(0, self._on_boot_ready)
+    def showEvent(self, event: QtGui.QShowEvent) -> None:
+        """First time the main window is shown: sync status, then start cameras (avoids startup races)."""
+        super().showEvent(event)
+        if self._boot_ready_ran:
+            return
+        self._boot_ready_ran = True
+        self._on_boot_ready()
 
     def _on_boot_ready(self) -> None:
-        """Run once on startup after the window exists: sync labels, then open camera streams."""
+        """Run once after the window is visible: labels, then camera streams."""
         self._refresh_bg_status()
         self.start_stream()
 
