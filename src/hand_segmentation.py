@@ -15,7 +15,7 @@ OpenCV is missing, except for pure NumPy helpers such as
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import List, Optional, Tuple
+from typing import Tuple
 
 import numpy as np
 
@@ -27,16 +27,13 @@ except ImportError:  # pragma: no cover
 
 @dataclass
 class HandSegmentationResult:
-    """Binary mask and optional contour from a segmentation step.
+    """Binary mask from a segmentation step.
 
     :ivar mask: Foreground mask, ``uint8`` with values ``0`` or ``255``.
     :vartype mask: numpy.ndarray
-    :ivar contour: Largest selected contour in OpenCV format, if any.
-    :vartype contour: numpy.ndarray or None
     """
 
     mask: np.ndarray  # uint8, 0 / 255
-    contour: Optional[np.ndarray] = None
 
 
 def _require_cv2() -> None:
@@ -82,7 +79,7 @@ def _largest_plausible_blob(
     :param max_area_ratio: Maximum contour area as a fraction of ``H * W``.
     :type max_area_ratio: float
 
-    :returns: Filled mask for the best contour and the contour array, or empty mask.
+    :returns: Filled mask for the best contour, or empty mask.
     :rtype: HandSegmentationResult
     """
     _require_cv2()
@@ -103,7 +100,7 @@ def _largest_plausible_blob(
     mask = np.zeros((h, w), dtype=np.uint8)
     if best is not None:
         cv2.drawContours(mask, [best], -1, 255, thickness=cv2.FILLED)
-    return HandSegmentationResult(mask=mask, contour=best)
+    return HandSegmentationResult(mask=mask)
 
 
 def segment_hand_from_background(
@@ -154,185 +151,6 @@ def segment_hand_from_background(
     opened = cv2.morphologyEx(binary, cv2.MORPH_OPEN, kernel, iterations=2)
     closed = cv2.morphologyEx(opened, cv2.MORPH_CLOSE, kernel, iterations=2)
     return _largest_plausible_blob(closed, min_area_ratio, max_area_ratio)
-
-
-def _fill_holes_u8(fg: np.ndarray) -> np.ndarray:
-    """Fill enclosed holes in a binary foreground mask (``uint8`` ``0`` / ``255``).
-
-    Background is ``0``; foreground ``255``. Flood-fills from the image border on
-    the inverted mask, then ORs with ``fg`` so interior holes become foreground.
-    If the region touches the border, holes that touch the border are not filled.
-
-    :param fg: Binary foreground mask.
-    :type fg: numpy.ndarray
-
-    :returns: Mask with interior holes filled where possible.
-    :rtype: numpy.ndarray
-    """
-    _require_cv2()
-    if fg.size == 0:
-        return fg
-    h, w = fg.shape[:2]
-    work = fg.copy()
-    flood_mask = np.zeros((h + 2, w + 2), dtype=np.uint8)
-    cv2.floodFill(work, flood_mask, (0, 0), 255)
-    inv = cv2.bitwise_not(work)
-    return cv2.bitwise_or(fg, inv)
-
-
-def _segment_hand_nir_otsu_fallback(
-    blur: np.ndarray,
-    min_area_ratio: float,
-    max_area_ratio: float,
-) -> HandSegmentationResult:
-    """Fallback when Canny-based NIR segmentation finds no valid contour.
-
-    Runs Otsu (normal and inverted), morphology, picks the largest qualifying blob.
-
-    :param blur: Blurred grayscale ``uint8`` image.
-    :type blur: numpy.ndarray
-    :param min_area_ratio: Minimum contour area as a fraction of image area.
-    :type min_area_ratio: float
-    :param max_area_ratio: Maximum contour area as a fraction of image area.
-    :type max_area_ratio: float
-
-    :returns: Mask and contour from the best candidate, or an empty mask.
-    :rtype: HandSegmentationResult
-    """
-    _require_cv2()
-    h, w = blur.shape
-    area_img = float(h * w)
-
-    def largest_mask(binary: np.ndarray) -> Tuple[np.ndarray, Optional[np.ndarray]]:
-        contours, _ = cv2.findContours(binary, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
-        best = None
-        best_area = 0
-        amin = min_area_ratio * area_img
-        amax = max_area_ratio * area_img
-        for c in contours:
-            a = float(cv2.contourArea(c))
-            if a < amin or a > amax:
-                continue
-            if a > best_area:
-                best_area = a
-                best = c
-        if best is None:
-            return np.zeros_like(binary), None
-        mask = np.zeros_like(binary)
-        cv2.drawContours(mask, [best], -1, 255, thickness=cv2.FILLED)
-        return mask, best
-
-    _, o1 = cv2.threshold(blur, 0, 255, cv2.THRESH_BINARY + cv2.THRESH_OTSU)
-    _, o2 = cv2.threshold(blur, 0, 255, cv2.THRESH_BINARY_INV + cv2.THRESH_OTSU)
-
-    kernel = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (5, 5))
-    candidates: List[Tuple[float, np.ndarray, Optional[np.ndarray]]] = []
-    for raw in (o1, o2):
-        opened = cv2.morphologyEx(raw, cv2.MORPH_OPEN, kernel, iterations=1)
-        closed = cv2.morphologyEx(opened, cv2.MORPH_CLOSE, kernel, iterations=2)
-        m, c = largest_mask(closed)
-        area = float(cv2.countNonZero(m))
-        candidates.append((area, m, c))
-
-    candidates.sort(key=lambda t: t[0], reverse=True)
-    for area, mask, contour in candidates:
-        if area > 0:
-            return HandSegmentationResult(mask=mask, contour=contour)
-    return HandSegmentationResult(mask=np.zeros((h, w), dtype=np.uint8), contour=None)
-
-
-def segment_hand_nir(
-    frame_gray: np.ndarray,
-    min_area_ratio: float = 0.01,
-    max_area_ratio: float = 0.95,
-    blur_ksize: int = 5,
-    canny_sigma: float = 0.33,
-    edge_dilate_iters: int = 2,
-    edge_close_iters: int = 4,
-) -> HandSegmentationResult:
-    """Segment hand/arm in NIR using edges and hole fill (no background model).
-
-    Pipeline: Gaussian blur → Canny (thresholds from median and ``canny_sigma``)
-    → dilate/close edges → large morphological close to merge gaps → largest
-    filled contour within area bounds → interior hole fill → light close.
-    If no contour qualifies, falls back to Otsu-based intensity segmentation.
-
-    :param frame_gray: Grayscale NIR frame (2D or single-/multi-channel convertible to gray).
-    :type frame_gray: numpy.ndarray
-    :param min_area_ratio: Minimum filled area as a fraction of image pixels.
-    :type min_area_ratio: float, optional
-    :param max_area_ratio: Maximum filled area as a fraction of image pixels.
-    :type max_area_ratio: float, optional
-    :param blur_ksize: Gaussian blur kernel size (odd, at least ``3``).
-    :type blur_ksize: int, optional
-    :param canny_sigma: Scales Canny bounds around the median intensity.
-    :type canny_sigma: float, optional
-    :param edge_dilate_iters: Dilation iterations on the edge map.
-    :type edge_dilate_iters: int, optional
-    :param edge_close_iters: Closing iterations on the dilated edges.
-    :type edge_close_iters: int, optional
-
-    :returns: Binary mask and contour, or Otsu fallback result.
-    :rtype: HandSegmentationResult
-    """
-    _require_cv2()
-    if frame_gray.ndim == 2:
-        g = np.ascontiguousarray(frame_gray.astype(np.uint8, copy=False))
-    else:
-        g = _to_gray_u8(frame_gray)
-    k = max(3, blur_ksize | 1)
-    blur = cv2.GaussianBlur(g, (k, k), 0)
-    h, w = blur.shape
-    area_img = float(h * w)
-    amin = min_area_ratio * area_img
-    amax = max_area_ratio * area_img
-
-    med = float(np.median(blur))
-    sig = float(canny_sigma)
-    lo = int(max(0.0, (1.0 - sig) * med))
-    hi = int(min(255.0, (1.0 + sig) * med))
-    if lo >= hi:
-        lo, hi = 0, 255
-    edges = cv2.Canny(blur, lo, hi)
-
-    k_edge = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (5, 5))
-    thick = cv2.dilate(edges, k_edge, iterations=max(1, int(edge_dilate_iters)))
-    closed = cv2.morphologyEx(
-        thick, cv2.MORPH_CLOSE, k_edge, iterations=max(1, int(edge_close_iters))
-    )
-
-    # Merge gaps and thicken the boundary band so contour fill is a solid blob,
-    # not a thin ring (ring + polygon fill often leaves only the outline visible).
-    short_side = min(h, w)
-    ks = max(9, min(31, short_side // 12))
-    if ks % 2 == 0:
-        ks += 1
-    k_merge = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (ks, ks))
-    merged = cv2.morphologyEx(closed, cv2.MORPH_CLOSE, k_merge, iterations=3)
-
-    contours, _ = cv2.findContours(merged, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
-    best: Optional[np.ndarray] = None
-    best_c: Optional[np.ndarray] = None
-    best_fill = 0.0
-    for c in contours:
-        m_try = np.zeros((h, w), dtype=np.uint8)
-        cv2.drawContours(m_try, [c], -1, 255, thickness=cv2.FILLED)
-        fill = float(cv2.countNonZero(m_try))
-        if fill < amin or fill > amax:
-            continue
-        if fill > best_fill:
-            best_fill = fill
-            best = m_try
-            best_c = c
-
-    if best is not None and best_c is not None and best_fill > 0:
-        filled = _fill_holes_u8(best)
-        # Light close to smooth boundary after hole fill
-        k_smooth = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (5, 5))
-        filled = cv2.morphologyEx(filled, cv2.MORPH_CLOSE, k_smooth, iterations=1)
-        return HandSegmentationResult(mask=filled, contour=best_c)
-
-    return _segment_hand_nir_otsu_fallback(blur, min_area_ratio, max_area_ratio)
 
 
 def blend_overlay_rgb(
@@ -399,69 +217,3 @@ def mask_preview_rgb(
     out[mask > 0] = color_rgb
     out[mask == 0] = color_bg
     return out
-
-
-def resize_mask_to_shape(mask: np.ndarray, height: int, width: int) -> np.ndarray:
-    """Resize a mask with nearest-neighbor interpolation (e.g. RGB crop → NIR crop size).
-
-    :param mask: Single-channel mask.
-    :type mask: numpy.ndarray
-    :param height: Target height in pixels.
-    :type height: int
-    :param width: Target width in pixels.
-    :type width: int
-
-    :returns: Mask of shape ``(height, width)``; unchanged if size already matches.
-    :rtype: numpy.ndarray
-    """
-    _require_cv2()
-    if mask.shape[0] == height and mask.shape[1] == width:
-        return mask
-    return cv2.resize(mask, (width, height), interpolation=cv2.INTER_NEAREST)
-
-
-def blend_rgb_mask_on_nir(
-    nir_frame: np.ndarray,
-    rgb_mask_cropped: np.ndarray,
-    nir_crop_height: int,
-    nir_crop_width: int,
-    offset_x: int,
-    color_rgb: Tuple[int, int, int] = (0, 255, 0),
-    alpha: float = 0.35,
-) -> np.ndarray:
-    """Resize the RGB hand mask to the NIR crop size and blend a colored overlay on NIR.
-
-    ``nir_frame`` is already cropped to the NIR region (2D grayscale or color).
-    Horizontal alignment between RGB-derived mask and NIR uses ``offset_x`` in
-    :func:`blend_overlay_rgb` (no separate shifted mask buffer).
-
-    :param nir_frame: NIR crop (2D or 3D); if 2D, it is stacked to RGB for blending.
-    :type nir_frame: numpy.ndarray
-    :param rgb_mask_cropped: Hand mask in RGB crop space (same scaling as ``rgb_mask`` from RGB).
-    :type rgb_mask_cropped: numpy.ndarray
-    :param nir_crop_height: Target mask height (NIR crop height).
-    :type nir_crop_height: int
-    :param nir_crop_width: Target mask width (NIR crop width).
-    :type nir_crop_width: int
-    :param offset_x: Horizontal column offset passed to :func:`blend_overlay_rgb`.
-    :type offset_x: int
-    :param color_rgb: Overlay RGB tuple.
-    :type color_rgb: tuple[int, int, int], optional
-    :param alpha: Overlay blend strength (see :func:`blend_overlay_rgb`).
-    :type alpha: float, optional
-
-    :returns: RGB ``uint8`` image of the tinted NIR preview.
-    :rtype: numpy.ndarray
-    """
-    m = resize_mask_to_shape(rgb_mask_cropped, nir_crop_height, nir_crop_width)
-    if nir_frame.ndim == 2:
-        vis = np.stack([nir_frame, nir_frame, nir_frame], axis=-1)
-    else:
-        vis = nir_frame
-    return blend_overlay_rgb(
-        vis,
-        m,
-        color_rgb=color_rgb,
-        alpha=alpha,
-        mask_offset_x=int(offset_x),
-    )

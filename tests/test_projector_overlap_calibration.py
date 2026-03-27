@@ -105,7 +105,7 @@ class TestProjectorOverlapCalibration(unittest.TestCase):
             patch.object(poc, "build_projector_corner_map", return_value=proj_map),
             patch.object(poc, "_detect_charuco", side_effect=[(cc_r, ci_r), (cc_n, ci_n)]),
         ):
-            with self.assertRaisesRegex(RuntimeError, "Zu wenige gemeinsame ChArUco-Punkte"):
+            with self.assertRaisesRegex(RuntimeError, "Kalibrierung nicht möglich"):
                 poc.compute_overlap_calibration(
                     rgb_frame=np.zeros((120, 160), dtype=np.uint8),
                     nir_frame=np.zeros((120, 160), dtype=np.uint8),
@@ -145,7 +145,7 @@ class TestProjectorOverlapCalibration(unittest.TestCase):
             patch.object(poc, "build_projector_corner_map", return_value=proj_map),
             patch.object(poc, "_detect_charuco", side_effect=[(None, None), (None, None)]),
         ):
-            with self.assertRaisesRegex(RuntimeError, "ChArUco in Kamera-Frames nicht gefunden"):
+            with self.assertRaisesRegex(RuntimeError, "Kalibrierung nicht möglich"):
                 poc.compute_overlap_calibration(
                     rgb_frame=np.zeros((120, 160), dtype=np.uint8),
                     nir_frame=np.zeros((120, 160), dtype=np.uint8),

@@ -44,9 +44,10 @@ class ProjectorController:
 
     def on_projector_toggled(self, checked: bool) -> None:
         """
-        Handle projector overlay toggle: create/show window or stop/hide it.
+        Handle vein-projection toggle: create/show fullscreen window; when off, keep
+        the window open with a static white ROI (no vein mask, no white/vein cycle).
 
-        :param checked: Toggle state from the GUI button.
+        :param checked: True = show vein mask cycle; False = white screen only.
         :type checked: bool
         """
         if checked:
@@ -67,8 +68,16 @@ class ProjectorController:
                 self.ensure_projector_cycle_running()
         else:
             self.app._projector_cycle_timer.stop()
+            self.app._projector_wait_for_processing = False
+            self.app._projector_white_phase_active = False
+            self.app._suppress_projector_until_foreground = False
+            self.app._projector_display_rgb = None
+            self.app._projector_next_rgb = None
             if self.app._projector_window is not None:
-                self.app._projector_window.hide()
+                self.app._projector_window.show_fullscreen_on_screen(
+                    self.app._projector_screen_index
+                )
+                self.show_projector_white_roi()
 
     def ensure_projector_cycle_running(self) -> None:
         """
@@ -179,26 +188,21 @@ class ProjectorController:
         self.app.projector_overlay_button.blockSignals(True)
         self.app.projector_overlay_button.setChecked(False)
         self.app.projector_overlay_button.blockSignals(False)
+        self.app.sync_vein_projection_button_label()
         self.app._projector_window = None
         if not self.app._app_closing:
-            QtCore.QTimer.singleShot(
-                50, lambda: self.app.projector_overlay_button.setChecked(True)
-            )
 
-    def clear_projector_overlay(self) -> None:
-        """
-        Display a black frame on the projector window if overlay is enabled.
-        """
-        if self.app.projector_overlay_button.isChecked() and self.app._projector_window is not None:
-            h = max(1, int(self.app._projector_window.height()))
-            w = max(1, int(self.app._projector_window.width()))
-            self.app._projector_window.set_image_rgb(np.zeros((h, w, 3), dtype=np.uint8))
+            def _reopen_projector() -> None:
+                self.app.projector_overlay_button.setChecked(True)
+                self.app.sync_vein_projection_button_label()
+
+            QtCore.QTimer.singleShot(50, _reopen_projector)
 
     def show_projector_white_roi(self) -> None:
         """
         Render a white ROI (or full white fallback) on the projector window.
         """
-        if not self.app.projector_overlay_button.isChecked() or self.app._projector_window is None:
+        if self.app._projector_window is None:
             return
         if getattr(self.app, "_projector_startup_banner_active", False):
             return

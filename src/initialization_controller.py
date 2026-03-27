@@ -33,7 +33,9 @@ class InitializationController:
         """
         self.app._initialization_in_progress = True
         self.app._initialization_done = False
-        self.app.bg_status_label.setText("Initialisierung: Bereich freihalten")
+        self.app._update_nir_proc_panel_visibility()
+        self.app.bg_status_label.setText("Bitte den Bereich über der Fläche freihalten.")
+        self.app.hint_bar.setVisible(True)
         self.show_projector_countdown(3)
         self.run_boot_countdown_step(3)
 
@@ -48,7 +50,8 @@ class InitializationController:
         :type value: int
         """
         if value <= 0:
-            self.app.bg_status_label.setText("Initialisierung: Hintergrundaufnahme")
+            self.app.bg_status_label.setText("Aufnahme läuft, bitte kurz stillhalten …")
+            self.app.hint_bar.setVisible(True)
             self.app._capture_background()
             return
         self.show_projector_countdown(value)
@@ -70,6 +73,6 @@ class InitializationController:
             self.app._projector_window.width(),
             self.app._projector_window.height(),
             value,
-            "Bereich freihalten, siehe Anwendung",
+            'Bereich freihalten und "Kameras initialisieren" auswaehlen',
         )
         self.app._projector_window.set_image_rgb(rgb)
