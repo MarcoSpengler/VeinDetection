@@ -198,16 +198,6 @@ class ProjectorController:
 
             QtCore.QTimer.singleShot(50, _reopen_projector)
 
-    def clear_projector_overlay(self) -> None:
-        """
-        Clear projected vein content; show the white ROI (same as idle illumination).
-        """
-        if self.app._projector_window is None:
-            return
-        if getattr(self.app, "_projector_startup_banner_active", False):
-            return
-        self.show_projector_white_roi()
-
     def show_projector_white_roi(self) -> None:
         """
         Render a white ROI (or full white fallback) on the projector window.

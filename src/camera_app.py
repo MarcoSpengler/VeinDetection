@@ -869,15 +869,6 @@ class CameraApp(QtWidgets.QWidget):
         self.initialize_button.setEnabled(False)
         QtCore.QTimer.singleShot(500, self._init_controller.start_boot_initialization)
 
-    def _start_boot_initialization(self):
-        self._init_controller.start_boot_initialization()
-
-    def _run_boot_countdown_step(self, value: int):
-        self._init_controller.run_boot_countdown_step(value)
-
-    def _show_projector_countdown(self, value: int):
-        self._init_controller.show_projector_countdown(value)
-
     def _persist_gui_settings(self):
         """
         Write current GUI state to disk.
@@ -1024,15 +1015,6 @@ class CameraApp(QtWidgets.QWidget):
             w["slider"].blockSignals(False)
             w["spin"].blockSignals(False)
 
-    def _refresh_rgb_preview(self):
-        """Re-run display from last RGB frame (e.g. after clearing background) without waiting for Cam1."""
-        if self._last_frame_rgb is None:
-            return
-        self._seg_worker.publish_rgb(
-            np.ascontiguousarray(self._last_frame_rgb).copy(),
-            self._segmentation_meta_rgb(),
-        )
-
     def _segmentation_meta_rgb(self) -> dict:
         """Small dict only — background lives on HandSegmentationWorker (set_background)."""
         return {
@@ -1083,14 +1065,6 @@ class CameraApp(QtWidgets.QWidget):
         self._live_on = True
         self._update_vein_projection_button_visibility()
 
-    def stop_stream(self):
-        """Stop live streaming on both cameras."""
-        self.cam_thread1.stop_live()
-        self.cam_thread2.stop_live()
-
-        self._live_on = False
-        self._update_vein_projection_button_visibility()
-
     # ------------------------------------------------------------------
     # Image display
     # ------------------------------------------------------------------
@@ -1113,29 +1087,6 @@ class CameraApp(QtWidgets.QWidget):
             self._bg_capture_nir_frames.append(self._last_frame_nir.copy())
             self._try_finalize_background_capture()
         self._update_nir_label()
-
-    def _rgb_hand_mask_for_nir_preprocess(
-        self,
-        nir_hw: tuple,
-        rgb_frame=None,
-        *,
-        freeze_rgb: bool = False,
-    ) -> np.ndarray:
-        """
-        Same hand mask as RGB segmentation (bg diff + Cam1 crop), for NIR preprocess.
-
-        `preprocess_nir` resizes the mask to the NIR frame; when no mask is available,
-        use all-foreground so CLAHE/Gauss still run on the full NIR crop.
-
-        If ``freeze_rgb`` is True, only ``rgb_frame`` is used (no fallback to live RGB);
-        when it is None, the mask is all-foreground.
-        """
-        return self._nir_controller.rgb_hand_mask_for_nir_preprocess(
-            nir_hw, rgb_frame=rgb_frame, freeze_rgb=freeze_rgb
-        )
-
-    def _nir_pipeline_kwargs(self) -> dict:
-        return self._nir_controller.nir_pipeline_kwargs()
 
     def _snapshot_nir_pipeline_inputs(
         self,
@@ -1316,9 +1267,6 @@ class CameraApp(QtWidgets.QWidget):
             print(f"[Projector warp] {e}")
             return None
 
-    def _clear_projector_overlay(self):
-        self._projector_controller.clear_projector_overlay()
-
     def _show_projector_white_roi(self):
         self._projector_controller.show_projector_white_roi()
 
@@ -1436,14 +1384,6 @@ class CameraApp(QtWidgets.QWidget):
         self._projector_controller.ensure_projector_cycle_running()
         if not self.projector_overlay_button.isChecked():
             self._show_projector_white_roi()
-
-    def _clear_background(self):
-        self._bg_rgb = None
-        self._bg_nir = None
-        self._seg_worker.clear_background()
-        self._refresh_rgb_preview()
-        self._update_main_flow_ui()
-        self._refresh_bg_status()
 
     def _refresh_bg_status(self):
         if self._initialization_in_progress:
@@ -1616,18 +1556,6 @@ class CameraApp(QtWidgets.QWidget):
     def _on_projector_toggled(self, checked: bool):
         self._projector_controller.on_projector_toggled(checked)
         self.sync_vein_projection_button_label()
-
-    def _ensure_projector_cycle_running(self):
-        self._projector_controller.ensure_projector_cycle_running()
-
-    def _start_projector_white_phase(self):
-        self._projector_controller.start_projector_white_phase()
-
-    def _finish_projector_white_phase(self):
-        self._projector_controller.finish_projector_white_phase()
-
-    def _schedule_next_projector_white_phase(self):
-        self._projector_controller.schedule_next_projector_white_phase()
 
     def _on_projector_window_closed(self):
         self._projector_controller.on_projector_window_closed()

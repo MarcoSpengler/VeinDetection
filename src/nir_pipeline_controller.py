@@ -226,11 +226,3 @@ class NirPipelineController:
         """Refresh the raw NIR label and schedule a debounced processed preview."""
         self.app._update_nir_raw_preview()
         self.schedule_processed_nir_preview()
-
-    def clear_processed_preview(self) -> None:
-        """Reset pipeline busy/rerun flags and clear the processed NIR label and projector overlay."""
-        self.app._nir_rerun_pending = False
-        self.app._nir_pipeline_busy = False
-        self.app.label_nir_proc.clear()
-        self.app.label_nir_proc.setText("Kein verarbeitetes Bild")
-        self.app._projector_controller.clear_projector_overlay()

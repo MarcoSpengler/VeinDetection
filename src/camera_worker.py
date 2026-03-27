@@ -124,11 +124,9 @@ class CameraWorker(QObject):
     # ------------------------------------------------------------------
     _sig_start_live = pyqtSignal()
     _sig_stop_live = pyqtSignal()
-    _sig_start_record = pyqtSignal()
     _sig_stop_record = pyqtSignal()
     _sig_init = pyqtSignal()
     _sig_shutdown = pyqtSignal()
-    _sig_set_auto_exp = pyqtSignal()
 
     def __init__(self, cam, cam_id: int, parent=None, dir=None, config=None):
         """
@@ -164,11 +162,6 @@ class CameraWorker(QObject):
         self._w = self.cam.get_width()
         self._ch = self.cam.get_channels()
 
-        # Store current exposure and helper state variables
-        self._current_exp = self.config["exp_time"]
-        self._auto_exp_remaining = 0
-        self._last_frame = None
-
         # Apply initial camera settings
         self.cam.set_fps(self.config["fps"])
         self.cam.set_gain(self.config["gain"][0], self.config["gain"][1])
@@ -195,7 +188,6 @@ class CameraWorker(QObject):
         # ------------------------------------------------------------------
         self._sig_start_live.connect(self._start_live_impl, Qt.QueuedConnection)
         self._sig_stop_live.connect(self._stop_live_impl, Qt.QueuedConnection)
-        self._sig_start_record.connect(self._start_record_impl, Qt.QueuedConnection)
         self._sig_stop_record.connect(self._stop_record_impl, Qt.QueuedConnection)
         self._sig_shutdown.connect(self._shutdown_impl, Qt.QueuedConnection)
 
@@ -305,7 +297,7 @@ class CameraWorker(QObject):
     # ------------------------------------------------------------------
     # SDK callback
     # ------------------------------------------------------------------
-    def _sdk_callback(self, data, size, ts, flags):
+    def _sdk_callback(self, data, size, _ts, _flags):
         """
         Callback function invoked by the camera SDK when a frame arrives.
 
@@ -353,16 +345,6 @@ class CameraWorker(QObject):
     # These methods may safely be called from the GUI thread.
     # They emit internal control signals that are executed in the worker thread.
     # ------------------------------------------------------------------
-    def set_auto_exposure(self):
-        """
-        Start a smooth auto-exposure sequence.
-
-        Note:
-        The corresponding implementation is not present yet in this file.
-        """
-        self._auto_exp_remaining = 25
-        print(f"[Cam {self.cam_id}] Smooth auto-exposure started.")
-
     def start_live(self):
         """Request live view start."""
         self._sig_start_live.emit()
@@ -370,10 +352,6 @@ class CameraWorker(QObject):
     def stop_live(self):
         """Request live view stop."""
         self._sig_stop_live.emit()
-
-    def start_record(self):
-        """Request recording start."""
-        self._sig_start_record.emit()
 
     def stop_record(self):
         """Request recording stop."""
@@ -445,26 +423,6 @@ class CameraWorker(QObject):
             self.error_occurred.emit(f"stop_live: {e}")
 
     @pyqtSlot()
-    def _start_record_impl(self):
-        """
-        Start recording if not already active.
-        For raw: use SDK. For PNG: write frames in callback.
-        """
-        try:
-            if not self._recording:
-                if self._record_ext == "png" and Image is None:
-                    self.error_occurred.emit("PNG export requires Pillow. Install with: pip install Pillow")
-                    return
-                self._ensure_capturing()
-                if self._record_ext == "raw":
-                    self.cam.start_recording()
-                else:
-                    self._frame_count = 0
-                self._recording = True
-        except Exception as e:
-            self.error_occurred.emit(f"start_record: {e}")
-
-    @pyqtSlot()
     def _stop_record_impl(self):
         """
         Stop recording if currently active.
@@ -516,5 +474,4 @@ class CameraWorker(QObject):
         if self._queue:
             img = self._queue.pop()
             self._queue.clear()
-            self._last_frame = img
             self.frame_captured.emit(img)

@@ -56,15 +56,6 @@ class CropRect:
             bottom=int(d.get("bottom", 0)),
         )
 
-    def to_dict(self) -> Dict[str, int]:
-        """
-        Serialize the crop to a plain dict.
-
-        :returns: ``left``, ``right``, ``top``, and ``bottom`` as integers.
-        :rtype: dict
-        """
-        return {"left": self.left, "right": self.right, "top": self.top, "bottom": self.bottom}
-
 
 def apply_crop(frame: np.ndarray, crop: CropRect) -> Tuple[np.ndarray, Tuple[int, int, int, int]]:
     """

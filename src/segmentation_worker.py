@@ -22,7 +22,7 @@ class HandSegmentationWorker(QObject):
     """
     Runs OpenCV segmentation for RGB preview + projector.
 
-    Call publish_rgb / set_background / clear_background from the GUI thread only;
+    Call publish_rgb / set_background from the GUI thread only;
     they use a mutex and replace the latest buffer (no Qt queued events per frame).
     """
 
@@ -72,11 +72,6 @@ class HandSegmentationWorker(QObject):
         """Set background frame used for RGB absdiff segmentation."""
         with QMutexLocker(self._lock):
             self._bg_rgb = np.ascontiguousarray(bg_rgb).copy()
-
-    def clear_background(self) -> None:
-        """Clear background so segmentation falls back to plain cropped preview."""
-        with QMutexLocker(self._lock):
-            self._bg_rgb = None
 
     def _on_tick(self) -> None:
         """Process newest pending RGB buffer, if any."""

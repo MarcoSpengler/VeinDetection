@@ -33,8 +33,6 @@ class CharucoLayout:
 class OverlapCalibrationResult:
     """Computed projector-to-camera overlap calibration outputs."""
 
-    #: Projector framebuffer size ``(width, height)`` used during calibration.
-    projector_size: Tuple[int, int]  # (width, height)
     #: Number of corner IDs that were jointly detected in projector/RGB/NIR.
     mutual_corner_count: int
     #: 3x3 homography mapping projector pixel ``(x, y, 1)`` to RGB camera pixel.
@@ -375,7 +373,6 @@ def compute_overlap_calibration(
     crop2 = _quad_axis_aligned_crop(quad_n, nw, nh, aspect_final)
 
     return OverlapCalibrationResult(
-        projector_size=(int(projector_width), int(projector_height)),
         mutual_corner_count=len(mutual),
         proj_to_rgb_H=H_pr.astype(np.float64),
         proj_to_nir_H=H_pn.astype(np.float64),

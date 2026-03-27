@@ -214,7 +214,7 @@ def build_countdown_frame(width: int, height: int, value: int, warning_text: str
 
     scale_num = max(2.0, min(w, h) / 220.0)
     thick_n = 5
-    (nw, nh), nbl = cv.getTextSize(count, font_num, scale_num, thick_n)
+    (nw, nh), _ = cv.getTextSize(count, font_num, scale_num, thick_n)
     x_num = (w - nw) // 2
     y_num = h // 2 + nh // 2
 
