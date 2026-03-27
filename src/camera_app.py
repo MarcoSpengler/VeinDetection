@@ -22,7 +22,7 @@ from nir_pipeline_controller import NirPipelineController
 from projector_controller import ProjectorController
 from settings_dialog import CameraSettingsDialog
 from segmentation_worker import HandSegmentationWorker
-from projector_window import _numpy_to_qimage
+from projector_window import _numpy_to_qimage, build_projector_notice_frame
 
 #TODO: docstrings für eigene funktionen
 
@@ -39,7 +39,14 @@ def _nir_preview_with_mask_overlay(nir_gray: np.ndarray, mask01: np.ndarray) -> 
 
 
 def overlap_registration_valid(ov) -> bool:
-    """True when saved overlap data contains usable projector→camera homographies."""
+    """Return whether ChArUco overlap data is present and usable.
+
+    Expects ``overlap_homographies`` from the GUI JSON: both ``proj_to_rgb`` and
+    ``proj_to_nir`` must be finite 3×3 matrices.
+
+    :param ov: Config dict or ``None`` (typically ``overlap_homographies``).
+    :returns: ``True`` if both homographies exist and are valid.
+    """
     if not isinstance(ov, dict):
         return False
     for key in ("proj_to_rgb", "proj_to_nir"):
@@ -383,6 +390,15 @@ class CameraApp(QtWidgets.QWidget):
         self.settings_button = QtWidgets.QPushButton("Einstellungen")
         self.settings_button.setToolTip("Weitere Parameter und Crops.")
 
+        self.workflow_banner = QtWidgets.QLabel()
+        self.workflow_banner.setWordWrap(True)
+        self.workflow_banner.setVisible(False)
+        self.workflow_banner.setStyleSheet(
+            "font-size: 15px; font-weight: 600; padding: 12px 14px; "
+            "background-color: #fff8e1; color: #3d3500; "
+            "border: 1px solid #e0c96c; border-radius: 8px;"
+        )
+
         self.nir_test_clear_button.setToolTip(
             "Eingefrorenes Einzelbild verwerfen; NIR-Maske-Vorschau leeren."
         )
@@ -416,7 +432,7 @@ class CameraApp(QtWidgets.QWidget):
         }
         """
 
-        # Apply style and shadow effect to buttons
+        # Apply style to buttons (no drop-shadow: on some systems it triggers heavy allocations / warnings).
         for btn in [
             self.initialize_button,
             self.bg_capture_button,
@@ -429,12 +445,6 @@ class CameraApp(QtWidgets.QWidget):
             self.settings_button,
         ]:
             btn.setStyleSheet(button_style)
-
-            shadow = QtWidgets.QGraphicsDropShadowEffect()
-            shadow.setBlurRadius(20)
-            shadow.setOffset(0, 5)
-            shadow.setColor(QtGui.QColor(0, 0, 0, 60))
-            btn.setGraphicsEffect(shadow)
 
         # ------------------------------------------------------------------
         # Connect button signals to application logic
@@ -453,9 +463,11 @@ class CameraApp(QtWidgets.QWidget):
         # Layout configuration
         # ------------------------------------------------------------------
 
-        # Horizontal layout for control buttons
+        # Horizontal layout for control buttons (Bildregistrierung + Projektor sichtbar ohne Settings-Dialog).
         button_layout = QtWidgets.QHBoxLayout()
         button_layout.addWidget(self.initialize_button)
+        button_layout.addWidget(self.charuco_overlap_button)
+        button_layout.addWidget(self.projector_overlay_button)
         button_layout.addWidget(self.settings_button)
         button_layout.addStretch(1)
         self.record_format_combo.currentTextChanged.connect(self._on_record_format_changed)
@@ -467,10 +479,13 @@ class CameraApp(QtWidgets.QWidget):
         bg_layout.addWidget(self.bg_status_label)
         bg_layout.addStretch(1)
 
-        projector_align_layout = QtWidgets.QHBoxLayout()
-        projector_align_layout.addWidget(QtWidgets.QLabel("Registrierung:"))
-        projector_align_layout.addWidget(self.charuco_overlap_button)
-        projector_align_layout.addStretch(1)
+        projector_align_layout = QtWidgets.QVBoxLayout()
+        _proj_hint = QtWidgets.QLabel(
+            "Bildregistrierung und Projektor-Fenster: Schaltflächen in der Hauptleiste oben "
+            "(nicht nur hier in den Einstellungen)."
+        )
+        _proj_hint.setWordWrap(True)
+        projector_align_layout.addWidget(_proj_hint)
 
         nir_pre_inner = QtWidgets.QWidget()
         nir_pre_grid = QtWidgets.QGridLayout(nir_pre_inner)
@@ -544,8 +559,9 @@ class CameraApp(QtWidgets.QWidget):
         if self.toggle_crop_button.isChecked():
             self.toggle_crop_button.setText("Cam-Crop ausblenden")
 
-        # Main layout: buttons, images, crop (frames are already 180°-corrected in worker)
+        # Main layout: workflow hint, buttons, images, crop (frames are already 180°-corrected in worker)
         main_layout = QtWidgets.QVBoxLayout()
+        main_layout.addWidget(self.workflow_banner)
         main_layout.addLayout(button_layout)
         main_layout.addLayout(image_layout)
         self.setLayout(main_layout)
@@ -705,12 +721,23 @@ class CameraApp(QtWidgets.QWidget):
         QtCore.QTimer.singleShot(0, self.start_stream)
         self._refresh_bg_status()
 
-    def _projector_for_background_capture(self) -> None:
-        """During boot init use a dark projector so the empty-scene RGB/NIR average stays clean."""
-        if self._initialization_in_progress:
-            self._projector_controller.clear_projector_overlay()
+    def _show_projector_startup_notice(self) -> None:
+        """Draw the idle message on the projector (registration or init still missing).
+
+        Skips during countdown, background capture, or if the projector window is closed.
+        """
+        if not self.projector_overlay_button.isChecked() or self._projector_window is None:
+            return
+        if self._initialization_in_progress or self._bg_capture_pending:
+            return
+        if not overlap_registration_valid(self._overlap_homographies):
+            msg = "Bitte zuerst Bildregistrierung\n(ChArUco)\nSchaltfläche in der Hauptleiste"
         else:
-            self._show_projector_white_roi()
+            msg = "Bitte Gerät initialisieren"
+        w = self._projector_window.width()
+        h = self._projector_window.height()
+        rgb = build_projector_notice_frame(w, h, msg)
+        self._projector_window.set_image_rgb(rgb)
 
     def _on_initialize_clicked(self):
         if self._initialization_in_progress:
@@ -1271,7 +1298,7 @@ class CameraApp(QtWidgets.QWidget):
         self._bg_capture_rgb_frames = []
         self._bg_capture_nir_frames = []
         self._suppress_projector_until_foreground = True
-        self._projector_for_background_capture()
+        self._show_projector_white_roi()
         self._projector_cycle_timer.stop()
         self.bg_status_label.setText("Hintergrund: Aufnahme läuft…")
         QtCore.QTimer.singleShot(self._bg_capture_delay_ms, self._begin_background_frame_collection)
@@ -1280,7 +1307,7 @@ class CameraApp(QtWidgets.QWidget):
         self._bg_capture_pending = True
         self._bg_capture_rgb_frames = []
         self._bg_capture_nir_frames = []
-        self._projector_for_background_capture()
+        self._show_projector_white_roi()
         # Fallback if streams are slow: finalize with whatever arrived.
         QtCore.QTimer.singleShot(
             max(600, self._bg_capture_delay_ms),
@@ -1342,7 +1369,32 @@ class CameraApp(QtWidgets.QWidget):
         self._seg_worker.clear_background()
         self._refresh_rgb_preview()
 
-    def _refresh_bg_status(self):
+    def _refresh_workflow_banner(self) -> None:
+        """Update the yellow step-by-step hint below the title bar."""
+        if self._initialization_in_progress:
+            self.workflow_banner.setVisible(True)
+            self.workflow_banner.setText("Initialisierung läuft … Bitte den abgebildeten Bereich freihalten.")
+            return
+        reg_ok = overlap_registration_valid(self._overlap_homographies)
+        if not reg_ok:
+            self.workflow_banner.setVisible(True)
+            self.workflow_banner.setText(
+                "Schritt 1 — Bildregistrierung: In der Leiste auf „Bildregistrierung“ klicken, "
+                "das ChArUco-Muster ausführen, danach „Einstellungen speichern“. "
+                "Ohne gespeicherte Registrierung funktioniert der Rest nicht."
+            )
+            return
+        if not self._initialization_done:
+            self.workflow_banner.setVisible(True)
+            self.workflow_banner.setText(
+                "Schritt 2 — Gerät initialisieren: Auf „Initialisieren“ klicken "
+                "(Countdown auf dem Projektor, dann Leerbild-Aufnahme)."
+            )
+            return
+        self.workflow_banner.setVisible(False)
+
+    def _refresh_bg_status(self) -> None:
+        """Sync status line, workflow banner, init/background buttons, and idle projector text."""
         parts = []
         if self._bg_rgb is not None:
             parts.append("RGB")
@@ -1355,8 +1407,7 @@ class CameraApp(QtWidgets.QWidget):
             self.bg_status_label.setText(
                 "Bildregistrierung fehlt — bitte zuerst „Bildregistrierung“ (ChArUco) ausführen und speichern."
             )
-            return
-        if parts:
+        elif parts:
             self.bg_status_label.setText("Hintergrund: " + "+".join(parts))
         elif not self._initialization_done:
             self.bg_status_label.setText(
@@ -1364,6 +1415,15 @@ class CameraApp(QtWidgets.QWidget):
             )
         else:
             self.bg_status_label.setText("Hintergrund: —")
+        self._refresh_workflow_banner()
+        if (
+            self.projector_overlay_button.isChecked()
+            and self._projector_window is not None
+            and not self._initialization_in_progress
+            and not self._bg_capture_pending
+            and not self._initialization_done
+        ):
+            self._show_projector_startup_notice()
 
     @staticmethod
     def _set_label_rgb(label: QtWidgets.QLabel, rgb: np.ndarray):

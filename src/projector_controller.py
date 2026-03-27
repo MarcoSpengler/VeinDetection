@@ -65,14 +65,24 @@ class ProjectorController:
                 self.app._projector_window.hide()
 
     def ensure_projector_cycle_running(self) -> None:
-        """
-        Start a white phase if projector is active and no background capture is pending.
+        """Drive the projector when the overlay is enabled.
+
+        If initialization never completed, show the idle text (registration / init hint).
+        Otherwise start the usual white-flash + vein-mask cycle. No-op during boot countdown
+        or while a background capture is in progress (except the capture path that shows white ROI).
         """
         if self.app._initialization_in_progress and not self.app._bg_capture_pending:
             return
-        if (self.app.projector_overlay_button.isChecked() and self.app._projector_window is not None and not
-                self.app._bg_capture_pending):
-            self.start_projector_white_phase()
+        if not (
+            self.app.projector_overlay_button.isChecked()
+            and self.app._projector_window is not None
+            and not self.app._bg_capture_pending
+        ):
+            return
+        if not self.app._initialization_done:
+            self.app._show_projector_startup_notice()
+            return
+        self.start_projector_white_phase()
 
     def start_projector_white_phase(self) -> None:
         """Enter white phase, reset counters, show ROI, and schedule white-phase finish."""

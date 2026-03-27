@@ -12,7 +12,6 @@ from PyQt5 import QtWidgets, QtGui, QtCore
 
 # TODO: fix docstrings and delete deprecated functions
 
-
 def _numpy_to_qimage(frame: np.ndarray) -> QtGui.QImage:
     """
     Convert a NumPy grayscale/RGB frame to a detached ``QImage``.
@@ -161,8 +160,13 @@ def build_white_roi_frame(width: int, height: int, roi_xywh=None) -> np.ndarray:
 
 
 def build_countdown_frame(width: int, height: int, value: int, warning_text: str) -> np.ndarray:
-    """
-    Build RGB countdown image with warning text for projector initialization.
+    """Build a black fullscreen RGB image with a warning line and large second counter.
+
+    :param width: Frame width in pixels.
+    :param height: Frame height in pixels.
+    :param value: Seconds left (shown as a large digit).
+    :param warning_text: Line above the digit (e.g. „Bereich freihalten“).
+    :returns: ``uint8`` RGB array ``(H, W, 3)``.
     """
     h = max(1, int(height))
     w = max(1, int(width))
@@ -190,4 +194,37 @@ def build_countdown_frame(width: int, height: int, value: int, warning_text: str
         5,
         cv.LINE_AA,
     )
+    return rgb
+
+
+def build_projector_notice_frame(width: int, height: int, message: str) -> np.ndarray:
+    """Build a black fullscreen RGB image with centered white text (multi-line, ``\\n`` separated).
+
+    Used when the projector is open but the device is not ready (no registration or no init yet).
+
+    :param width: Frame width in pixels.
+    :param height: Frame height in pixels.
+    :param message: Text lines separated by newlines; empty lines are skipped.
+    :returns: ``uint8`` RGB array ``(H, W, 3)``.
+    """
+    h = max(1, int(height))
+    w = max(1, int(width))
+    rgb = np.zeros((h, w, 3), dtype=np.uint8)
+    lines = [ln for ln in message.split("\n") if ln.strip()]
+    if not lines:
+        return rgb
+
+    scale = max(1.2, min(w, h) / 900.0)
+    thick = max(2, int(round(scale)))
+    gap = int(56 * scale)
+
+    sizes = [cv.getTextSize(line, cv.FONT_HERSHEY_SIMPLEX, scale, thick)[0] for line in lines]
+    # Total block height: sum of line heights plus gaps between lines.
+    block_h = sum(th for _, th in sizes) + gap * (len(lines) - 1)
+    y = max(0, (h - block_h) // 2) + sizes[0][1]
+
+    for line, (tw, th) in zip(lines, sizes):
+        x = max(40, (w - tw) // 2)
+        cv.putText(rgb, line, (x, y), cv.FONT_HERSHEY_SIMPLEX, scale, (255, 255, 255), thick, cv.LINE_AA)
+        y += th + gap
     return rgb

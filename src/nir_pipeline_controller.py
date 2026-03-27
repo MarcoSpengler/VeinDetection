@@ -153,10 +153,7 @@ class NirPipelineController:
             print(f"[NIR] hand mask: {e}")
             return None
         if self.app._suppress_projector_until_foreground and not allow_suppressed:
-            if self.app._initialization_in_progress:
-                self.app._projector_controller.clear_projector_overlay()
-            else:
-                self.app._projector_controller.show_projector_white_roi()
+            self.app._projector_controller.show_projector_white_roi()
             return None
         nir_u8 = np.ascontiguousarray(cropped)
         if nir_u8.ndim == 3:
