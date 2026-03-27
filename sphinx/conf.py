@@ -36,3 +36,5 @@ html_logo = "_static/logo.jpg"
 import sys
 from pathlib import Path
 sys.path.insert(0, str(Path("..", "src").resolve()))
+sys.path.insert(1, str(Path("..", "tests").resolve()))
+sys.path.insert(2, str(Path("..", "..", "vein-segmentation").resolve()))

@@ -36,3 +36,8 @@ Code Documentation
    settings_dialog
    gui_persistent_config
    camera_app
+
+Unit Tests
+----------------------------------------------------
+.. toctree::
+   projector_overlap_calibration_test
