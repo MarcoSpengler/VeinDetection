@@ -72,6 +72,6 @@ class InitializationController:
             self.app._projector_window.width(),
             self.app._projector_window.height(),
             value,
-            "Bereich freihalten - Kameras initialisieren druecken",
+            'Bereich freihalten und "Kameras initialisieren" auswaehlen',
         )
         self.app._projector_window.set_image_rgb(rgb)

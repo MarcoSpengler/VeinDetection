@@ -252,7 +252,7 @@ class CameraApp(QtWidgets.QWidget):
         self.bg_status_label.setMinimumWidth(320)
         self.bg_status_label.setWordWrap(True)
 
-        self.initialize_button = QtWidgets.QPushButton("Kameras initialisieren drücken")
+        self.initialize_button = QtWidgets.QPushButton("Kameras initialisieren")
         self.initialize_button.setToolTip(
             "Zählt auf dem Projektor runter. Halten Sie den Bereich frei — danach wird ein "
             "Referenzbild ohne Hand gespeichert, damit die Software die Hand erkennen kann."
@@ -780,7 +780,7 @@ class CameraApp(QtWidgets.QWidget):
                 w,
                 h,
                 "EINRICHTUNG",
-                "Bereich freihalten - Kameras initialisieren druecken",
+                'Bereich freihalten und "Kameras initialisieren" auswaehlen',
             )
         else:
             self._projector_startup_banner_active = False
@@ -793,9 +793,9 @@ class CameraApp(QtWidgets.QWidget):
         self.initialize_button.setVisible(has_reg)
         if has_reg:
             if self._bg_rgb is None:
-                self.initialize_button.setText("Kameras initialisieren drücken")
+                self.initialize_button.setText("Kameras initialisieren")
             else:
-                self.initialize_button.setText("Kameras erneut initialisieren drücken")
+                self.initialize_button.setText("Kameras erneut initialisieren")
         if self._initialization_in_progress:
             self._projector_startup_banner_active = False
         else:
@@ -1411,7 +1411,7 @@ class CameraApp(QtWidgets.QWidget):
             return
         if self._bg_rgb is None:
             self.bg_status_label.setText(
-                "Zum Start: Bereich freihalten und „Kameras initialisieren drücken“ wählen "
+                "Zum Start: Bereich freihalten und „Kameras initialisieren“ wählen "
                 "(Zähler erscheint auf dem Projektor)."
             )
             self.hint_bar.setVisible(True)
