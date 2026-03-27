@@ -731,10 +731,19 @@ class CameraApp(QtWidgets.QWidget):
         self._on_boot_ready()
 
     def _on_boot_ready(self) -> None:
-        """Run once after the window is visible: projector window, labels, then camera streams."""
-        self._open_projector_window()
+        """Run once after the window is visible: status + cameras first; projector opens shortly after.
+
+        Opening the projector fullscreen immediately can race with Qt screen geometry on Windows
+        and trigger huge pixmap allocations; a short deferral is more stable.
+        """
         self._refresh_bg_status()
         self.start_stream()
+        QtCore.QTimer.singleShot(250, self._deferred_open_projector_after_boot)
+
+    def _deferred_open_projector_after_boot(self) -> None:
+        if self._app_closing:
+            return
+        self._open_projector_window()
 
     def _open_projector_window(self) -> None:
         """Show the fullscreen projector output (always used while the app runs)."""
@@ -1630,6 +1639,8 @@ class CameraApp(QtWidgets.QWidget):
         """
         try:
             self._app_closing = True
+            self._projector_controller.stop_all_timers()
+            self._nir_preview_timer.stop()
             self.cam_thread1.stop_record()
             self.cam_thread2.stop_record()
 

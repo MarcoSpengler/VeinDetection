@@ -11,7 +11,7 @@ import time
 import numpy as np
 from PyQt5 import QtCore
 
-from projector_window import ProjectorOverlayWindow, build_white_roi_frame
+from projector_window import ProjectorOverlayWindow, build_white_roi_frame, clamp_projector_dims
 
 
 class ProjectorController:
@@ -25,6 +25,19 @@ class ProjectorController:
         self.app._projector_cycle_timer = QtCore.QTimer(self.app)
         self.app._projector_cycle_timer.setSingleShot(True)
         self.app._projector_cycle_timer.timeout.connect(self.start_projector_white_phase)
+        self._reopen_timer = QtCore.QTimer(self.app)
+        self._reopen_timer.setSingleShot(True)
+        self._reopen_timer.timeout.connect(self._on_reopen_projector_deferred)
+
+    def stop_all_timers(self) -> None:
+        """Stop projector cycle and deferred-reopen timers (call when shutting down the app)."""
+        self._reopen_timer.stop()
+        self.app._projector_cycle_timer.stop()
+
+    def _on_reopen_projector_deferred(self) -> None:
+        if self.app._app_closing:
+            return
+        self.open_projector_window()
 
     def apply_projector_preview(self, rgb: np.ndarray) -> None:
         """
@@ -42,6 +55,8 @@ class ProjectorController:
 
     def open_projector_window(self) -> None:
         """Create the projector window if needed, show it fullscreen, and start the display cycle."""
+        if self.app._app_closing:
+            return
         if self.app._projector_window is None:
             w = ProjectorOverlayWindow()
             w._owner = self.app
@@ -172,15 +187,17 @@ class ProjectorController:
         """
         self.app._projector_window = None
         if not self.app._app_closing:
-            QtCore.QTimer.singleShot(50, self.open_projector_window)
+            self._reopen_timer.start(50)
 
     def clear_projector_overlay(self) -> None:
         """
         Display a black frame on the projector window if it is open.
         """
         if self.app._projector_window is not None:
-            h = max(1, int(self.app._projector_window.height()))
-            w = max(1, int(self.app._projector_window.width()))
+            w, h = clamp_projector_dims(
+                self.app._projector_window.width(),
+                self.app._projector_window.height(),
+            )
             self.app._projector_window.set_image_rgb(np.zeros((h, w, 3), dtype=np.uint8))
 
     def show_projector_white_roi(self) -> None:

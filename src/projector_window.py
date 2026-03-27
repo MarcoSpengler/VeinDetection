@@ -12,6 +12,17 @@ from PyQt5 import QtWidgets, QtGui, QtCore
 
 # TODO: fix docstrings and delete deprecated functions
 
+# Guard against bogus geometry (multi-monitor / DPI bugs) allocating gigabytes.
+_MAX_PROJECTOR_FRAME_DIM = 8192
+
+
+def clamp_projector_dims(width: int, height: int) -> tuple[int, int]:
+    """Clamp width/height to a safe range for RGB frame buffers and QImages."""
+    w = max(1, min(int(width), _MAX_PROJECTOR_FRAME_DIM))
+    h = max(1, min(int(height), _MAX_PROJECTOR_FRAME_DIM))
+    return w, h
+
+
 def _numpy_to_qimage(frame: np.ndarray) -> QtGui.QImage:
     """
     Convert a NumPy grayscale/RGB frame to a detached ``QImage``.
@@ -39,7 +50,9 @@ class ProjectorOverlayWindow(QtWidgets.QWidget):
         self._label = QtWidgets.QLabel()
         self._label.setAlignment(QtCore.Qt.AlignCenter)
         self._label.setStyleSheet("background-color: black;")
-        self._label.setScaledContents(True)
+        # Do not use setScaledContents(True): with fullscreen + large QPixmaps it can trigger
+        # std::bad_allocation / "init: bad allocation" on some Windows GPU drivers.
+        self._label.setScaledContents(False)
         self._label.setSizePolicy(
             QtWidgets.QSizePolicy.Expanding,
             QtWidgets.QSizePolicy.Expanding,
@@ -94,6 +107,10 @@ class ProjectorOverlayWindow(QtWidgets.QWidget):
         """
         if rgb.size == 0 or self._charuco_active:
             return
+        h, w = rgb.shape[:2]
+        if w > _MAX_PROJECTOR_FRAME_DIM or h > _MAX_PROJECTOR_FRAME_DIM:
+            cw, ch = clamp_projector_dims(w, h)
+            rgb = cv.resize(rgb, (cw, ch), interpolation=cv.INTER_AREA)
         self._label.setPixmap(QtGui.QPixmap.fromImage(_numpy_to_qimage(rgb)))
 
     def enter_charuco_mode(self, rgb: np.ndarray) -> None:
@@ -107,7 +124,10 @@ class ProjectorOverlayWindow(QtWidgets.QWidget):
             return
         self._charuco_active = True
         self._layout.setContentsMargins(0, 0, 0, 0)
-        self._label.setScaledContents(True)
+        h, w = rgb.shape[:2]
+        if w > _MAX_PROJECTOR_FRAME_DIM or h > _MAX_PROJECTOR_FRAME_DIM:
+            cw, ch = clamp_projector_dims(w, h)
+            rgb = cv.resize(rgb, (cw, ch), interpolation=cv.INTER_AREA)
         self._label.setPixmap(QtGui.QPixmap.fromImage(_numpy_to_qimage(rgb)))
 
     def leave_charuco_mode(self, left_margin_px: int) -> None:
@@ -142,8 +162,7 @@ def build_white_roi_frame(width: int, height: int, roi_xywh=None) -> np.ndarray:
     :returns: RGB ``uint8`` image.
     :rtype: numpy.ndarray
     """
-    h = max(1, int(height))
-    w = max(1, int(width))
+    w, h = clamp_projector_dims(width, height)
     rgb = np.zeros((h, w, 3), dtype=np.uint8)
     roi = roi_xywh
     if isinstance(roi, (list, tuple)) and len(roi) == 4:
@@ -168,8 +187,7 @@ def build_countdown_frame(width: int, height: int, value: int, warning_text: str
     :param warning_text: Line above the digit (e.g. „Bereich freihalten“).
     :returns: ``uint8`` RGB array ``(H, W, 3)``.
     """
-    h = max(1, int(height))
-    w = max(1, int(width))
+    w, h = clamp_projector_dims(width, height)
     rgb = np.zeros((h, w, 3), dtype=np.uint8)
     count = str(max(0, int(value)))
     warn_scale = max(1.35, min(w, h) / 500.0)
@@ -207,8 +225,7 @@ def build_projector_notice_frame(width: int, height: int, message: str) -> np.nd
     :param message: Text lines separated by newlines; empty lines are skipped.
     :returns: ``uint8`` RGB array ``(H, W, 3)``.
     """
-    h = max(1, int(height))
-    w = max(1, int(width))
+    w, h = clamp_projector_dims(width, height)
     rgb = np.zeros((h, w, 3), dtype=np.uint8)
     lines = [ln for ln in message.split("\n") if ln.strip()]
     if not lines:
