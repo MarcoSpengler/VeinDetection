@@ -99,8 +99,7 @@ class CameraApp(QtWidgets.QWidget):
         self._cam_worker_config2 = copy.deepcopy(self._gui_cfg["cam2"])
 
         # Window configuration
-        self.setWindowTitle("Kamera GUI")
-        self.setStyleSheet("background-color: #A7C7E7;")
+        self.setWindowTitle("Venenanzeige")
         wg = self._gui_cfg.get("window_geometry")
         if isinstance(wg, (list, tuple)) and len(wg) == 4:
             x, y, w, h = (int(wg[i]) for i in range(4))
@@ -112,22 +111,66 @@ class CameraApp(QtWidgets.QWidget):
             self.resize(1960, 780)
 
         # ------------------------------------------------------------------
-        # Image display: RGB | NIR raw (SDK) | NIR processed (CLAHE, etc.)
+        # Image display: left column = RGB (top) + NIR raw (bottom); right = processed NIR, full stack height
         # ------------------------------------------------------------------
-        preview_w, preview_h = 620, 720
+        preview_w = 620
+        preview_stack_h = 720
+        preview_gap = 6
+        preview_half_h = (preview_stack_h - preview_gap) // 2
+        _caption_style = (
+            "color: #153050; font-weight: 600; font-size: 13px; padding: 2px 4px;"
+        )
+        _preview_frame_style = """
+            QLabel#cameraPreview {
+                border: 3px solid #f8fbff;
+                border-radius: 14px;
+                background-color: rgba(255, 255, 255, 0.45);
+            }
+        """
+        self._gui_panel_style = """
+            QWidget#topBar {
+                background-color: rgba(255, 255, 255, 0.55);
+                border: 2px solid #f0f7ff;
+                border-radius: 14px;
+            }
+            QWidget#hintBar {
+                background-color: rgba(255, 255, 255, 0.4);
+                border: 2px solid #eef6ff;
+                border-radius: 12px;
+            }
+        """
+        self.setStyleSheet(
+            "QWidget { background-color: #b8d4f0; }" + _preview_frame_style + self._gui_panel_style
+        )
+
+        self.caption_rgb = QtWidgets.QLabel("Farbbild (Hand)")
+        self.caption_rgb.setStyleSheet(_caption_style)
+        self.caption_rgb.setAlignment(QtCore.Qt.AlignHCenter)
+
         self.label_rgb = QtWidgets.QLabel("Kein Bild")
-        self.label_rgb.setFixedSize(preview_w, preview_h)
-        self.label_rgb.setStyleSheet("border: 2px white")
+        self.label_rgb.setObjectName("cameraPreview")
+        self.label_rgb.setFixedSize(preview_w, preview_half_h)
+        self.label_rgb.setAlignment(QtCore.Qt.AlignCenter)
         self.label_rgb.setToolTip("RGB (Cam 1)")
 
         self.label_nir_raw = QtWidgets.QLabel("Kein Bild")
-        self.label_nir_raw.setFixedSize(preview_w, preview_h)
-        self.label_nir_raw.setStyleSheet("border: 2px white")
+        self.label_nir_raw.setObjectName("cameraPreview")
+        self.label_nir_raw.setFixedSize(preview_w, preview_half_h)
+        self.label_nir_raw.setAlignment(QtCore.Qt.AlignCenter)
         self.label_nir_raw.setToolTip("NIR unverarbeitet (Cam 2)")
 
+        self.caption_nir_raw = QtWidgets.QLabel("Infrarot (Rohbild)")
+        self.caption_nir_raw.setStyleSheet(_caption_style)
+        self.caption_nir_raw.setAlignment(QtCore.Qt.AlignHCenter)
+
+        self.caption_nir_proc = QtWidgets.QLabel("Berechnete Venendarstellung")
+        self.caption_nir_proc.setStyleSheet(_caption_style)
+        self.caption_nir_proc.setAlignment(QtCore.Qt.AlignHCenter)
+
         self.label_nir_proc = QtWidgets.QLabel("Kein Bild")
-        self.label_nir_proc.setFixedSize(preview_w, preview_h)
-        self.label_nir_proc.setStyleSheet("border: 2px white")
+        self.label_nir_proc.setObjectName("cameraPreview")
+        self.label_nir_proc.setFixedSize(preview_w, preview_stack_h)
+        self.label_nir_proc.setAlignment(QtCore.Qt.AlignCenter)
         self.label_nir_proc.setToolTip(
             "Ergebnis nach „NIR einfrieren & verarbeiten“ (kein Live-Processing)."
         )
@@ -196,24 +239,26 @@ class CameraApp(QtWidgets.QWidget):
         self.bg_status_label = QtWidgets.QLabel("")
         self.bg_status_label.setMinimumWidth(320)
         self.bg_status_label.setWordWrap(True)
+        self.bg_status_label.setStyleSheet(
+            "color: #153050; font-size: 13px; padding: 8px 12px;"
+        )
 
-        self.initialize_button = QtWidgets.QPushButton("System initialisieren")
+        self.initialize_button = QtWidgets.QPushButton("Ohne Hand einrichten")
         self.initialize_button.setToolTip(
-            "Startet Countdown (3…1) auf dem Projektor, dann Leerbild-Aufnahme. "
-            "Ohne diesen Schritt läuft keine Venenerkennung."
+            "Zählt auf dem Projektor runter, dann wird ein Referenzbild ohne Hand gespeichert. "
+            "So kann die Software die Hand später erkennen."
         )
 
-        self.projector_overlay_button = QtWidgets.QPushButton("Projektor-Fenster")
+        self.projector_overlay_button = QtWidgets.QPushButton("Venenprojektion aus")
         self.projector_overlay_button.setCheckable(True)
-        self.projector_overlay_button.setVisible(False)
         self.projector_overlay_button.setToolTip(
-            "Intern: Projektor-Ausgabe (wird automatisch gesteuert)."
+            "Schaltet die Venendarstellung auf dem Projektor ein oder aus."
         )
 
-        self.charuco_registration_button = QtWidgets.QPushButton("Bildregistrierung")
+        self.charuco_registration_button = QtWidgets.QPushButton("Projektion ausrichten")
         self.charuco_registration_button.setToolTip(
-            "Kalibrierungsobjekt auf die Projektionsfläche legen, dann hier drücken: "
-            "ChArUco-Muster, Homographien Beamer→Kameras, gemeinsame Crops."
+            "Nur nötig, wenn die Venen auf dem Arm und die Projektion nicht übereinstimmen. "
+            "Kalibrierblatt auf die Fläche legen und den Anweisungen folgen."
         )
 
         # NIR preprocessing + vein pipeline (all parameters → process_images / preprocess_nir)
@@ -392,6 +437,7 @@ class CameraApp(QtWidgets.QWidget):
         # Connect button signals to application logic
         # ------------------------------------------------------------------
         self.projector_overlay_button.toggled.connect(self._on_projector_toggled)
+        self.sync_vein_projection_button_label()
         self.charuco_registration_button.clicked.connect(self._on_charuco_overlap_clicked)
         self.initialize_button.clicked.connect(self._on_initialize_clicked)
 
@@ -399,11 +445,17 @@ class CameraApp(QtWidgets.QWidget):
         # Layout configuration
         # ------------------------------------------------------------------
 
-        # Horizontal layout: Bildregistrierung + System initialisieren (parameters live in camera_gui.json)
+        # Top bar: Ausrichtung, Einrichtung, Venenprojektion
         button_layout = QtWidgets.QHBoxLayout()
+        button_layout.setSpacing(12)
+        button_layout.setContentsMargins(14, 12, 14, 12)
         button_layout.addWidget(self.charuco_registration_button)
         button_layout.addWidget(self.initialize_button)
+        button_layout.addWidget(self.projector_overlay_button)
         button_layout.addStretch(1)
+        top_bar = QtWidgets.QWidget()
+        top_bar.setObjectName("topBar")
+        top_bar.setLayout(button_layout)
         self.record_format_combo.currentTextChanged.connect(self._on_record_format_changed)
 
         nir_pre_inner = QtWidgets.QWidget(self)
@@ -448,11 +500,36 @@ class CameraApp(QtWidgets.QWidget):
         _nir_add("Venen min. px", self.nir_vein_min_area_spin)
         nir_pre_inner.hide()
 
-        # Horizontal layout for image displays
+        # Previews: stacked RGB + NIR raw (left); processed NIR full height (right)
+        left_preview_col = QtWidgets.QVBoxLayout()
+        left_preview_col.setSpacing(4)
+        left_preview_col.setContentsMargins(0, 0, 0, 0)
+        left_preview_col.addWidget(self.caption_rgb)
+        left_preview_col.addWidget(self.label_rgb)
+        left_preview_col.addSpacing(preview_gap)
+        left_preview_col.addWidget(self.label_nir_raw)
+        left_preview_col.addWidget(self.caption_nir_raw)
+        left_preview_col.addStretch(0)
+
+        left_preview_wrap = QtWidgets.QWidget()
+        left_preview_wrap.setLayout(left_preview_col)
+
+        right_preview_col = QtWidgets.QVBoxLayout()
+        right_preview_col.setSpacing(4)
+        right_preview_col.setContentsMargins(0, 0, 0, 0)
+        right_preview_col.addWidget(self.caption_nir_proc)
+        right_preview_col.addWidget(self.label_nir_proc)
+        right_preview_col.addStretch(0)
+
+        right_preview_wrap = QtWidgets.QWidget()
+        right_preview_wrap.setLayout(right_preview_col)
+
         image_layout = QtWidgets.QHBoxLayout()
-        image_layout.addWidget(self.label_rgb)
-        image_layout.addWidget(self.label_nir_raw)
-        image_layout.addWidget(self.label_nir_proc)
+        image_layout.setSpacing(18)
+        image_layout.setContentsMargins(12, 8, 12, 12)
+        image_layout.addWidget(left_preview_wrap)
+        image_layout.addWidget(right_preview_wrap)
+        image_layout.addStretch(1)
 
         # ------------------------------------------------------------------
         # Crop sliders: 4 per camera (left, right, top, bottom), value in px
@@ -470,10 +547,16 @@ class CameraApp(QtWidgets.QWidget):
 
         # Main layout: buttons, status line, previews (NIR/crop tuning widgets exist but stay hidden)
         main_layout = QtWidgets.QVBoxLayout()
-        main_layout.addLayout(button_layout)
-        status_row = QtWidgets.QHBoxLayout()
-        status_row.addWidget(self.bg_status_label, 1)
-        main_layout.addLayout(status_row)
+        main_layout.setSpacing(10)
+        main_layout.setContentsMargins(14, 14, 14, 14)
+        main_layout.addWidget(top_bar)
+        hint_inner = QtWidgets.QHBoxLayout()
+        hint_inner.setContentsMargins(10, 6, 10, 6)
+        hint_inner.addWidget(self.bg_status_label, 1)
+        self.hint_bar = QtWidgets.QWidget()
+        self.hint_bar.setObjectName("hintBar")
+        self.hint_bar.setLayout(hint_inner)
+        main_layout.addWidget(self.hint_bar)
         main_layout.addLayout(image_layout)
         self.setLayout(main_layout)
 
@@ -626,6 +709,13 @@ class CameraApp(QtWidgets.QWidget):
         QtCore.QTimer.singleShot(0, self.start_stream)
         QtCore.QTimer.singleShot(900, self._ensure_projector_on_and_sync_flow)
 
+    def sync_vein_projection_button_label(self) -> None:
+        """Keep toggle text in sync with projector overlay state (an = ein, aus = aus)."""
+        if self.projector_overlay_button.isChecked():
+            self.projector_overlay_button.setText("Venenprojektion an")
+        else:
+            self.projector_overlay_button.setText("Venenprojektion aus")
+
     def _hide_internal_tuning_widgets(self) -> None:
         """Keep JSON-driven controls in memory for pipeline/save; no visible UI for them."""
         for w in (
@@ -655,13 +745,15 @@ class CameraApp(QtWidgets.QWidget):
         w = max(1, int(self._projector_window.width()))
         h = max(1, int(self._projector_window.height()))
         if not self._has_overlap_registration():
-            rgb = build_projector_banner_frame(w, h, "BILDREGISTRIERUNG", "ERFORDERLICH")
+            rgb = build_projector_banner_frame(
+                w, h, "AUSRICHTUNG OFFEN", "Bitte am PC: Projektion ausrichten"
+            )
         elif self._bg_rgb is None:
             rgb = build_projector_banner_frame(
                 w,
                 h,
-                "SYSTEM INITIALISIEREN",
-                "Bereich freihalten, siehe Anwendung",
+                "EINRICHTUNG",
+                "Hand weg, dann am PC: Ohne Hand einrichten",
             )
         else:
             self._projector_startup_banner_active = False
@@ -674,9 +766,9 @@ class CameraApp(QtWidgets.QWidget):
         self.initialize_button.setVisible(has_reg)
         if has_reg:
             if self._bg_rgb is None:
-                self.initialize_button.setText("System initialisieren")
+                self.initialize_button.setText("Ohne Hand einrichten")
             else:
-                self.initialize_button.setText("Handerkennung re-initialisieren")
+                self.initialize_button.setText("Ohne Hand neu einrichten")
         if self._initialization_in_progress:
             self._projector_startup_banner_active = False
         else:
@@ -688,7 +780,8 @@ class CameraApp(QtWidgets.QWidget):
         self._update_main_flow_ui()
         if not self.projector_overlay_button.isChecked():
             self.projector_overlay_button.setChecked(True)
-        elif self._projector_startup_banner_active:
+        self.sync_vein_projection_button_label()
+        if self._projector_startup_banner_active:
             self._projector_cycle_timer.stop()
             self._refresh_projector_startup_banner()
 
@@ -1178,13 +1271,14 @@ class CameraApp(QtWidgets.QWidget):
     def _capture_background(self):
         if self._last_frame_rgb is None and self._last_frame_nir is None:
             if self._initialization_in_progress:
-                self.bg_status_label.setText("Initialisierung: warte auf Kamerabilder…")
+                self.bg_status_label.setText("Warte auf Kamerabilder …")
+                self.hint_bar.setVisible(True)
                 QtCore.QTimer.singleShot(300, self._capture_background)
             else:
                 QtWidgets.QMessageBox.warning(
                     self,
-                    "Hintergrund",
-                    "Kein Bild verfügbar. Bitte Live starten und kurz warten.",
+                    "Noch kein Bild",
+                    "Die Kameras liefern noch kein Bild. Bitte kurz warten und es erneut versuchen.",
                 )
             return
         self._bg_capture_pending = False
@@ -1193,7 +1287,8 @@ class CameraApp(QtWidgets.QWidget):
         self._suppress_projector_until_foreground = True
         self._projector_controller.show_projector_white_roi()
         self._projector_cycle_timer.stop()
-        self.bg_status_label.setText("Hintergrund: Aufnahme läuft…")
+        self.bg_status_label.setText("Es wird ein Referenzbild ohne Hand aufgenommen …")
+        self.hint_bar.setVisible(True)
         QtCore.QTimer.singleShot(self._bg_capture_delay_ms, self._begin_background_frame_collection)
 
     def _begin_background_frame_collection(self):
@@ -1274,21 +1369,25 @@ class CameraApp(QtWidgets.QWidget):
         if self._bg_nir is not None:
             parts.append("NIR")
         if parts:
-            self.bg_status_label.setText("Hintergrund: " + "+".join(parts))
+            self.bg_status_label.setText("")
+            self.hint_bar.setVisible(False)
             return
         if not self._has_overlap_registration():
             self.bg_status_label.setText(
-                "Bildregistrierung erforderlich: Kalibrierungsobjekt auf die Projektionsfläche legen "
-                "und „Bildregistrierung“ drücken."
+                "Wenn die Projektion nicht zum Arm passt: Kalibrierblatt auf die Fläche legen und "
+                "„Projektion ausrichten“ wählen."
             )
+            self.hint_bar.setVisible(True)
             return
         if self._bg_rgb is None:
             self.bg_status_label.setText(
-                "System initialisieren: Bereich freihalten und „System initialisieren“ drücken "
-                "(Countdown auf dem Projektor)."
+                "Zum Start: Hand aus dem Bild nehmen und „Ohne Hand einrichten“ wählen "
+                "(Zähler erscheint auf dem Projektor)."
             )
+            self.hint_bar.setVisible(True)
             return
-        self.bg_status_label.setText("Hintergrund: —")
+        self.bg_status_label.setText("")
+        self.hint_bar.setVisible(False)
 
     @staticmethod
     def _set_label_rgb(label: QtWidgets.QLabel, rgb: np.ndarray):
@@ -1345,7 +1444,9 @@ class CameraApp(QtWidgets.QWidget):
 
     def _on_charuco_overlap_clicked(self):
         if not self._live_on:
-            self.show_error("Zuerst „Start Live“ — beide Kameras brauchen aktuelle Bilder.")
+            self.show_error(
+                "Die Kameras sind noch nicht bereit. Bitte kurz warten, bis die Live-Bilder laufen."
+            )
             return
         if not self.projector_overlay_button.isChecked():
             self.projector_overlay_button.setChecked(True)
@@ -1354,7 +1455,7 @@ class CameraApp(QtWidgets.QWidget):
     def _charuco_phase_place_pattern(self):
         w = self._projector_window
         if w is None:
-            self.show_error("Projektor-Fenster konnte nicht geöffnet werden.")
+            self.show_error("Die Projektionsanzeige konnte nicht geöffnet werden.")
             return
         w.set_left_margin_px(0)
         QtCore.QTimer.singleShot(250, self._charuco_phase_show_board)
@@ -1371,9 +1472,11 @@ class CameraApp(QtWidgets.QWidget):
         w.enter_charuco_mode(rgb)
         QtWidgets.QMessageBox.information(
             self,
-            "Bildregistrierung",
-            "Kalibrierungsobjekt auf die Projektionsfläche legen.\n\n"
-            "OK wertet die zuletzt empfangenen RGB- und NIR-Vollbilder aus.",
+            "Projektion ausrichten",
+            "Dieser Schritt ist nur nötig, wenn die Venen auf dem Arm und die Projektion "
+            "aneinander vorbeilaufen.\n\n"
+            "Legen Sie das Kalibrierblatt wie vorgegeben auf die Fläche. "
+            "Mit OK wird das aktuelle Kamerabild ausgewertet.",
         )
         self._charuco_phase_compute_and_restore()
 
@@ -1404,14 +1507,15 @@ class CameraApp(QtWidgets.QWidget):
                 "proj_roi_xywh": list(res.proj_roi_xywh),
             }
             save_ok, _ = self._persist_gui_settings()
-            QtWidgets.QMessageBox.information(
-                self,
-                "ChArUco-Kalibrierung",
-                f"{res.mutual_corner_count} gemeinsame Punkte.\n"
-                f"Reprojektion RMS: RGB {res.reproj_rms_rgb:.2f} px, NIR {res.reproj_rms_nir:.2f} px.\n\n"
-                "Crops (gleiches Seitenverhältnis) gesetzt. "
-                + ("Registrierung wurde automatisch gespeichert." if save_ok else "Auto-Speichern fehlgeschlagen."),
+            detail = (
+                "Die Projektion sollte nun besser zum Kamerabild passen.\n\n"
+                + (
+                    "Die Einstellungen wurden gespeichert."
+                    if save_ok
+                    else "Die Einstellungen konnten nicht automatisch gespeichert werden."
+                )
             )
+            QtWidgets.QMessageBox.information(self, "Ausrichtung", detail)
         except Exception as e:
             self.show_error(str(e))
         finally:
@@ -1426,6 +1530,7 @@ class CameraApp(QtWidgets.QWidget):
 
     def _on_projector_toggled(self, checked: bool):
         self._projector_controller.on_projector_toggled(checked)
+        self.sync_vein_projection_button_label()
 
     def _ensure_projector_cycle_running(self):
         self._projector_controller.ensure_projector_cycle_running()

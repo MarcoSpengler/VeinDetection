@@ -179,11 +179,15 @@ class ProjectorController:
         self.app.projector_overlay_button.blockSignals(True)
         self.app.projector_overlay_button.setChecked(False)
         self.app.projector_overlay_button.blockSignals(False)
+        self.app.sync_vein_projection_button_label()
         self.app._projector_window = None
         if not self.app._app_closing:
-            QtCore.QTimer.singleShot(
-                50, lambda: self.app.projector_overlay_button.setChecked(True)
-            )
+
+            def _reopen_projector() -> None:
+                self.app.projector_overlay_button.setChecked(True)
+                self.app.sync_vein_projection_button_label()
+
+            QtCore.QTimer.singleShot(50, _reopen_projector)
 
     def clear_projector_overlay(self) -> None:
         """
