@@ -172,29 +172,60 @@ def build_white_roi_frame(width: int, height: int, roi_xywh=None) -> np.ndarray:
 def build_countdown_frame(width: int, height: int, value: int, warning_text: str) -> np.ndarray:
     """
     Build RGB countdown image with warning text for projector initialization.
+
+    Warning line is scaled to fit the frame, centered horizontally, and placed
+    in the upper third. The digit uses the existing large centered style.
+    Use ASCII-only text: OpenCV Hershey fonts do not render Unicode (e.g. em dash)
+    reliably and may show ``?`` placeholders.
     """
     h = max(1, int(height))
     w = max(1, int(width))
     rgb = np.zeros((h, w, 3), dtype=np.uint8)
     count = str(max(0, int(value)))
+    font_warn = cv.FONT_HERSHEY_SIMPLEX
+    font_num = cv.FONT_HERSHEY_DUPLEX
+    margin = max(24, min(w, h) // 40)
+    max_tw = w - 2 * margin
+    thick_w = max(2, min(w, h) // 350)
+
+    scale_warn = min(w, h) / 160.0
+    for _ in range(40):
+        tw, th = cv.getTextSize(warning_text, font_warn, scale_warn, thick_w)[0]
+        if tw <= max_tw:
+            break
+        scale_warn *= 0.88
+    else:
+        scale_warn = max(0.6, scale_warn)
+    tw, th = cv.getTextSize(warning_text, font_warn, scale_warn, thick_w)[0]
+    x_warn = (w - tw) // 2
+    # Baseline so the line sits in the upper third, horizontally centered
+    y_warn = max(th + margin, h // 4 + th // 2)
+
     cv.putText(
         rgb,
         warning_text,
-        (max(20, w // 12), max(60, h // 5)),
-        cv.FONT_HERSHEY_SIMPLEX,
-        max(0.8, min(w, h) / 900.0),
+        (x_warn, y_warn),
+        font_warn,
+        scale_warn,
         (255, 255, 255),
-        2,
+        thick_w,
         cv.LINE_AA,
     )
+
+    scale_num = max(2.0, min(w, h) / 220.0)
+    thick_n = 5
+    (nw, nh), nbl = cv.getTextSize(count, font_num, scale_num, thick_n)
+    x_num = (w - nw) // 2
+    y_num = h // 2 + nh // 2
+
     cv.putText(
         rgb,
         count,
-        (w // 2 - 40, h // 2 + 40),
-        cv.FONT_HERSHEY_DUPLEX,
-        max(2.0, min(w, h) / 220.0),
+        (x_num, y_num),
+        font_num,
+        scale_num,
         (255, 255, 255),
-        5,
+        thick_n,
         cv.LINE_AA,
     )
     return rgb

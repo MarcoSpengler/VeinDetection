@@ -20,7 +20,6 @@ from processing_pipeline import process_images
 from initialization_controller import InitializationController
 from nir_pipeline_controller import NirPipelineController
 from projector_controller import ProjectorController
-from settings_dialog import CameraSettingsDialog
 from segmentation_worker import HandSegmentationWorker
 from projector_window import _numpy_to_qimage, build_projector_banner_frame
 
@@ -146,7 +145,6 @@ class CameraApp(QtWidgets.QWidget):
         self._projector_window = None
         self._projector_startup_banner_active = False
         self._charuco_proj_wh = (0, 0)
-        self._settings_dialog = None
         self._initialization_in_progress = False
         self._initialization_done = False
         self._app_closing = False
@@ -179,10 +177,6 @@ class CameraApp(QtWidgets.QWidget):
             "Hand-Maske auf der RGB-Vorschau. Differenz zum gespeicherten Leerbild."
         )
 
-        self.bg_capture_button = QtWidgets.QPushButton("Hintergrund aufnehmen")
-        self.bg_capture_button.setToolTip(
-            "Szene ohne Hand/Gegenstand aufnehmen. Statisches Licht (z. B. Kegel) wird dann ignoriert."
-        )
         self.bg_diff_spin = QtWidgets.QSpinBox()
         self.bg_diff_spin.setRange(5, 120)
         self.bg_diff_spin.setValue(int(self._gui_cfg["bg_diff_threshold"]))
@@ -214,8 +208,6 @@ class CameraApp(QtWidgets.QWidget):
             "Kalibrierungsobjekt auf die Projektionsfläche legen, dann hier drücken: "
             "ChArUco-Muster, Homographien Beamer→Kameras, gemeinsame Crops."
         )
-        self.charuco_settings_button = QtWidgets.QPushButton("Bildregistrierung")
-        self.charuco_settings_button.setToolTip(self.charuco_registration_button.toolTip())
 
         # NIR preprocessing + vein pipeline (all parameters → process_images / preprocess_nir)
         g = self._gui_cfg
@@ -346,32 +338,6 @@ class CameraApp(QtWidgets.QWidget):
             )
             w.valueChanged.connect(self._refresh_nir_preview)
 
-        self.toggle_crop_button = QtWidgets.QPushButton("Cam-Crop anzeigen")
-        self.toggle_crop_button.setCheckable(True)
-        self.toggle_crop_button.setChecked(bool(self._gui_cfg["show_crop_panel"]))
-        self.toggle_crop_button.setToolTip(
-            "Crop-Slider ein-/ausblenden."
-        )
-
-        self.save_settings_button = QtWidgets.QPushButton("Einstellungen speichern")
-        self.save_settings_button.setToolTip(
-            "Crops, NIR-Parameter, Fenstergröße u. a. als Standard speichern "
-            f"({config_file_path()})."
-        )
-
-        self.nir_test_capture_button = QtWidgets.QPushButton("NIR einfrieren & verarbeiten")
-        self.nir_test_capture_button.setToolTip(
-            "Aktuelle Live-Frames (NIR, optional RGB für Hand-Maske) einmal speichern "
-            "und die Pipeline ausführen. Kein kontinuierliches Live-Processing."
-        )
-        self.nir_test_clear_button = QtWidgets.QPushButton("Test zurücksetzen")
-        self.settings_button = QtWidgets.QPushButton("Einstellungen")
-        self.settings_button.setToolTip("Weitere Parameter und Crops.")
-
-        self.nir_test_clear_button.setToolTip(
-            "Eingefrorenes Einzelbild verwerfen; NIR-Maske-Vorschau leeren."
-        )
-
         # ------------------------------------------------------------------
         # Unified button styling
         # ------------------------------------------------------------------
@@ -404,15 +370,8 @@ class CameraApp(QtWidgets.QWidget):
         # Apply style and shadow effect to buttons
         for btn in [
             self.initialize_button,
-            self.bg_capture_button,
             self.projector_overlay_button,
             self.charuco_registration_button,
-            self.charuco_settings_button,
-            self.toggle_crop_button,
-            self.save_settings_button,
-            self.nir_test_capture_button,
-            self.nir_test_clear_button,
-            self.settings_button,
         ]:
             btn.setStyleSheet(button_style)
 
@@ -427,40 +386,20 @@ class CameraApp(QtWidgets.QWidget):
         # ------------------------------------------------------------------
         self.projector_overlay_button.toggled.connect(self._on_projector_toggled)
         self.charuco_registration_button.clicked.connect(self._on_charuco_overlap_clicked)
-        self.charuco_settings_button.clicked.connect(self._on_charuco_overlap_clicked)
-        self.toggle_crop_button.toggled.connect(self._on_toggle_crop_sliders)
-        self.bg_capture_button.clicked.connect(self._capture_background)
-        self.save_settings_button.clicked.connect(self._on_save_settings_clicked)
-        self.nir_test_capture_button.clicked.connect(self._on_nir_test_capture)
-        self.nir_test_clear_button.clicked.connect(self._on_nir_test_clear)
-        self.settings_button.clicked.connect(self._open_settings_dialog)
         self.initialize_button.clicked.connect(self._on_initialize_clicked)
 
         # ------------------------------------------------------------------
         # Layout configuration
         # ------------------------------------------------------------------
 
-        # Horizontal layout for control buttons (registration + init + settings)
+        # Horizontal layout: Bildregistrierung + System initialisieren (parameters live in camera_gui.json)
         button_layout = QtWidgets.QHBoxLayout()
         button_layout.addWidget(self.charuco_registration_button)
         button_layout.addWidget(self.initialize_button)
-        button_layout.addWidget(self.settings_button)
         button_layout.addStretch(1)
         self.record_format_combo.currentTextChanged.connect(self._on_record_format_changed)
 
-        bg_layout = QtWidgets.QHBoxLayout()
-        bg_layout.addWidget(self.bg_capture_button)
-        bg_layout.addWidget(QtWidgets.QLabel("Schwellwert:"))
-        bg_layout.addWidget(self.bg_diff_spin)
-        bg_layout.addWidget(self.bg_status_label)
-        bg_layout.addStretch(1)
-
-        projector_align_layout = QtWidgets.QHBoxLayout()
-        projector_align_layout.addWidget(QtWidgets.QLabel("Registrierung:"))
-        projector_align_layout.addWidget(self.charuco_settings_button)
-        projector_align_layout.addStretch(1)
-
-        nir_pre_inner = QtWidgets.QWidget()
+        nir_pre_inner = QtWidgets.QWidget(self)
         nir_pre_grid = QtWidgets.QGridLayout(nir_pre_inner)
         nir_pre_grid.setHorizontalSpacing(10)
         nir_pre_grid.setColumnStretch(5, 1)
@@ -500,15 +439,7 @@ class CameraApp(QtWidgets.QWidget):
         _nir_add("Venen-Close k", self.nir_vein_bin_close_spin)
         _nir_add("Venen-Open k", self.nir_vein_open_spin)
         _nir_add("Venen min. px", self.nir_vein_min_area_spin)
-
-        nir_pre_scroll = QtWidgets.QScrollArea()
-        nir_pre_scroll.setWidgetResizable(True)
-        nir_pre_scroll.setWidget(nir_pre_inner)
-        nir_pre_scroll.setMinimumHeight(120)
-        nir_pre_scroll.setMaximumHeight(220)
-
-        nir_pre_layout = QtWidgets.QVBoxLayout()
-        nir_pre_layout.addWidget(nir_pre_scroll)
+        nir_pre_inner.hide()
 
         # Horizontal layout for image displays
         image_layout = QtWidgets.QHBoxLayout()
@@ -526,17 +457,20 @@ class CameraApp(QtWidgets.QWidget):
         crop_row.addLayout(self._crop_sliders_1)
         crop_row.addLayout(self._crop_sliders_2)
 
-        self.crop_container = QtWidgets.QWidget()
+        self.crop_container = QtWidgets.QWidget(self)
         self.crop_container.setLayout(crop_row)
-        self.crop_container.setVisible(self.toggle_crop_button.isChecked())
-        if self.toggle_crop_button.isChecked():
-            self.toggle_crop_button.setText("Cam-Crop ausblenden")
+        self.crop_container.hide()
 
-        # Main layout: buttons, images, crop (frames are already 180°-corrected in worker)
+        # Main layout: buttons, status line, previews (NIR/crop tuning widgets exist but stay hidden)
         main_layout = QtWidgets.QVBoxLayout()
         main_layout.addLayout(button_layout)
+        status_row = QtWidgets.QHBoxLayout()
+        status_row.addWidget(self.bg_status_label, 1)
+        main_layout.addLayout(status_row)
         main_layout.addLayout(image_layout)
         self.setLayout(main_layout)
+
+        self._hide_internal_tuning_widgets()
 
         # ------------------------------------------------------------------
         # Camera manager and camera initialization
@@ -679,20 +613,20 @@ class CameraApp(QtWidgets.QWidget):
         self.bg_diff_spin.valueChanged.connect(self._on_seg_params_changed)
         self.hand_overlay_check.stateChanged.connect(self._on_seg_params_changed)
         self.projector_overlay_button.toggled.connect(self._on_seg_params_changed)
-        self._settings_dialog = CameraSettingsDialog(
-            parent=self,
-            record_format_combo=self.record_format_combo,
-            hand_overlay_check=self.hand_overlay_check,
-            bg_layout=bg_layout,
-            projector_align_layout=projector_align_layout,
-            nir_pre_layout=nir_pre_layout,
-            crop_container=self.crop_container,
-            save_settings_button=self.save_settings_button,
-        )
         # Live-Kameras sofort; Leerbild + Freigabe der Erkennung nur nach „System initialisieren“.
         self._update_main_flow_ui()
         QtCore.QTimer.singleShot(0, self.start_stream)
         QtCore.QTimer.singleShot(900, self._ensure_projector_on_and_sync_flow)
+
+    def _hide_internal_tuning_widgets(self) -> None:
+        """Keep JSON-driven controls in memory for pipeline/save; no visible UI for them."""
+        for w in (
+            self.record_format_combo,
+            self.hand_overlay_check,
+            self.bg_diff_spin,
+        ):
+            w.setParent(self)
+            w.hide()
 
     def _has_overlap_registration(self) -> bool:
         ov = self._overlap_homographies
@@ -719,7 +653,7 @@ class CameraApp(QtWidgets.QWidget):
                 w,
                 h,
                 "SYSTEM INITIALISIEREN",
-                "Bereich freihalten — Taste am Monitor",
+                "Bereich freihalten, siehe Anwendung",
             )
         else:
             self._projector_startup_banner_active = False
@@ -729,8 +663,6 @@ class CameraApp(QtWidgets.QWidget):
 
     def _update_main_flow_ui(self) -> None:
         has_reg = self._has_overlap_registration()
-        self.charuco_registration_button.setVisible(not has_reg)
-        self.charuco_settings_button.setVisible(has_reg)
         self.initialize_button.setVisible(has_reg)
         if has_reg:
             if self._bg_rgb is None:
@@ -763,26 +695,6 @@ class CameraApp(QtWidgets.QWidget):
             self.projector_overlay_button.setChecked(True)
         self.initialize_button.setEnabled(False)
         QtCore.QTimer.singleShot(500, self._init_controller.start_boot_initialization)
-
-    def _on_save_settings_clicked(self):
-        ok, err = self._persist_gui_settings()
-        if ok:
-            QtWidgets.QMessageBox.information(
-                self,
-                "Einstellungen",
-                f"Gespeichert unter:\n{config_file_path()}",
-            )
-        else:
-            QtWidgets.QMessageBox.critical(
-                self,
-                "Einstellungen",
-                f"Speichern fehlgeschlagen:\n{err}",
-            )
-
-    def _open_settings_dialog(self):
-        if self._settings_dialog is None:
-            return
-        self._settings_dialog.open_dialog()
 
     def _start_boot_initialization(self):
         self._init_controller.start_boot_initialization()
@@ -843,7 +755,7 @@ class CameraApp(QtWidgets.QWidget):
             "nir_runtime_dist_coeffs": copy.deepcopy(self._nir_runtime_dist_coeffs),
             "nir_gauss_std": float(self.nir_gauss_std_spin.value()),
             "nir_morph_close": int(self.nir_morph_close_spin.value()),
-            "show_crop_panel": self.toggle_crop_button.isChecked(),
+            "show_crop_panel": bool(self._gui_cfg.get("show_crop_panel", False)),
             "window_geometry": [geo.x(), geo.y(), geo.width(), geo.height()],
             "cam1": copy.deepcopy(self._cam_worker_config1),
             "cam2": copy.deepcopy(self._cam_worker_config2),
@@ -1063,9 +975,6 @@ class CameraApp(QtWidgets.QWidget):
             rgb_full_frame=rgb_full_frame,
         )
 
-    def _emit_nir_pipeline_job(self):
-        self._nir_controller.emit_nir_pipeline_job()
-
     def _on_nir_preview_ready(self, vis: np.ndarray):
         self._nir_controller.on_nir_preview_ready(vis)
 
@@ -1257,27 +1166,6 @@ class CameraApp(QtWidgets.QWidget):
 
     def _refresh_nir_preview(self):
         self._nir_controller.refresh_nir_preview()
-
-    def _on_nir_test_capture(self):
-        if self._last_frame_nir is None:
-            QtWidgets.QMessageBox.warning(
-                self,
-                "Einzelbild",
-                "Kein NIR-Bild. Bitte „Start Live“ und kurz warten.",
-            )
-            return
-        # Legacy button kept as manual trigger; processing is already live.
-        self._nir_preview_timer.stop()
-        self._emit_nir_pipeline_job()
-
-    def _on_nir_test_clear(self):
-        self._nir_controller.clear_processed_preview()
-
-    def _on_toggle_crop_sliders(self, checked: bool):
-        self.crop_container.setVisible(bool(checked))
-        self.toggle_crop_button.setText(
-            "Cam-Crop ausblenden" if checked else "Cam-Crop anzeigen"
-        )
 
     def _capture_background(self):
         if self._last_frame_rgb is None and self._last_frame_nir is None:
@@ -1563,6 +1451,10 @@ class CameraApp(QtWidgets.QWidget):
         """
         try:
             self._app_closing = True
+            try:
+                self._persist_gui_settings()
+            except Exception as e:
+                print(f"[APP] save config on quit: {e}")
             self.cam_thread1.stop_record()
             self.cam_thread2.stop_record()
 
