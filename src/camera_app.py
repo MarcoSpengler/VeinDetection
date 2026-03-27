@@ -118,7 +118,8 @@ class CameraApp(QtWidgets.QWidget):
         preview_stack_h = 720
         self._preview_w = preview_w
         self._preview_stack_h = preview_stack_h
-        self._nir_crop_hw = None
+        # Inner margin for „Berechnete Venendarstellung“ so the pixmap stays inside the frame.
+        self._nir_proc_pad = 10
         preview_gap = 6
         preview_half_h = (preview_stack_h - preview_gap) // 2
         _caption_style = (
@@ -184,6 +185,7 @@ class CameraApp(QtWidgets.QWidget):
         self.label_nir_proc = QtWidgets.QLabel("")
         self.label_nir_proc.setObjectName("cameraPreview")
         self.label_nir_proc.setAlignment(QtCore.Qt.AlignCenter)
+        self.label_nir_proc.setScaledContents(False)
         self.label_nir_proc.setToolTip(
             "Ergebnis der Venenverarbeitung (nach Initialisierung; kein Dauer-Live)."
         )
@@ -753,26 +755,16 @@ class CameraApp(QtWidgets.QWidget):
         self.sync_vein_projection_button_label()
 
     def _refit_nir_proc_preview_box(self) -> None:
-        """Size the processed-NIR preview to match the NIR crop aspect ratio within max bounds."""
-        if not self._initialization_done:
-            return
-        max_w, max_h = self._preview_w, self._preview_stack_h
-        hw = self._nir_crop_hw
-        if hw is None or hw[0] <= 0 or hw[1] <= 0:
-            self._nir_proc_box.setFixedSize(max_w, max_h)
-            self.label_nir_proc.setFixedSize(max_w, max_h)
-            return
-        h, w = int(hw[0]), int(hw[1])
-        ar = w / float(h)
-        box_w = max_w
-        box_h = int(round(box_w / ar))
-        if box_h > max_h:
-            box_h = max_h
-            box_w = int(round(box_h * ar))
-        box_w = max(1, box_w)
-        box_h = max(1, box_h)
+        """Match outer frame to stacked RGB + NIR preview height; letterbox image inside with padding."""
+        pad = int(self._nir_proc_pad)
+        box_w, box_h = self._preview_w, self._preview_stack_h
+        inner_w = max(1, box_w - 2 * pad)
+        inner_h = max(1, box_h - 2 * pad)
+        lay = self._nir_proc_box.layout()
+        if lay is not None:
+            lay.setContentsMargins(pad, pad, pad, pad)
         self._nir_proc_box.setFixedSize(box_w, box_h)
-        self.label_nir_proc.setFixedSize(box_w, box_h)
+        self.label_nir_proc.setFixedSize(inner_w, inner_h)
 
     def _update_nir_proc_panel_visibility(self) -> None:
         """Show processed NIR preview only after boot initialization (reference capture) is done."""
@@ -782,7 +774,6 @@ class CameraApp(QtWidgets.QWidget):
         if not show:
             self.label_nir_proc.clear()
             self.label_nir_proc.setText("")
-            self._nir_crop_hw = None
         else:
             self._refit_nir_proc_preview_box()
 
@@ -1278,7 +1269,6 @@ class CameraApp(QtWidgets.QWidget):
         cropped = self._crop_nir_frame(self._last_frame_nir, crop_tuple)
         if cropped.size == 0:
             return
-        self._nir_crop_hw = cropped.shape[:2]
         if self._initialization_done:
             self._refit_nir_proc_preview_box()
         self._set_label_nir(self.label_nir_raw, cropped)
