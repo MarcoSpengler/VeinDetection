@@ -22,30 +22,34 @@ from camera_app import CameraApp
 def main():
     app = QtWidgets.QApplication(sys.argv)
 
-    manager = mycam.create_cam_manager()
-    count = manager.get_cam_count()
-    if count < 2:
-        QtWidgets.QMessageBox.critical(None, "Fehler", f"Es werden zwei Kameras benötigt (gefunden: {count}).")
-        try:
-            mycam.destroy_cam_manager(manager)
-        except Exception:
-            pass
-        sys.exit(1)
-
+    manager = None
     try:
+        manager = mycam.create_cam_manager()
+        count = manager.get_cam_count()
+        if count < 2:
+            QtWidgets.QMessageBox.critical(
+                None, "Fehler", f"Es werden zwei Kameras benötigt (gefunden: {count})."
+            )
+            try:
+                mycam.destroy_cam_manager(manager)
+            except Exception:
+                pass
+            sys.exit(1)
+
         window = CameraApp(cam_manager=manager)
     except RuntimeError as e:
         QtWidgets.QMessageBox.critical(
             None,
             "Kamera",
-            "Die Kamera konnte nicht geöffnet werden "
-            "(z. B. andere Anwendung nutzt das Gerät oder USB instabil).\n\n"
+            "IDS-Kamera konnte nicht initialisiert werden "
+            "(CamManager, Gerätezahl oder Öffnen der Geräte).\n\n"
             f"{e}",
         )
-        try:
-            mycam.destroy_cam_manager(manager)
-        except Exception:
-            pass
+        if manager is not None:
+            try:
+                mycam.destroy_cam_manager(manager)
+            except Exception:
+                pass
         sys.exit(1)
 
     window.show()
