@@ -23,9 +23,12 @@ from projector_controller import ProjectorController
 from settings_dialog import CameraSettingsDialog
 from segmentation_worker import HandSegmentationWorker
 
+#TODO: docstrings für eigene funktionen
 
 def _numpy_to_qimage(frame: np.ndarray) -> QtGui.QImage:
-    """QImage wants bytes + bytes-per-line; numpy only gives a memoryview on some builds."""
+    """
+    QImage wants bytes + bytes-per-line; numpy only gives a memoryview on some builds.
+    """
     a = np.ascontiguousarray(frame)
     h, w = a.shape[:2]
     bpl = w if a.ndim == 2 else w * a.shape[2]
@@ -35,7 +38,9 @@ def _numpy_to_qimage(frame: np.ndarray) -> QtGui.QImage:
 
 
 def _nir_preview_with_mask_overlay(nir_gray: np.ndarray, mask01: np.ndarray) -> np.ndarray:
-    """RGB uint8 preview for QLabel (runs in pipeline thread or GUI)."""
+    """
+    RGB uint8 preview for QLabel (runs in pipeline thread or GUI).
+    """
     g = np.ascontiguousarray(nir_gray, dtype=np.uint8)
     if g.ndim == 3:
         g = np.ascontiguousarray(g[:, :, 0])
@@ -45,7 +50,9 @@ def _nir_preview_with_mask_overlay(nir_gray: np.ndarray, mask01: np.ndarray) -> 
 
 
 class NirPipelineWorker(QtCore.QObject):
-    """Runs ``process_images`` off the GUI thread (Frangi / filters can take seconds)."""
+    """
+    Runs ``process_images`` off the GUI thread (Frangi / filters can take seconds).
+    """
 
     preview_ready = QtCore.pyqtSignal(np.ndarray)
     vein_mask_ready = QtCore.pyqtSignal(np.ndarray)
