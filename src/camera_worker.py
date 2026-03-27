@@ -1,4 +1,5 @@
 from collections import deque
+import logging
 import os
 import numpy as np
 from PyQt5.QtCore import QObject, QThread, QTimer, pyqtSignal, pyqtSlot, Qt
@@ -8,6 +9,8 @@ try:
     from PIL import Image
 except ImportError:
     Image = None
+
+_log = logging.getLogger("vein.camera_worker")
 
 
 def _crop_for_record(frame: np.ndarray, crop: dict) -> np.ndarray:
@@ -188,6 +191,8 @@ class CameraWorker(QObject):
         self._live_enabled = False
         self._recording = False
         self._cb_ref = None
+        self._logged_first_sdk_frame = False
+        self._logged_first_emit = False
 
         # ------------------------------------------------------------------
         # Connect control signals to implementation methods
@@ -216,8 +221,10 @@ class CameraWorker(QObject):
         Start camera capturing if it is not already running.
         """
         if not self._capturing:
+            _log.info("cam %s: calling cam.start_capturing()", self.cam_id)
             self.cam.start_capturing()
             self._capturing = True
+            _log.info("cam %s: start_capturing returned", self.cam_id)
 
     @pyqtSlot()
     def _self_initialising_impl(self):
@@ -335,6 +342,13 @@ class CameraWorker(QObject):
 
         if self._live_enabled:
             self._queue.append(img)
+            if not self._logged_first_sdk_frame:
+                self._logged_first_sdk_frame = True
+                _log.info(
+                    "cam %s: first frame in SDK callback (queued, shape=%s)",
+                    self.cam_id,
+                    getattr(img, "shape", None),
+                )
 
         if self._recording and self._record_ext == "png" and Image is not None and self._record_dir:
             try:
@@ -426,9 +440,11 @@ class CameraWorker(QObject):
         """
         Enable live image acquisition.
         """
+        _log.info("cam %s: _start_live_impl enter", self.cam_id)
         try:
             self._ensure_capturing()
             self._live_enabled = True
+            _log.info("cam %s: _start_live_impl live enabled OK", self.cam_id)
         except Exception as e:
             self.error_occurred.emit(f"start_live: {e}")
 
@@ -517,4 +533,11 @@ class CameraWorker(QObject):
             img = self._queue.pop()
             self._queue.clear()
             self._last_frame = img
+            if not self._logged_first_emit:
+                self._logged_first_emit = True
+                _log.info(
+                    "cam %s: first frame_captured.emit (shape=%s)",
+                    self.cam_id,
+                    getattr(img, "shape", None),
+                )
             self.frame_captured.emit(img)

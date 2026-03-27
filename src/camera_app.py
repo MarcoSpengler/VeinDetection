@@ -929,9 +929,11 @@ class CameraApp(QtWidgets.QWidget):
         """
         _log.info("start_stream: cam1 live now, cam2 in 300ms")
         self.cam_thread1.start_live()
+        _log.info("start_stream: cam1 start_live emitted (queued to worker thread)")
         QtCore.QTimer.singleShot(300, self.cam_thread2.start_live)
 
         self._live_on = True
+        _log.info("start_stream: main thread finished (cam2 start in 300ms)")
 
     def stop_stream(self):
         """Stop live streaming on both cameras."""

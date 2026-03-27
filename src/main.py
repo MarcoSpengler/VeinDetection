@@ -1,12 +1,11 @@
 # flake8: noqa
+import logging
 import os
 import sys
 
 import boot_logging
 
 boot_logging.configure()
-
-import logging
 
 _log = logging.getLogger("vein.main")
 
