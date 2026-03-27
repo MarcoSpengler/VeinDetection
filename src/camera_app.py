@@ -1339,8 +1339,13 @@ class CameraApp(QtWidgets.QWidget):
         self._nir_controller.schedule_processed_nir_preview()
 
     def _update_nir_label(self):
-        """Live raw preview + continuous latest-frame processed output."""
+        """Live raw NIR; processed preview debounced when the projector cycle is not driving the pipeline."""
         self._update_nir_raw_preview()
+        # Same gate as NirPipelineController.schedule_processed_nir_preview (inverted).
+        if not self.projector_overlay_button.isChecked() or getattr(
+            self, "_projector_startup_banner_active", False
+        ):
+            self._schedule_processed_nir_preview()
 
     def _refresh_nir_preview(self):
         self._nir_controller.refresh_nir_preview()
