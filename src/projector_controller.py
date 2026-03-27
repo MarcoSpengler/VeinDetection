@@ -34,6 +34,8 @@ class ProjectorController:
         """
         if rgb.size == 0:
             return
+        if self.app._initialization_in_progress:
+            return
 
         if self.app.projector_overlay_button.isChecked() and self.app._projector_window is not None:
             self.app._projector_window.set_image_rgb(rgb)
@@ -66,6 +68,8 @@ class ProjectorController:
         """
         Start a white phase if projector is active and no background capture is pending.
         """
+        if self.app._initialization_in_progress and not self.app._bg_capture_pending:
+            return
         if (self.app.projector_overlay_button.isChecked() and self.app._projector_window is not None and not
                 self.app._bg_capture_pending):
             self.start_projector_white_phase()
@@ -73,6 +77,8 @@ class ProjectorController:
     def start_projector_white_phase(self) -> None:
         """Enter white phase, reset counters, show ROI, and schedule white-phase finish."""
         if not self.app.projector_overlay_button.isChecked() or self.app._projector_window is None:
+            return
+        if self.app._initialization_in_progress and not self.app._bg_capture_pending:
             return
         if self.app._bg_capture_pending:
             self.show_projector_white_roi()
@@ -96,6 +102,10 @@ class ProjectorController:
         Finalize white phase and optionally launch NIR processing for this cycle.
         """
         if not self.app.projector_overlay_button.isChecked() or self.app._projector_window is None:
+            return
+        if self.app._initialization_in_progress and not self.app._bg_capture_pending:
+            self.app._projector_white_phase_active = False
+            self.app._suppress_projector_until_foreground = False
             return
         have_rgb = self.app._last_frame_rgb is None or (
             self.app._projector_white_rgb_accept_count >= self.app._projector_white_required_frames)
@@ -153,6 +163,8 @@ class ProjectorController:
         """
         Schedule the next white phase, compensating for elapsed cycle time.
         """
+        if self.app._initialization_in_progress and not self.app._bg_capture_pending:
+            return
         if not self.app.projector_overlay_button.isChecked() or self.app._projector_window is None:
             return
         elapsed_ms = int((time.monotonic() - self.app._projector_cycle_anchor_t) * 1000.0)

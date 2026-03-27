@@ -168,14 +168,16 @@ def build_countdown_frame(width: int, height: int, value: int, warning_text: str
     w = max(1, int(width))
     rgb = np.zeros((h, w, 3), dtype=np.uint8)
     count = str(max(0, int(value)))
+    warn_scale = max(1.35, min(w, h) / 500.0)
+    warn_thick = max(2, int(round(warn_scale)))
     cv.putText(
         rgb,
         warning_text,
-        (max(20, w // 12), max(60, h // 5)),
+        (max(20, w // 16), max(70, h // 5)),
         cv.FONT_HERSHEY_SIMPLEX,
-        max(0.8, min(w, h) / 900.0),
+        warn_scale,
         (255, 255, 255),
-        2,
+        warn_thick,
         cv.LINE_AA,
     )
     cv.putText(

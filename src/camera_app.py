@@ -38,6 +38,23 @@ def _nir_preview_with_mask_overlay(nir_gray: np.ndarray, mask01: np.ndarray) -> 
     return blend_overlay_rgb(rgb, m_u8, color_rgb=(0, 255, 100), alpha=0.35)
 
 
+def overlap_registration_valid(ov) -> bool:
+    """True when saved overlap data contains usable projector→camera homographies."""
+    if not isinstance(ov, dict):
+        return False
+    for key in ("proj_to_rgb", "proj_to_nir"):
+        m = ov.get(key)
+        if m is None:
+            return False
+        try:
+            a = np.asarray(m, dtype=np.float64).reshape(3, 3)
+            if not np.isfinite(a).all():
+                return False
+        except (ValueError, TypeError):
+            return False
+    return True
+
+
 class NirPipelineWorker(QtCore.QObject):
     """
     Runs ``process_images`` off the GUI thread (Frangi / filters can take seconds).
@@ -192,9 +209,7 @@ class CameraApp(QtWidgets.QWidget):
             "NIR-Maske nutzt diesen Wert nicht."
         )
 
-        self.bg_status_label = QtWidgets.QLabel(
-            "Hintergrund: —  |  Bitte „Initialisieren“ — Leerbild erforderlich für Erkennung"
-        )
+        self.bg_status_label = QtWidgets.QLabel("")
         self.bg_status_label.setMinimumWidth(320)
         self.bg_status_label.setWordWrap(True)
 
@@ -688,10 +703,29 @@ class CameraApp(QtWidgets.QWidget):
         )
         # Live-Kameras sofort; Leerbild + Freigabe der Erkennung nur nach „Initialisieren“.
         QtCore.QTimer.singleShot(0, self.start_stream)
+        self._refresh_bg_status()
+
+    def _projector_for_background_capture(self) -> None:
+        """During boot init use a dark projector so the empty-scene RGB/NIR average stays clean."""
+        if self._initialization_in_progress:
+            self._projector_controller.clear_projector_overlay()
+        else:
+            self._show_projector_white_roi()
 
     def _on_initialize_clicked(self):
         if self._initialization_in_progress:
             return
+        if not overlap_registration_valid(self._overlap_homographies):
+            QtWidgets.QMessageBox.information(
+                self,
+                "Bildregistrierung erforderlich",
+                "Es sind keine gültigen Kalibrierungsdaten (Projektor↔Kameras) gespeichert.\n\n"
+                "Bitte zuerst „Bildregistrierung“ (ChArUco) durchführen und die Einstellungen speichern.",
+            )
+            return
+        self._initialization_in_progress = True
+        self._initialization_done = False
+        self._projector_cycle_timer.stop()
         self.start_stream()
         if not self.projector_overlay_button.isChecked():
             self.projector_overlay_button.setChecked(True)
@@ -1214,6 +1248,14 @@ class CameraApp(QtWidgets.QWidget):
         )
 
     def _capture_background(self):
+        if not self._initialization_in_progress and not overlap_registration_valid(self._overlap_homographies):
+            QtWidgets.QMessageBox.information(
+                self,
+                "Bildregistrierung erforderlich",
+                "Ohne gespeicherte Bildregistrierung (ChArUco) kann kein Leerbild aufgenommen werden.\n\n"
+                "Bitte zuerst „Bildregistrierung“ durchführen.",
+            )
+            return
         if self._last_frame_rgb is None and self._last_frame_nir is None:
             if self._initialization_in_progress:
                 self.bg_status_label.setText("Initialisierung: warte auf Kamerabilder…")
@@ -1229,7 +1271,7 @@ class CameraApp(QtWidgets.QWidget):
         self._bg_capture_rgb_frames = []
         self._bg_capture_nir_frames = []
         self._suppress_projector_until_foreground = True
-        self._projector_controller.show_projector_white_roi()
+        self._projector_for_background_capture()
         self._projector_cycle_timer.stop()
         self.bg_status_label.setText("Hintergrund: Aufnahme läuft…")
         QtCore.QTimer.singleShot(self._bg_capture_delay_ms, self._begin_background_frame_collection)
@@ -1238,7 +1280,7 @@ class CameraApp(QtWidgets.QWidget):
         self._bg_capture_pending = True
         self._bg_capture_rgb_frames = []
         self._bg_capture_nir_frames = []
-        self._show_projector_white_roi()
+        self._projector_for_background_capture()
         # Fallback if streams are slow: finalize with whatever arrived.
         QtCore.QTimer.singleShot(
             max(600, self._bg_capture_delay_ms),
@@ -1284,15 +1326,13 @@ class CameraApp(QtWidgets.QWidget):
             self._bg_nir = nir_avg
         self._bg_capture_rgb_frames = []
         self._bg_capture_nir_frames = []
-        self._refresh_bg_status()
         if self._initialization_in_progress:
             self._initialization_in_progress = False
             self._initialization_done = True
-            self.bg_status_label.setText("Initialisierung: bereit")
+        self._refresh_bg_status()
         if self._last_frame_nir is not None:
             self._update_nir_raw_preview()
             self._schedule_processed_nir_preview()
-        self.initialize_button.setEnabled(True)
         self._projector_controller.ensure_projector_cycle_running()
 
     def _clear_background(self):
@@ -1308,11 +1348,19 @@ class CameraApp(QtWidgets.QWidget):
             parts.append("RGB")
         if self._bg_nir is not None:
             parts.append("NIR")
+        reg_ok = overlap_registration_valid(self._overlap_homographies)
+        self.initialize_button.setEnabled(reg_ok and not self._initialization_in_progress)
+        self.bg_capture_button.setEnabled(reg_ok)
+        if not reg_ok:
+            self.bg_status_label.setText(
+                "Bildregistrierung fehlt — bitte zuerst „Bildregistrierung“ (ChArUco) ausführen und speichern."
+            )
+            return
         if parts:
             self.bg_status_label.setText("Hintergrund: " + "+".join(parts))
         elif not self._initialization_done:
             self.bg_status_label.setText(
-                "Hintergrund: —  |  Bitte „Initialisieren“ — Leerbild erforderlich"
+                "Bitte Gerät zuerst initialisieren (Schaltfläche „Initialisieren“ — Leerbild für die Erkennung)."
             )
         else:
             self.bg_status_label.setText("Hintergrund: —")
@@ -1432,6 +1480,7 @@ class CameraApp(QtWidgets.QWidget):
                 "proj_roi_xywh": list(res.proj_roi_xywh),
             }
             save_ok, _ = self._persist_gui_settings()
+            self._refresh_bg_status()
             QtWidgets.QMessageBox.information(
                 self,
                 "ChArUco-Kalibrierung",

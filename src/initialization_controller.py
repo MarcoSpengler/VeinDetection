@@ -34,7 +34,6 @@ class InitializationController:
         self.app._initialization_in_progress = True
         self.app._initialization_done = False
         self.app.bg_status_label.setText("Initialisierung: Bereich freihalten")
-        self.show_projector_countdown(3)
         self.run_boot_countdown_step(3)
 
     def run_boot_countdown_step(self, value: int) -> None:
@@ -70,6 +69,6 @@ class InitializationController:
             self.app._projector_window.width(),
             self.app._projector_window.height(),
             value,
-            "WARNING: Keep area clear",
+            "WARNUNG: Bereich freihalten",
         )
         self.app._projector_window.set_image_rgb(rgb)
