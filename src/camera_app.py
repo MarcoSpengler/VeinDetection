@@ -656,9 +656,9 @@ class CameraApp(QtWidgets.QWidget):
         self._nir_rerun_pending = False
         self._suppress_projector_until_foreground = False
         self._latest_nir_hand_mask_cropped = None
-        self._projector_cycle_white_ms = 300
-        self._projector_cycle_white_max_ms = 800
-        self._projector_cycle_interval_ms = 2000
+        self._projector_cycle_white_ms = 150
+        self._projector_cycle_white_max_ms = 450
+        self._projector_cycle_interval_ms = 0
         self._projector_display_rgb = None
         self._projector_next_rgb = None
         self._projector_cycle_anchor_t = 0.0
@@ -673,7 +673,7 @@ class CameraApp(QtWidgets.QWidget):
         self._projector_white_nir_accept_count = 0
         self._projector_white_skip_initial_frames = 1
         self._projector_white_required_frames = 1
-        self._projector_white_extend_ms = 80
+        self._projector_white_extend_ms = 40
         # Debug cycle image dumping disabled by default.
         self._debug_cycle_dump_enabled = False
         self._debug_cycle_dump_dir = os.path.join(self.output_dir, "debug_cycle")

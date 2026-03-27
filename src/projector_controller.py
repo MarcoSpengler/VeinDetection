@@ -251,7 +251,15 @@ class ProjectorController:
 
         if proj_rgb is None:
             return
-        self.app._projector_next_rgb = proj_rgb
+        # Apply immediately so we do not wait until the next white phase ends (that
+        # path also enforced a minimum cycle interval). Defer only if a white
+        # capture phase is somehow still active.
+        if self.app._projector_white_phase_active:
+            self.app._projector_next_rgb = proj_rgb
+            return
+        self.app._projector_display_rgb = np.ascontiguousarray(proj_rgb)
+        self.app._projector_next_rgb = None
+        self.app._projector_window.set_image_rgb(self.app._projector_display_rgb)
 
     def on_nir_pipeline_done(self) -> None:
         """
