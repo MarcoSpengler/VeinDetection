@@ -3,11 +3,7 @@
 - **Background model (RGB)** — ``|frame − background|`` thresholded (see
   :func:`segment_hand_from_background`); primary path for the visible camera;
   initialize the empty scene from the GUI when the view is clear.
-- **NIR** — Canny edges, morphology to bridge gaps, fill the largest plausible
-  contour, then flood-fill interior holes (:func:`segment_hand_nir`); no
-  background model.
-- **Overlay** — :func:`blend_overlay_rgb` and :func:`blend_rgb_mask_on_nir` tint
-  the preview with the mask.
+- **Overlay** — :func:`blend_overlay_rgb` tints the preview with the mask.
 
 Outputs are ``uint8`` masks in full sensor space; cropping is applied in the GUI.
 
@@ -185,9 +181,9 @@ def _fill_holes_u8(fg: np.ndarray) -> np.ndarray:
 
 
 def _segment_hand_nir_otsu_fallback(
-        blur: np.ndarray,
-        min_area_ratio: float,
-        max_area_ratio: float,
+    blur: np.ndarray,
+    min_area_ratio: float,
+    max_area_ratio: float,
 ) -> HandSegmentationResult:
     """Fallback when Canny-based NIR segmentation finds no valid contour.
 
@@ -246,13 +242,13 @@ def _segment_hand_nir_otsu_fallback(
 
 
 def segment_hand_nir(
-        frame_gray: np.ndarray,
-        min_area_ratio: float = 0.01,
-        max_area_ratio: float = 0.95,
-        blur_ksize: int = 5,
-        canny_sigma: float = 0.33,
-        edge_dilate_iters: int = 2,
-        edge_close_iters: int = 4,
+    frame_gray: np.ndarray,
+    min_area_ratio: float = 0.01,
+    max_area_ratio: float = 0.95,
+    blur_ksize: int = 5,
+    canny_sigma: float = 0.33,
+    edge_dilate_iters: int = 2,
+    edge_close_iters: int = 4,
 ) -> HandSegmentationResult:
     """Segment hand/arm in NIR using edges and hole fill (no background model).
 
@@ -425,19 +421,19 @@ def resize_mask_to_shape(mask: np.ndarray, height: int, width: int) -> np.ndarra
 
 
 def blend_rgb_mask_on_nir(
-        nir_frame: np.ndarray,
-        rgb_mask_cropped: np.ndarray,
-        nir_crop_height: int,
-        nir_crop_width: int,
-        offset_x: int,
-        color_rgb: Tuple[int, int, int] = (0, 255, 0),
-        alpha: float = 0.35,
+    nir_frame: np.ndarray,
+    rgb_mask_cropped: np.ndarray,
+    nir_crop_height: int,
+    nir_crop_width: int,
+    offset_x: int,
+    color_rgb: Tuple[int, int, int] = (0, 255, 0),
+    alpha: float = 0.35,
 ) -> np.ndarray:
     """Resize the RGB hand mask to the NIR crop size and blend a colored overlay on NIR.
 
     ``nir_frame`` is already cropped to the NIR region (2D grayscale or color).
     Horizontal alignment between RGB-derived mask and NIR uses ``offset_x`` in
-    :py:func:`blend_overlay_rgb` (no separate shifted mask buffer).
+    :func:`blend_overlay_rgb` (no separate shifted mask buffer).
 
     :param nir_frame: NIR crop (2D or 3D); if 2D, it is stacked to RGB for blending.
     :type nir_frame: numpy.ndarray
@@ -447,11 +443,11 @@ def blend_rgb_mask_on_nir(
     :type nir_crop_height: int
     :param nir_crop_width: Target mask width (NIR crop width).
     :type nir_crop_width: int
-    :param offset_x: Horizontal column offset passed to :py:func:`blend_overlay_rgb`.
+    :param offset_x: Horizontal column offset passed to :func:`blend_overlay_rgb`.
     :type offset_x: int
     :param color_rgb: Overlay RGB tuple.
     :type color_rgb: tuple[int, int, int], optional
-    :param alpha: Overlay blend strength (see :py:func:`blend_overlay_rgb`).
+    :param alpha: Overlay blend strength (see :func:`blend_overlay_rgb`).
     :type alpha: float, optional
 
     :returns: RGB ``uint8`` image of the tinted NIR preview.

@@ -51,6 +51,7 @@ DEFAULT_GUI_CONFIG = {
     "nir_hair_threshold": 0.2,
     # Nach Venen-Schwelle: Closing (0=aus) und Mindestfläche pro BLOB in px (0=aus).
     "nir_vein_bin_close": 0,
+    "nir_vein_open": 0,
     "nir_vein_min_area": 0,
     "nir_gauss_std": 5.0,
     "nir_morph_close": 5,

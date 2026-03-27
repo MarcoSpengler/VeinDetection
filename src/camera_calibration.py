@@ -9,8 +9,8 @@ warp can be layered on top without changing segmentation output coordinates
 
 from __future__ import annotations
 
-from dataclasses import dataclass, field
-from typing import Any, Dict, Optional, Tuple
+from dataclasses import dataclass
+from typing import Dict, Tuple
 
 import numpy as np
 
@@ -64,62 +64,6 @@ class CropRect:
         :rtype: dict
         """
         return {"left": self.left, "right": self.right, "top": self.top, "bottom": self.bottom}
-
-
-@dataclass
-class ProjectionMappingConfig:
-    """
-    Placeholder for projector ↔ camera mapping. Crop is applied first in the GUI;
-    later a 3×3 homography can map cropped image space to projector space.
-
-    :ivar rgb_crop: Crop applied to the RGB channel before display or further mapping.
-    :vartype rgb_crop: CropRect
-
-    :ivar nir_crop: Crop applied to the NIR channel.
-    :vartype nir_crop: CropRect
-
-    :ivar nir_to_projector_H: Optional 3×3 homography from cropped NIR plane to projector pixels
-                             (set when calibrated).
-    :vartype nir_to_projector_H: numpy.ndarray or None
-    """
-
-    rgb_crop: CropRect = field(default_factory=CropRect)
-    nir_crop: CropRect = field(default_factory=CropRect)
-    # Optional 3×3 homography from cropped NIR plane to projector pixels (set when calibrated).
-    nir_to_projector_H: Optional[np.ndarray] = None
-
-    @classmethod
-    def from_gui_dicts(
-            cls,
-            rgb_crop: Dict[str, int],
-            nir_crop: Dict[str, int],
-            nir_to_projector_H: Any = None,
-    ) -> "ProjectionMappingConfig":
-        """
-        Build config from GUI-style crop dicts and an optional homography matrix.
-
-        :param rgb_crop: RGB crop dict (``left`` / ``right`` / ``top`` / ``bottom``).
-        :type rgb_crop: dict
-
-        :param nir_crop: NIR crop dict; same keys as ``rgb_crop``.
-        :type nir_crop: dict
-
-        :param nir_to_projector_H: Optional 3×3 homography from cropped NIR plane to projector pixels.
-        :type nir_to_projector_H: numpy.ndarray or None, optional
-
-        :returns: A new ``ProjectionMappingConfig``.
-        :rtype: ProjectionMappingConfig
-
-        :raises ValueError: If ``nir_to_projector_H`` is provided but its shape is not ``(3, 3)``.
-        """
-        H = np.asarray(nir_to_projector_H, dtype=np.float64) if nir_to_projector_H is not None else None
-        if H is not None and H.shape != (3, 3):
-            raise ValueError("nir_to_projector_H must be 3×3 when provided")
-        return cls(
-            rgb_crop=CropRect.from_dict(rgb_crop),
-            nir_crop=CropRect.from_dict(nir_crop),
-            nir_to_projector_H=H,
-        )
 
 
 def apply_crop(frame: np.ndarray, crop: CropRect) -> Tuple[np.ndarray, Tuple[int, int, int, int]]:
