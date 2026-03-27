@@ -33,6 +33,7 @@ class InitializationController:
         """
         self.app._initialization_in_progress = True
         self.app._initialization_done = False
+        self.app._update_nir_proc_panel_visibility()
         self.app.bg_status_label.setText("Bitte den Bereich über der Fläche freihalten.")
         self.app.hint_bar.setVisible(True)
         self.show_projector_countdown(3)

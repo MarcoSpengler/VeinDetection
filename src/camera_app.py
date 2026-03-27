@@ -116,6 +116,9 @@ class CameraApp(QtWidgets.QWidget):
         # ------------------------------------------------------------------
         preview_w = 620
         preview_stack_h = 720
+        self._preview_w = preview_w
+        self._preview_stack_h = preview_stack_h
+        self._nir_crop_hw = None
         preview_gap = 6
         preview_half_h = (preview_stack_h - preview_gap) // 2
         _caption_style = (
@@ -154,7 +157,7 @@ class CameraApp(QtWidgets.QWidget):
             + self._gui_panel_style
         )
 
-        self.caption_rgb = QtWidgets.QLabel("Farbbild (Hand)")
+        self.caption_rgb = QtWidgets.QLabel("Farbbild")
         self.caption_rgb.setStyleSheet(_caption_style)
         self.caption_rgb.setAlignment(QtCore.Qt.AlignHCenter)
 
@@ -178,13 +181,18 @@ class CameraApp(QtWidgets.QWidget):
         self.caption_nir_proc.setStyleSheet(_caption_style)
         self.caption_nir_proc.setAlignment(QtCore.Qt.AlignHCenter)
 
-        self.label_nir_proc = QtWidgets.QLabel("Kein Bild")
+        self.label_nir_proc = QtWidgets.QLabel("")
         self.label_nir_proc.setObjectName("cameraPreview")
-        self.label_nir_proc.setFixedSize(preview_w, preview_stack_h)
         self.label_nir_proc.setAlignment(QtCore.Qt.AlignCenter)
         self.label_nir_proc.setToolTip(
-            "Ergebnis nach „NIR einfrieren & verarbeiten“ (kein Live-Processing)."
+            "Ergebnis der Venenverarbeitung (nach Initialisierung; kein Dauer-Live)."
         )
+
+        self._nir_proc_box = QtWidgets.QWidget()
+        _nir_proc_box_layout = QtWidgets.QVBoxLayout(self._nir_proc_box)
+        _nir_proc_box_layout.setContentsMargins(0, 0, 0, 0)
+        _nir_proc_box_layout.setSpacing(0)
+        _nir_proc_box_layout.addWidget(self.label_nir_proc)
 
         # ------------------------------------------------------------------
         # Crop/offset (pixels from each side) for alignment with projector.
@@ -262,7 +270,8 @@ class CameraApp(QtWidgets.QWidget):
         self.projector_overlay_button.setCheckable(True)
         self.projector_overlay_button.setVisible(False)
         self.projector_overlay_button.setToolTip(
-            "Projektor: Venendarstellung ausschalten oder wieder einschalten."
+            "Venen auf dem Projektor ein- oder ausschalten. Aus: weiße Fläche bleibt sichtbar, "
+            "Fenster bleibt im Vollbild."
         )
 
         self.charuco_registration_button = QtWidgets.QPushButton("Projektion ausrichten")
@@ -528,7 +537,7 @@ class CameraApp(QtWidgets.QWidget):
         right_preview_col.setSpacing(4)
         right_preview_col.setContentsMargins(0, 0, 0, 0)
         right_preview_col.addWidget(self.caption_nir_proc)
-        right_preview_col.addWidget(self.label_nir_proc)
+        right_preview_col.addWidget(self._nir_proc_box, 0, QtCore.Qt.AlignHCenter)
         right_preview_col.addStretch(0)
 
         right_preview_wrap = QtWidgets.QWidget()
@@ -743,6 +752,40 @@ class CameraApp(QtWidgets.QWidget):
             self.projector_overlay_button.setChecked(True)
         self.sync_vein_projection_button_label()
 
+    def _refit_nir_proc_preview_box(self) -> None:
+        """Size the processed-NIR preview to match the NIR crop aspect ratio within max bounds."""
+        if not self._initialization_done:
+            return
+        max_w, max_h = self._preview_w, self._preview_stack_h
+        hw = self._nir_crop_hw
+        if hw is None or hw[0] <= 0 or hw[1] <= 0:
+            self._nir_proc_box.setFixedSize(max_w, max_h)
+            self.label_nir_proc.setFixedSize(max_w, max_h)
+            return
+        h, w = int(hw[0]), int(hw[1])
+        ar = w / float(h)
+        box_w = max_w
+        box_h = int(round(box_w / ar))
+        if box_h > max_h:
+            box_h = max_h
+            box_w = int(round(box_h * ar))
+        box_w = max(1, box_w)
+        box_h = max(1, box_h)
+        self._nir_proc_box.setFixedSize(box_w, box_h)
+        self.label_nir_proc.setFixedSize(box_w, box_h)
+
+    def _update_nir_proc_panel_visibility(self) -> None:
+        """Show processed NIR preview only after boot initialization (reference capture) is done."""
+        show = self._initialization_done
+        self.caption_nir_proc.setVisible(show)
+        self._nir_proc_box.setVisible(show)
+        if not show:
+            self.label_nir_proc.clear()
+            self.label_nir_proc.setText("")
+            self._nir_crop_hw = None
+        else:
+            self._refit_nir_proc_preview_box()
+
     def _hide_internal_tuning_widgets(self) -> None:
         """Keep JSON-driven controls in memory for pipeline/save; no visible UI for them."""
         for w in (
@@ -803,6 +846,7 @@ class CameraApp(QtWidgets.QWidget):
             self._projector_startup_banner_active = need_banner
         self._refresh_bg_status()
         self._update_vein_projection_button_visibility()
+        self._update_nir_proc_panel_visibility()
 
     def _ensure_projector_on_and_sync_flow(self) -> None:
         self._update_main_flow_ui()
@@ -1286,6 +1330,9 @@ class CameraApp(QtWidgets.QWidget):
         cropped = self._crop_nir_frame(self._last_frame_nir, crop_tuple)
         if cropped.size == 0:
             return
+        self._nir_crop_hw = cropped.shape[:2]
+        if self._initialization_done:
+            self._refit_nir_proc_preview_box()
         self._set_label_nir(self.label_nir_raw, cropped)
 
     def _schedule_processed_nir_preview(self):
@@ -1375,12 +1422,15 @@ class CameraApp(QtWidgets.QWidget):
             self._initialization_in_progress = False
             self._initialization_done = True
         self._projector_startup_banner_active = False
-        self._update_main_flow_ui()
         if self._last_frame_nir is not None:
             self._update_nir_raw_preview()
+        self._update_main_flow_ui()
+        if self._last_frame_nir is not None:
             self._schedule_processed_nir_preview()
         self.initialize_button.setEnabled(True)
         self._projector_controller.ensure_projector_cycle_running()
+        if not self.projector_overlay_button.isChecked():
+            self._show_projector_white_roi()
 
     def _clear_background(self):
         self._bg_rgb = None
