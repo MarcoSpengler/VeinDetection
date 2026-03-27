@@ -36,3 +36,6 @@ poetry.lock
 /sphinx/build/
 # macos path
 /sphinx/_build/
+
+# tests cache
+/tests/__pycache__/
