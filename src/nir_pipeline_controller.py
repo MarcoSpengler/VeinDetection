@@ -212,8 +212,8 @@ class NirPipelineController:
             self.emit_nir_pipeline_job()
 
     def schedule_processed_nir_preview(self) -> None:
-        """Debounce a processed NIR preview (no-op if projector overlay is on or no NIR)."""
-        if self.app.projector_overlay_button.isChecked():
+        """Debounce a processed NIR preview (no-op if the projector cycle drives the pipeline)."""
+        if self.app._initialization_done and self.app._projector_window is not None:
             return
         if self.app._last_frame_nir is None:
             return

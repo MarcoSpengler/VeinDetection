@@ -168,7 +168,6 @@ class CameraApp(QtWidgets.QWidget):
             self._gui_cfg.get("nir_runtime_dist_coeffs")
         )
         self._projector_window = None
-        self._charuco_restore_projector_checked = False
         self._charuco_proj_wh = (0, 0)
         self._settings_dialog = None
         self._initialization_in_progress = False
@@ -221,17 +220,16 @@ class CameraApp(QtWidgets.QWidget):
         self.bg_status_label.setMinimumWidth(320)
         self.bg_status_label.setWordWrap(True)
 
-        self.initialize_button = QtWidgets.QPushButton("Initialisieren")
+        self.initialize_button = QtWidgets.QPushButton("System initialisieren")
         self.initialize_button.setToolTip(
             "Startet Countdown (3…1) auf dem Projektor, dann Leerbild-Aufnahme. "
             "Ohne diesen Schritt läuft keine Venenerkennung."
         )
 
-        self.projector_overlay_button = QtWidgets.QPushButton("Projektor-Fenster")
-        self.projector_overlay_button.setCheckable(True)
-        self.projector_overlay_button.setToolTip(
-            "Zweites Fenster mit ChArUco-gemappter NIR-Venenmaske "
-            "(für den Projektor)."
+        self.charuco_main_button = QtWidgets.QPushButton("Bildregistrierung")
+        self.charuco_main_button.setToolTip(
+            "Kalibierungsobjekt (ChArUco) flach auf die Projektionsfläche legen, "
+            "dann OK im Dialog drücken — anschließend wird die Registrierung ausgewertet."
         )
 
         self.charuco_overlap_button = QtWidgets.QPushButton("Bildregistrierung")
@@ -437,7 +435,7 @@ class CameraApp(QtWidgets.QWidget):
         for btn in [
             self.initialize_button,
             self.bg_capture_button,
-            self.projector_overlay_button,
+            self.charuco_main_button,
             self.charuco_overlap_button,
             self.toggle_crop_button,
             self.save_settings_button,
@@ -450,7 +448,7 @@ class CameraApp(QtWidgets.QWidget):
         # ------------------------------------------------------------------
         # Connect button signals to application logic
         # ------------------------------------------------------------------
-        self.projector_overlay_button.toggled.connect(self._on_projector_toggled)
+        self.charuco_main_button.clicked.connect(self._on_charuco_overlap_clicked)
         self.charuco_overlap_button.clicked.connect(self._on_charuco_overlap_clicked)
         self.toggle_crop_button.toggled.connect(self._on_toggle_crop_sliders)
         self.bg_capture_button.clicked.connect(self._capture_background)
@@ -464,11 +462,10 @@ class CameraApp(QtWidgets.QWidget):
         # Layout configuration
         # ------------------------------------------------------------------
 
-        # Horizontal layout for control buttons (Bildregistrierung + Projektor sichtbar ohne Settings-Dialog).
+        # Main toolbar: Bildregistrierung (nur ohne gespeicherte Registrierung), sonst System-Init / Re-Init, Einstellungen.
         button_layout = QtWidgets.QHBoxLayout()
+        button_layout.addWidget(self.charuco_main_button)
         button_layout.addWidget(self.initialize_button)
-        button_layout.addWidget(self.charuco_overlap_button)
-        button_layout.addWidget(self.projector_overlay_button)
         button_layout.addWidget(self.settings_button)
         button_layout.addStretch(1)
         self.record_format_combo.currentTextChanged.connect(self._on_record_format_changed)
@@ -481,12 +478,18 @@ class CameraApp(QtWidgets.QWidget):
         bg_layout.addStretch(1)
 
         projector_align_layout = QtWidgets.QVBoxLayout()
-        _proj_hint = QtWidgets.QLabel(
-            "Bildregistrierung und Projektor-Fenster: Schaltflächen in der Hauptleiste oben "
-            "(nicht nur hier in den Einstellungen)."
+        _reg_row = QtWidgets.QHBoxLayout()
+        self._proj_reg_label = QtWidgets.QLabel("Projektor ↔ Kameras:")
+        _reg_row.addWidget(self._proj_reg_label)
+        _reg_row.addWidget(self.charuco_overlap_button)
+        _reg_row.addStretch(1)
+        projector_align_layout.addLayout(_reg_row)
+        self._proj_reg_hint = QtWidgets.QLabel(
+            "Erneute Kalibrierung: „Bildregistrierung“ starten (Live muss laufen), "
+            "danach „Einstellungen speichern“."
         )
-        _proj_hint.setWordWrap(True)
-        projector_align_layout.addWidget(_proj_hint)
+        self._proj_reg_hint.setWordWrap(True)
+        projector_align_layout.addWidget(self._proj_reg_hint)
 
         nir_pre_inner = QtWidgets.QWidget()
         nir_pre_grid = QtWidgets.QGridLayout(nir_pre_inner)
@@ -707,7 +710,6 @@ class CameraApp(QtWidgets.QWidget):
 
         self.bg_diff_spin.valueChanged.connect(self._on_seg_params_changed)
         self.hand_overlay_check.stateChanged.connect(self._on_seg_params_changed)
-        self.projector_overlay_button.toggled.connect(self._on_seg_params_changed)
         self._settings_dialog = CameraSettingsDialog(
             parent=self,
             record_format_combo=self.record_format_combo,
@@ -718,6 +720,8 @@ class CameraApp(QtWidgets.QWidget):
             crop_container=self.crop_container,
             save_settings_button=self.save_settings_button,
         )
+        self._refresh_bg_status()
+
     def showEvent(self, event: QtGui.QShowEvent) -> None:
         """First time the main window is shown: sync status, then start cameras (avoids startup races)."""
         super().showEvent(event)
@@ -727,23 +731,32 @@ class CameraApp(QtWidgets.QWidget):
         self._on_boot_ready()
 
     def _on_boot_ready(self) -> None:
-        """Run once after the window is visible: labels, then camera streams."""
+        """Run once after the window is visible: projector window, labels, then camera streams."""
+        self._open_projector_window()
         self._refresh_bg_status()
         self.start_stream()
+
+    def _open_projector_window(self) -> None:
+        """Show the fullscreen projector output (always used while the app runs)."""
+        self._projector_controller.open_projector_window()
 
     def _show_projector_startup_notice(self) -> None:
         """Draw the idle message on the projector (registration or init still missing).
 
         Skips during countdown, background capture, or if the projector window is closed.
         """
-        if not self.projector_overlay_button.isChecked() or self._projector_window is None:
+        if self._projector_window is None:
             return
         if self._initialization_in_progress or self._bg_capture_pending:
             return
         if not overlap_registration_valid(self._overlap_homographies):
-            msg = "Bitte zuerst Bildregistrierung\n(ChArUco)\nSchaltfläche in der Hauptleiste"
+            msg = (
+                "Bildregistrierung erforderlich\n"
+                "Kalibierungsobjekt auf die Projektionsfläche legen,\n"
+                "dann „Bildregistrierung“ und im Dialog OK"
+            )
         else:
-            msg = "Bitte Gerät initialisieren"
+            msg = "System initialisieren\n(Leerbild für die Hand-Erkennung)"
         w = self._projector_window.width()
         h = self._projector_window.height()
         rgb = build_projector_notice_frame(w, h, msg)
@@ -756,16 +769,16 @@ class CameraApp(QtWidgets.QWidget):
             QtWidgets.QMessageBox.information(
                 self,
                 "Bildregistrierung erforderlich",
-                "Es sind keine gültigen Kalibrierungsdaten (Projektor↔Kameras) gespeichert.\n\n"
-                "Bitte zuerst „Bildregistrierung“ (ChArUco) durchführen und die Einstellungen speichern.",
+                "Keine gültige Projektor-Kalibrierung gespeichert.\n\n"
+                "Kalibierungsobjekt auf die Projektionsfläche legen, „Bildregistrierung“ starten "
+                "und im Dialog OK drücken — danach wird die Registrierung gespeichert.",
             )
             return
         self._initialization_in_progress = True
         self._initialization_done = False
         self._projector_cycle_timer.stop()
         self.start_stream()
-        if not self.projector_overlay_button.isChecked():
-            self.projector_overlay_button.setChecked(True)
+        self._open_projector_window()
         self.initialize_button.setEnabled(False)
         QtCore.QTimer.singleShot(500, self._init_controller.start_boot_initialization)
 
@@ -1289,8 +1302,8 @@ class CameraApp(QtWidgets.QWidget):
             QtWidgets.QMessageBox.information(
                 self,
                 "Bildregistrierung erforderlich",
-                "Ohne gespeicherte Bildregistrierung (ChArUco) kann kein Leerbild aufgenommen werden.\n\n"
-                "Bitte zuerst „Bildregistrierung“ durchführen.",
+                "Kalibierungsobjekt auf die Projektionsfläche legen, „Bildregistrierung“ starten "
+                "und im Dialog OK drücken.",
             )
             return
         if self._last_frame_rgb is None and self._last_frame_nir is None:
@@ -1389,19 +1402,39 @@ class CameraApp(QtWidgets.QWidget):
         if not reg_ok:
             self.workflow_banner.setVisible(True)
             self.workflow_banner.setText(
-                "Schritt 1 — Bildregistrierung: In der Leiste auf „Bildregistrierung“ klicken, "
-                "das ChArUco-Muster ausführen, danach „Einstellungen speichern“. "
-                "Ohne gespeicherte Registrierung funktioniert der Rest nicht."
+                "Bildregistrierung erforderlich — Kalibierungsobjekt flach auf die Projektionsfläche legen, "
+                "„Bildregistrierung“ starten und im Dialog OK drücken."
             )
             return
         if not self._initialization_done:
             self.workflow_banner.setVisible(True)
             self.workflow_banner.setText(
-                "Schritt 2 — Gerät initialisieren: Auf „Initialisieren“ klicken "
-                "(Countdown auf dem Projektor, dann Leerbild-Aufnahme)."
+                "System initialisieren — „System initialisieren“ wählen (Countdown auf dem Projektor, "
+                "dann Leerbild für die Hand-Erkennung)."
             )
             return
         self.workflow_banner.setVisible(False)
+
+    def _refresh_main_toolbar(self) -> None:
+        """Show Bildregistrierung on the main bar only until overlap homographies are saved."""
+        reg_ok = overlap_registration_valid(self._overlap_homographies)
+        self.charuco_main_button.setVisible(not reg_ok)
+        self.initialize_button.setVisible(reg_ok)
+        self.charuco_overlap_button.setVisible(reg_ok)
+        if reg_ok:
+            if self._initialization_done:
+                self.initialize_button.setText("Handerkennung re-initialisieren")
+                self.initialize_button.setToolTip(
+                    "Erneut Countdown und Leerbild-Aufnahme — z. B. nach Änderung der Szene oder Beleuchtung."
+                )
+            else:
+                self.initialize_button.setText("System initialisieren")
+                self.initialize_button.setToolTip(
+                    "Startet Countdown (3…1) auf dem Projektor, dann Leerbild-Aufnahme. "
+                    "Ohne diesen Schritt läuft keine Venenerkennung."
+                )
+        self._proj_reg_label.setVisible(reg_ok)
+        self._proj_reg_hint.setVisible(reg_ok)
 
     def _refresh_bg_status(self) -> None:
         """Sync status line, workflow banner, init/background buttons, and idle projector text."""
@@ -1415,20 +1448,21 @@ class CameraApp(QtWidgets.QWidget):
         self.bg_capture_button.setEnabled(reg_ok)
         if not reg_ok:
             self.bg_status_label.setText(
-                "Bildregistrierung fehlt — bitte zuerst „Bildregistrierung“ (ChArUco) ausführen und speichern."
+                "Bildregistrierung erforderlich — Kalibierungsobjekt auf die Projektionsfläche legen, "
+                "dann „Bildregistrierung“ und im Dialog OK."
             )
         elif parts:
             self.bg_status_label.setText("Hintergrund: " + "+".join(parts))
         elif not self._initialization_done:
             self.bg_status_label.setText(
-                "Bitte Gerät zuerst initialisieren (Schaltfläche „Initialisieren“ — Leerbild für die Erkennung)."
+                "System initialisieren — Schaltfläche „System initialisieren“ (Leerbild für die Erkennung)."
             )
         else:
             self.bg_status_label.setText("Hintergrund: —")
         self._refresh_workflow_banner()
+        self._refresh_main_toolbar()
         if (
-            self.projector_overlay_button.isChecked()
-            and self._projector_window is not None
+            self._projector_window is not None
             and not self._initialization_in_progress
             and not self._bg_capture_pending
             and not self._initialization_done
@@ -1492,9 +1526,7 @@ class CameraApp(QtWidgets.QWidget):
         if not self._live_on:
             self.show_error("Zuerst „Start Live“ — beide Kameras brauchen aktuelle Bilder.")
             return
-        self._charuco_restore_projector_checked = self.projector_overlay_button.isChecked()
-        if not self._charuco_restore_projector_checked:
-            self.projector_overlay_button.setChecked(True)
+        self._open_projector_window()
         QtCore.QTimer.singleShot(400, self._charuco_phase_place_pattern)
 
     def _charuco_phase_place_pattern(self):
@@ -1564,11 +1596,7 @@ class CameraApp(QtWidgets.QWidget):
         finally:
             if win is not None:
                 win.leave_charuco_mode(0)
-            if not self._charuco_restore_projector_checked:
-                self.projector_overlay_button.setChecked(False)
-
-    def _on_projector_toggled(self, checked: bool):
-        self._projector_controller.on_projector_toggled(checked)
+            self._projector_controller.ensure_projector_cycle_running()
 
     def _ensure_projector_cycle_running(self):
         self._projector_controller.ensure_projector_cycle_running()

@@ -55,15 +55,16 @@ class InitializationController:
 
     def show_projector_countdown(self, value: int) -> None:
         """
-        If the projector overlay is enabled, show a full-window countdown image.
+        Show a full-window countdown image on the projector window.
 
-        No-op when the projector overlay toggle is off or the projector window
-        is missing. Uses :py:func:`projector_window.build_countdown_frame`.
+        Opens the projector window if needed. Uses :py:func:`projector_window.build_countdown_frame`.
 
         :param value: Integer second to display (e.g. ``3``, ``2``, ``1``).
         :type value: int
         """
-        if not self.app.projector_overlay_button.isChecked() or self.app._projector_window is None:
+        if self.app._projector_window is None:
+            self.app._open_projector_window()
+        if self.app._projector_window is None:
             return
         rgb = build_countdown_frame(
             self.app._projector_window.width(),
