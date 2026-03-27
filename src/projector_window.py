@@ -52,6 +52,15 @@ class ProjectorOverlayWindow(QtWidgets.QWidget):
         self.setLayout(self._layout)
         self.resize(1280, 720)
 
+    def resizeEvent(self, event) -> None:
+        """
+        When the owner is in startup-banner mode, rebuild the banner to match the new size.
+        """
+        super().resizeEvent(event)
+        owner = self._owner
+        if owner is not None and getattr(owner, "_projector_startup_banner_active", False):
+            owner._refresh_projector_startup_banner()
+
     def set_left_margin_px(self, px: int) -> None:
         """
         Set left margin for projected content.
@@ -188,4 +197,66 @@ def build_countdown_frame(width: int, height: int, value: int, warning_text: str
         5,
         cv.LINE_AA,
     )
+    return rgb
+
+
+def build_projector_banner_frame(
+    width: int,
+    height: int,
+    primary: str,
+    secondary: str | None = None,
+) -> np.ndarray:
+    """
+    Full-window black frame with large centered white text for startup / operator prompts.
+    """
+    h = max(1, int(height))
+    w = max(1, int(width))
+    rgb = np.zeros((h, w, 3), dtype=np.uint8)
+    font = cv.FONT_HERSHEY_SIMPLEX
+    margin = max(24, min(w, h) // 40)
+    max_tw = w - 2 * margin
+
+    def best_scale(text: str, thick: int) -> float:
+        lo, hi = 0.4, min(w, h) / 28.0
+        best = lo
+        for _ in range(28):
+            mid = (lo + hi) / 2.0
+            tw, _ = cv.getTextSize(text, font, mid, thick)[0]
+            if tw <= max_tw:
+                best = mid
+                lo = mid
+            else:
+                hi = mid
+        return best
+
+    thick_p = max(2, min(w, h) // 400)
+    scale_p = best_scale(primary, thick_p)
+    (tw, th), bl = cv.getTextSize(primary, font, scale_p, thick_p)
+
+    if secondary:
+        thick_s = max(1, min(w, h) // 500)
+        scale_s = min(best_scale(secondary, thick_s), scale_p * 0.55)
+        (tw2, th2), bl2 = cv.getTextSize(secondary, font, scale_s, thick_s)
+        gap = max(16, h // 28)
+        total = th + bl + gap + th2 + bl2
+        y_base1 = h // 2 - total // 2 + th
+    else:
+        tw2 = th2 = bl2 = 0
+        y_base1 = h // 2 + th // 2
+
+    x0 = (w - tw) // 2
+    cv.putText(rgb, primary, (x0, y_base1), font, scale_p, (255, 255, 255), thick_p, cv.LINE_AA)
+    if secondary:
+        x1 = (w - tw2) // 2
+        y_base2 = y_base1 + bl + gap + th2
+        cv.putText(
+            rgb,
+            secondary,
+            (x1, y_base2),
+            font,
+            scale_s,
+            (220, 220, 220),
+            thick_s,
+            cv.LINE_AA,
+        )
     return rgb
