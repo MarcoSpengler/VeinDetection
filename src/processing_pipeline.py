@@ -14,21 +14,36 @@ import numpy as np
 import cv2
 import skimage.filters as skfilters
 
+# ---------------------------------------------------------------------------
+# Vein pipeline tuning (not in camera_gui.json — change here only)
+# ---------------------------------------------------------------------------
+_FRANGI_SIGMA_MIN = 4
+_FRANGI_SIGMA_MAX = 4
+_FRANGI_ALPHA = 1.0
+_FRANGI_BETA = 1.0
+_FRANGI_GAMMA = 0.8
+_VEIN_THRESHOLD = 0.015
+_HAIR_THRESHOLD = 0.2
+_HAIR_MASK_DILATE_ITERS = 1
+_HAIR_MASK_KERNEL_SIZE = 3
+_CLAHE_CLIP_LIMIT = 10
+_CLAHE_GRID_SIZE = 4
+_FIRST_GAUSS_KERNEL = 13
+_FIRST_GAUSS_STD = 5.0
+_SECOND_GAUSS_KERNEL = 5
+_SECOND_GAUSS_STD = 5.0
+_MORPH_CLOSE_KERNEL = 5
+_VEIN_BIN_CLOSE = 0
+_VEIN_OPEN = 0
+_VEIN_MIN_COMPONENT_AREA = 0
 
-def process_images(nir: np.ndarray, mask: np.ndarray, min_sigma: int = 4, max_sigma: int = 4, frangi_alpha: float = 0.5,
-                   frangi_beta: float = 0.5, frangi_gamma: float = 0.8, vein_threshold: float = 0.015,
-                   hair_threshold: float = 0.2, hair_mask_dilate_iters: int = 1, hair_mask_kernel_size: int = 3,
-                   clahe_clip_limit: int = 10, clahe_grid_size: int = 4, first_gauss_kernel_size: int = 13,
-                   first_gauss_std: float = 5, second_gauss_kernel_size: int = 5, second_gauss_std: int = 5,
-                   morph_close_kernel_size: int = 5, vein_bin_close_size: int = 0,
-                   vein_open_kernel_size: int = 0,
-                   vein_min_component_area: int = 0) -> np.ndarray:
 
+def process_images(nir: np.ndarray, mask: np.ndarray) -> np.ndarray:
     """
     Process a near-infrared (NIR) image to enhance and extract vein-like structures.
     Suppress hair artifacts and noise.
 
-    Main function handling the entire processing pipeline, to be called in frontend processes.
+    All numerical tuning lives in module-level constants above (not in JSON).
 
     The pipeline performs (in order):
 
@@ -45,103 +60,44 @@ def process_images(nir: np.ndarray, mask: np.ndarray, min_sigma: int = 4, max_si
     :param mask: Binary mask specifying the region of interest.
     :type mask: numpy.ndarray
 
-    :param min_sigma: Minimum scale for Frangi filter.
-    :type min_sigma: int, optional
-
-    :param max_sigma: Maximum scale for Frangi filter.
-    :type max_sigma: int, optional
-
-    :param frangi_alpha: Frangi filter parameter controlling sensitivity to plate-like structures.
-    :type frangi_alpha: float, optional
-
-    :param frangi_beta: Frangi filter parameter controlling sensitivity to blob-like structures.
-    :type frangi_beta: float, optional
-
-    :param frangi_gamma: Frangi filter parameter controlling sensitivity to noise.
-    :type frangi_gamma: float, optional
-
-    :param vein_threshold: Threshold applied to Frangi output to create binary vein mask.
-    :type vein_threshold: float, optional
-
-    :param hair_mask_dilate_iters: Number of dilation iterations applied to the hair mask.
-    :type hair_mask_dilate_iters: int, optional
-
-    :param hair_mask_kernel_size: Kernel size used for hair mask dilation.
-    :type hair_mask_kernel_size: int, optional
-
-    :param hair_threshold: Threshold applied to Meijering output to create binary hair mask.
-    :type hair_threshold: float, optional
-
-    :param clahe_clip_limit: Clip limit for CLAHE contrast enhancement.
-    :type clahe_clip_limit: int, optional
-
-    :param clahe_grid_size: Grid size for CLAHE contrast enhancement.
-    :type clahe_grid_size: int, optional
-
-    :param first_gauss_kernel_size: Kernel size for the first Gaussian blur.
-    :type first_gauss_kernel_size: int, optional
-
-    :param first_gauss_std: Standard deviation for the first Gaussian blur.
-    :type first_gauss_std: float, optional
-
-    :param second_gauss_kernel_size: Kernel size for the second Gaussian blur.
-    :type second_gauss_kernel_size: int, optional
-
-    :param second_gauss_std: Standard deviation for the second Gaussian blur.
-    :type second_gauss_std: int, optional
-
-    :param morph_close_kernel_size: Kernel size for morphological closing.
-    :type morph_close_kernel_size: int, optional
-
-    :param vein_bin_close_size: Kernel size for closing the final binary vein mask.
-    :type vein_bin_close_size: int, optional
-
-    :param vein_open_kernel_size: Kernel size for morphological opening on the binary
-        vein mask after closing. Removes small isolated islands (noise / hair specks).
-        ``0`` disables opening; use ``3`` or ``5`` for light cleanup.
-    :type vein_open_kernel_size: int, optional
-
-    :param vein_min_component_area: Minimum area threshold to retain connected
-                                    components in the vein mask.
-    :type vein_min_component_area: int, optional
-
     :returns: Binary mask highlighting vein structures in the input NIR image,
               where veins are marked as 1.
     :rtype: numpy.ndarray
     """
 
-    preprocessed_nir, hair_mask = preprocess_nir(nir, mask, clahe_clip_limit, clahe_grid_size, first_gauss_kernel_size,
-                                                 first_gauss_std, second_gauss_kernel_size, second_gauss_std,
-                                                 morph_close_kernel_size, hair_mask_dilate_iters, hair_mask_kernel_size,
-                                                 hair_threshold)
+    preprocessed_nir, hair_mask = preprocess_nir(nir, mask)
 
-    lo = max(1, int(min_sigma))
-    hi = max(lo, int(max_sigma))
+    lo = max(1, int(_FRANGI_SIGMA_MIN))
+    hi = max(lo, int(_FRANGI_SIGMA_MAX))
     sigmas = [lo] if lo == hi else list(range(lo, hi + 1))
-    vein_mask = skfilters.frangi(preprocessed_nir, sigmas=sigmas, alpha=frangi_alpha,
-                                 beta=frangi_beta, gamma=frangi_gamma)
+    vein_mask = skfilters.frangi(
+        preprocessed_nir,
+        sigmas=sigmas,
+        alpha=_FRANGI_ALPHA,
+        beta=_FRANGI_BETA,
+        gamma=_FRANGI_GAMMA,
+    )
 
     vein_mask = apply_gauss(vein_mask, 11, 5)
-    vein_u8 = (vein_mask > vein_threshold).astype(np.uint8)
+    vein_u8 = (vein_mask > _VEIN_THRESHOLD).astype(np.uint8)
     vm = np.clip(vein_u8.astype(np.float32) - hair_mask, 0.0, 1.0)
     vein_u8 = (vm > 0.5).astype(np.uint8)
     vein_u8 = refine_binary_vein_mask(
         vein_u8,
-        vein_bin_close_size,
-        vein_min_component_area,
-        vein_open_kernel_size,
+        _VEIN_BIN_CLOSE,
+        _VEIN_MIN_COMPONENT_AREA,
+        _VEIN_OPEN,
     )
     vein_mask = vein_u8.astype(np.float32)
 
     return np.ascontiguousarray(vein_mask)
 
 
-def preprocess_nir(nir: np.ndarray, segmentation_mask: np.ndarray, clahe_clip_limit: int = 2, clahe_grid_size: int = 11,
-                   first_gauss_kernel_size: int = 13, first_gauss_std: float = 5, second_gauss_kernel_size: int = 5,
-                   second_gauss_std: int = 5, morph_close_kernel_size: int = 5, hair_dilation_iters: int = 1,
-                   hair_mask_kernel_size: int = 3, hair_mask_threshold: float = 0.2) -> (np.ndarray, np.ndarray):
+def preprocess_nir(nir: np.ndarray, segmentation_mask: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
     """
     Preprocess a near-infrared (NIR) image to improve contrast and reduce noise (i.e., hair artifacts).
+
+    Uses the same module-level constants as :py:func:`process_images`.
 
     The pipeline performs (in order):
 
@@ -159,57 +115,27 @@ def preprocess_nir(nir: np.ndarray, segmentation_mask: np.ndarray, clahe_clip_li
     :param segmentation_mask: Mask defining the region of interest in range (0,255).
     :type segmentation_mask: numpy.ndarray
 
-    :param clahe_clip_limit: Clip limit for CLAHE contrast enhancement.
-    :type clahe_clip_limit: int, optional
-
-    :param clahe_grid_size: Tile grid size for CLAHE contrast enhancement.
-    :type clahe_grid_size: int, optional
-
-    :param first_gauss_kernel_size: Kernel size for the initial Gaussian blur.
-    :type first_gauss_kernel_size: int, optional
-
-    :param first_gauss_std: Standard deviation for the initial Gaussian blur.
-    :type first_gauss_std: float, optional
-
-    :param second_gauss_kernel_size: Kernel size for the second Gaussian blur.
-    :type second_gauss_kernel_size: int, optional
-
-    :param second_gauss_std: Standard deviation for the second Gaussian blur.
-    :type second_gauss_std: int, optional
-
-    :param morph_close_kernel_size: Kernel size for morphological closing.
-    :type morph_close_kernel_size: int, optional
-
-    :param hair_dilation_iters: Number of dilation iterations applied to the hair mask.
-    :type hair_dilation_iters: int, optional
-
-    :param hair_mask_kernel_size: Kernel size used for hair mask dilation.
-    :type hair_mask_kernel_size: int, optional
-
-    :param hair_mask_threshold: Threshold used to identify hair-like structures.
-    :type hair_mask_threshold: float, optional
-
     :returns: Tuple containing:
               - Preprocessed NIR image with enhanced contrast and reduced noise
               - Binary hair mask indicating detected hair regions
     :rtype: tuple(numpy.ndarray, numpy.ndarray)
     """
 
-    # drop all values outside of ROI (segmentation_mask)
     cropped_nir = apply_mask(nir, segmentation_mask)
-    # raw image fed into a meijering filter yields a mask that marks dark hair, but not veins, which can be used
-    # to reduce hair-induced noise
-    hair_mask = generate_hair_mask(cropped_nir, hair_mask_threshold, hair_dilation_iters, hair_mask_kernel_size)
+    hair_mask = generate_hair_mask(
+        cropped_nir,
+        _HAIR_THRESHOLD,
+        _HAIR_MASK_DILATE_ITERS,
+        _HAIR_MASK_KERNEL_SIZE,
+    )
 
-    # main pre-processing steps: morphological closing, gaussian blur, sharpening (with 2d convolution),
-    # inpainting hair (apply hair mask and refill deleted pixels), clahe (contrast increase), gaussian blur
     processed_nir = cropped_nir
-    processed_nir = apply_morph_close(processed_nir, morph_close_kernel_size)
-    processed_nir = apply_gauss(processed_nir, first_gauss_kernel_size, first_gauss_std)
+    processed_nir = apply_morph_close(processed_nir, _MORPH_CLOSE_KERNEL)
+    processed_nir = apply_gauss(processed_nir, _FIRST_GAUSS_KERNEL, _FIRST_GAUSS_STD)
     processed_nir = apply_2dfilter(processed_nir)
     processed_nir = inpaint_hair(processed_nir, hair_mask)
-    processed_nir = apply_clahe(processed_nir, clahe_clip_limit, clahe_grid_size)
-    processed_nir = apply_gauss(processed_nir, second_gauss_kernel_size, second_gauss_std)
+    processed_nir = apply_clahe(processed_nir, _CLAHE_CLIP_LIMIT, _CLAHE_GRID_SIZE)
+    processed_nir = apply_gauss(processed_nir, _SECOND_GAUSS_KERNEL, _SECOND_GAUSS_STD)
 
     return np.ascontiguousarray(processed_nir), np.ascontiguousarray(hair_mask)
 

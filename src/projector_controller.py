@@ -151,7 +151,7 @@ class ProjectorController:
                 rgb_full_frame=self.app._projector_white_rgb_frame,
             )
             if snap is not None:
-                nir_u8, mask, kwargs = snap
+                nir_u8, mask = snap
                 self.app._nir_pipeline_busy = True
                 launched_processing = True
                 self.app._debug_cycle_idx += 1
@@ -164,7 +164,6 @@ class ProjectorController:
                 self.app._request_nir_pipeline.emit(
                     np.ascontiguousarray(nir_u8),
                     np.ascontiguousarray(mask),
-                    dict(kwargs),
                 )
         self.app._projector_wait_for_processing = launched_processing
         if not launched_processing:

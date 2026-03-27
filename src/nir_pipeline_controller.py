@@ -1,8 +1,9 @@
-"""NIR vein pipeline orchestration: hand mask from RGB, kwargs from the GUI, worker jobs.
+"""NIR vein pipeline orchestration: hand mask from RGB, worker jobs.
 
 Bridges the main camera GUI to :py:func:`hand_segmentation.segment_hand_from_background`,
 :py:func:`camera_calibration.apply_crop`, and the threaded NIR processing worker via Qt
-signals. Debounces processed-preview updates with a single-shot timer.
+signals. Debounces processed-preview updates with a single-shot timer. Numerical vein
+tuning is fixed in :py:mod:`processing_pipeline`.
 """
 
 from __future__ import annotations
@@ -16,7 +17,7 @@ from hand_segmentation import segment_hand_from_background
 
 
 class NirPipelineController:
-    """Snapshot NIR crop and RGB-derived hand mask, build pipeline kwargs, emit worker jobs.
+    """Snapshot NIR crop and RGB-derived hand mask, emit worker jobs.
 
     Owns the debounced single-shot ``QTimer`` (220 ms) used before emitting a processed
     NIR preview request. The ``app`` argument is the main camera GUI widget (``CameraApp``).
@@ -76,48 +77,21 @@ class NirPipelineController:
             return np.full((h, w), 255, dtype=np.uint8)
         return np.ascontiguousarray(rgb_mask_cropped)
 
-    def nir_pipeline_kwargs(self) -> dict:
-        """
-        Collect NIR processing parameters from GUI spin boxes.
-
-        Keys match :py:func:`processing_pipeline.process_images` keyword arguments.
-
-        :returns: Keyword arguments for the vein pipeline worker.
-        :rtype: dict
-        """
-        return {
-            "min_sigma": int(self.app.nir_frangi_sigma_min_spin.value()),
-            "max_sigma": int(self.app.nir_frangi_sigma_max_spin.value()),
-            "frangi_alpha": float(self.app.nir_filter_alpha_spin.value()),
-            "frangi_beta": float(self.app.nir_filter_beta_spin.value()),
-            "frangi_gamma": float(self.app.nir_filter_gamma_spin.value()),
-            "vein_threshold": float(self.app.nir_vein_threshold_spin.value()),
-            "hair_threshold": float(self.app.nir_hair_threshold_spin.value()),
-            "clahe_clip_limit": int(self.app.nir_clip_spin.value()),
-            "clahe_grid_size": int(self.app.nir_grid_spin.value()),
-            "first_gauss_kernel_size": int(self.app.nir_gauss_spin.value()),
-            "first_gauss_std": float(self.app.nir_gauss_std_spin.value()),
-            "second_gauss_kernel_size": int(self.app.nir_second_gauss_spin.value()),
-            "second_gauss_std": float(self.app.nir_second_gauss_std_spin.value()),
-            "morph_close_kernel_size": int(self.app.nir_morph_close_spin.value()),
-            "vein_bin_close_size": int(self.app.nir_vein_bin_close_spin.value()),
-            "vein_open_kernel_size": int(self.app.nir_vein_open_spin.value()),
-            "vein_min_component_area": int(self.app.nir_vein_min_area_spin.value()),
-        }
-
     def snapshot_nir_pipeline_inputs(
         self,
         *,
         allow_suppressed: bool = False,
         nir_full_frame: np.ndarray | None = None,
         rgb_full_frame: np.ndarray | None = None,
-    ) -> tuple[np.ndarray, np.ndarray, dict] | None:
+    ) -> tuple[np.ndarray, np.ndarray] | None:
         """
         Crop NIR with ``crop2``, compute RGB hand mask, return inputs for the worker.
 
         Updates ``app._latest_nir_hand_mask_cropped`` on success. May return ``None``
         during init, on empty crop, hand-mask failure, or when the projector is
         waiting for foreground (unless ``allow_suppressed``).
+
+        Vein parameters are fixed in :py:mod:`processing_pipeline`.
 
         :param allow_suppressed: If true, skip the "initialization not done" gate and
             allow running while the projector ROI is suppressed.
@@ -127,9 +101,9 @@ class NirPipelineController:
         :param rgb_full_frame: Full RGB frame; default is the app's last RGB frame.
         :type rgb_full_frame: numpy.ndarray or None, optional
 
-        :returns: ``(nir_crop_u8, mask, kwargs)`` with 2D ``uint8`` NIR crop and mask,
+        :returns: ``(nir_crop_u8, mask)`` with 2D ``uint8`` NIR crop and mask,
             or ``None`` if inputs are unavailable or suppressed.
-        :rtype: tuple[numpy.ndarray, numpy.ndarray, dict] or None
+        :rtype: tuple[numpy.ndarray, numpy.ndarray] or None
         """
         if (not self.app._initialization_done) and (not allow_suppressed):
             return None
@@ -158,7 +132,7 @@ class NirPipelineController:
         nir_u8 = np.ascontiguousarray(cropped)
         if nir_u8.ndim == 3:
             nir_u8 = np.ascontiguousarray(nir_u8[:, :, 0])
-        return nir_u8, mask, self.nir_pipeline_kwargs()
+        return nir_u8, mask
 
     def emit_nir_pipeline_job(self) -> None:
         """If not busy, snapshot inputs and emit ``_request_nir_pipeline`` to the worker.
@@ -171,12 +145,11 @@ class NirPipelineController:
         snap = self.snapshot_nir_pipeline_inputs()
         if snap is None:
             return
-        nir_u8, mask, kwargs = snap
+        nir_u8, mask = snap
         self.app._nir_pipeline_busy = True
         self.app._request_nir_pipeline.emit(
             np.ascontiguousarray(nir_u8),
             np.ascontiguousarray(mask),
-            dict(kwargs),
         )
 
     def on_nir_preview_ready(self, vis: np.ndarray) -> None:
@@ -221,8 +194,3 @@ class NirPipelineController:
             return
         self.app._nir_preview_timer.stop()
         self.app._nir_preview_timer.start(220)
-
-    def refresh_nir_preview(self) -> None:
-        """Refresh the raw NIR label and schedule a debounced processed preview."""
-        self.app._update_nir_raw_preview()
-        self.schedule_processed_nir_preview()

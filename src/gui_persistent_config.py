@@ -7,8 +7,9 @@ keys added in code still get defaults when absent from the file.
 
 .. seealso::
 
-   The camera app reads this dict for crop rectangles, NIR processing
-   parameters, camera exposure, overlap homographies, and window geometry.
+   The camera app reads this dict for crop rectangles, camera exposure,
+   overlap homographies, and window geometry. Vein pipeline tuning lives in
+   :mod:`processing_pipeline` constants, not in JSON.
 """
 
 from __future__ import annotations
@@ -34,31 +35,6 @@ DEFAULT_GUI_CONFIG = {
     "bg_diff_threshold": 15,
     "projector_left_margin_px": 254,
     "projector_screen_index": 1,
-    "nir_clip_limit": 10,
-    "nir_grid": 4,
-    "nir_gauss": 13,
-    "nir_second_gauss": 5,
-    "nir_second_gauss_std": 5.0,
-    "nir_frangi_sigma_min": 4,
-    "nir_frangi_sigma_max": 4,
-    "nir_meijering_sigma_1": 1,
-    "nir_meijering_sigma_2": 2,
-    "nir_sato_sigma_1": 1,
-    "nir_sato_sigma_2": 2,
-    "nir_scale_step": 1.0,
-    "nir_filter_alpha": 1.0,
-    "nir_filter_beta": 1.0,
-    "nir_filter_gamma": 0.8,
-    "nir_vein_threshold": 0.015,
-    "nir_hair_threshold": 0.2,
-    # Nach Venen-Schwelle: Closing (0=aus) und Mindestfläche pro BLOB in px (0=aus).
-    "nir_vein_bin_close": 0,
-    "nir_vein_open": 0,
-    "nir_vein_min_area": 0,
-    "nir_gauss_std": 5.0,
-    "nir_morph_close": 5,
-    # 0 Frangi, 1 Meijering, 2 Sato, 3 F×M×S, 4 M×S — passed to process_images(mask_type=…)
-    "nir_mask_type": 0,
     "show_crop_panel": False,
     "window_geometry": None,
     "cam1": {
@@ -112,61 +88,6 @@ Nested dicts (e.g. cam1, crop1) are merged recursively; unknown keys in the file
 
     - **projector_screen_index** (*int*):
       Index of the screen used for projection.
-
-    **NIR Processing**
-
-    - **nir_clip_limit** (*int*):
-      CLAHE clip limit.
-
-    - **nir_grid** (*int*):
-      CLAHE grid size.
-
-    - **nir_gauss** (*int*):
-      Kernel size for initial Gaussian blur (odd integer).
-
-    - **nir_gauss_std** (*float*):
-      Standard deviation for initial Gaussian blur.
-
-    - **nir_second_gauss** (*int*):
-      Kernel size for secondary Gaussian blur (odd integer).
-
-    - **nir_second_gauss_std** (*float*):
-      Standard deviation for secondary Gaussian blur.
-
-    - **nir_frangi_sigma_min** (*int*):
-      Minimum sigma for Frangi filter.
-
-    - **nir_frangi_sigma_max** (*int*):
-      Maximum sigma for Frangi filter.
-
-    - **nir_filter_alpha** (*float*):
-      Alpha parameter for Frangi filter.
-
-    - **nir_filter_beta** (*float*):
-      Beta parameter for Frangi filter.
-
-    - **nir_filter_gamma** (*float*):
-      Gamma parameter for Frangi filter.
-
-    - **nir_vein_threshold** (*float*):
-      Threshold for vein detection.
-
-    - **nir_hair_threshold** (*float*):
-      Threshold for hair detection.
-
-    **Morphological Post-processing**
-
-    - **nir_vein_bin_close** (*int*):
-      Closing kernel size after vein thresholding (``0`` disables).
-
-    - **nir_vein_open** (*int*):
-      Opening kernel size after vein thresholding (``0`` disables).
-
-    - **nir_vein_min_area** (*int*):
-      Minimum blob area in pixels (``0`` disables filtering).
-
-    - **nir_morph_close** (*int*):
-      Kernel size for general morphological closing.
 
     **GUI**
 
@@ -322,9 +243,6 @@ def load_gui_config() -> dict:
     is invalid JSON or unreadable, prints a short message and still returns
     defaults (possibly partially merged if parsing started).
 
-    Migrates legacy ``nir_mask_overlay`` string values to ``nir_mask_type``
-    integers when ``nir_mask_type`` is absent.
-
     :returns: Configuration dict for the camera GUI.
     :rtype: dict
     """
@@ -337,17 +255,6 @@ def load_gui_config() -> dict:
             data = json.load(f)
         if isinstance(data, dict):
             _merge(c, data)
-            # Legacy string key → int mask_type (older camera_gui.json)
-            if "nir_mask_type" not in data and "nir_mask_overlay" in data:
-                legacy = data["nir_mask_overlay"]
-                if isinstance(legacy, str):
-                    c["nir_mask_type"] = {
-                        "frangi": 0,
-                        "meijering": 1,
-                        "sato": 2,
-                        "fms": 3,
-                        "ms": 4,
-                    }.get(legacy, 0)
         _sanitize_gui_config(c)
     except (json.JSONDecodeError, OSError) as e:
         print(f"[GUI config] load failed ({path}): {e}")

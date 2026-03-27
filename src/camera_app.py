@@ -53,10 +53,10 @@ class NirPipelineWorker(QtCore.QObject):
     vein_mask_ready = QtCore.pyqtSignal(np.ndarray)
     error_occurred = QtCore.pyqtSignal(str)
 
-    @QtCore.pyqtSlot(np.ndarray, np.ndarray, object)
-    def run(self, nir_u8: np.ndarray, mask: np.ndarray, kwargs: dict):
+    @QtCore.pyqtSlot(np.ndarray, np.ndarray)
+    def run(self, nir_u8: np.ndarray, mask: np.ndarray):
         try:
-            vein_mask = process_images(nir_u8, mask, **kwargs)
+            vein_mask = process_images(nir_u8, mask)
             vis = _nir_preview_with_mask_overlay(nir_u8, vein_mask)
             self.preview_ready.emit(np.ascontiguousarray(vis))
             self.vein_mask_ready.emit(np.ascontiguousarray(vein_mask.astype(np.float32)))
@@ -78,7 +78,7 @@ class CameraApp(QtWidgets.QWidget):
     - Cleanly shut down camera workers and the camera manager
     """
 
-    _request_nir_pipeline = QtCore.pyqtSignal(np.ndarray, np.ndarray, object)
+    _request_nir_pipeline = QtCore.pyqtSignal(np.ndarray, np.ndarray)
 
     def __init__(self, cam_manager, parent=None):
         """
@@ -282,135 +282,6 @@ class CameraApp(QtWidgets.QWidget):
             "Kalibrierblatt auf die Fläche legen und den Anweisungen folgen."
         )
 
-        # NIR preprocessing + vein pipeline (all parameters → process_images / preprocess_nir)
-        g = self._gui_cfg
-        self.nir_clip_spin = QtWidgets.QSpinBox()
-        self.nir_clip_spin.setRange(1, 100)
-        self.nir_clip_spin.setValue(int(g["nir_clip_limit"]))
-        self.nir_clip_spin.setToolTip("CLAHE Clip-Limit (Kontrastbegrenzung).")
-        self.nir_grid_spin = QtWidgets.QSpinBox()
-        self.nir_grid_spin.setRange(2, 64)
-        self.nir_grid_spin.setValue(int(g["nir_grid"]))
-        self.nir_grid_spin.setToolTip("CLAHE Kachel-Raster (Breite/Höhe in Zellen).")
-        self.nir_gauss_spin = QtWidgets.QSpinBox()
-        self.nir_gauss_spin.setRange(1, 31)
-        self.nir_gauss_spin.setSingleStep(2)
-        self.nir_gauss_spin.setValue(int(g["nir_gauss"]))
-        self.nir_gauss_spin.setToolTip(
-            "GaussianBlur-Kernel (ungerade Kantenlänge)."
-        )
-        self.nir_gauss_std_spin = QtWidgets.QDoubleSpinBox()
-        self.nir_gauss_std_spin.setRange(0.1, 50.0)
-        self.nir_gauss_std_spin.setDecimals(2)
-        self.nir_gauss_std_spin.setSingleStep(0.5)
-        self.nir_gauss_std_spin.setValue(float(g.get("nir_gauss_std", 1.0)))
-        self.nir_second_gauss_spin = QtWidgets.QSpinBox()
-        self.nir_second_gauss_spin.setRange(1, 31)
-        self.nir_second_gauss_spin.setSingleStep(2)
-        self.nir_second_gauss_spin.setValue(int(g.get("nir_second_gauss", 5)))
-        self.nir_second_gauss_spin.setToolTip(
-            "Zweiter GaussianBlur-Kernel nach CLAHE (ungerade Kantenlaenge)."
-        )
-        self.nir_second_gauss_std_spin = QtWidgets.QDoubleSpinBox()
-        self.nir_second_gauss_std_spin.setRange(0.1, 50.0)
-        self.nir_second_gauss_std_spin.setDecimals(2)
-        self.nir_second_gauss_std_spin.setSingleStep(0.5)
-        self.nir_second_gauss_std_spin.setValue(float(g.get("nir_second_gauss_std", 5.0)))
-        self.nir_morph_close_spin = QtWidgets.QSpinBox()
-        self.nir_morph_close_spin.setRange(1, 31)
-        self.nir_morph_close_spin.setSingleStep(2)
-        self.nir_morph_close_spin.setValue(int(g["nir_morph_close"]))
-        self.nir_morph_close_spin.setToolTip("Morphologisches Closing (Kernel-Kante, ungerade).")
-
-        self.nir_frangi_sigma_min_spin = QtWidgets.QSpinBox()
-        self.nir_frangi_sigma_min_spin.setRange(1, 20)
-        self.nir_frangi_sigma_min_spin.setValue(
-            int(g.get("nir_frangi_sigma_min", g.get("nir_frangi_sigma", 3)))
-        )
-        self.nir_frangi_sigma_max_spin = QtWidgets.QSpinBox()
-        self.nir_frangi_sigma_max_spin.setRange(1, 20)
-        self.nir_frangi_sigma_max_spin.setValue(
-            int(g.get("nir_frangi_sigma_max", g.get("nir_frangi_sigma", 3)))
-        )
-
-        self.nir_filter_alpha_spin = QtWidgets.QDoubleSpinBox()
-        self.nir_filter_alpha_spin.setRange(0.01, 10.0)
-        self.nir_filter_alpha_spin.setDecimals(3)
-        self.nir_filter_alpha_spin.setValue(float(g["nir_filter_alpha"]))
-        self.nir_filter_beta_spin = QtWidgets.QDoubleSpinBox()
-        self.nir_filter_beta_spin.setRange(0.01, 10.0)
-        self.nir_filter_beta_spin.setDecimals(3)
-        self.nir_filter_beta_spin.setValue(float(g["nir_filter_beta"]))
-        self.nir_filter_gamma_spin = QtWidgets.QDoubleSpinBox()
-        self.nir_filter_gamma_spin.setRange(0.01, 10.0)
-        self.nir_filter_gamma_spin.setDecimals(3)
-        self.nir_filter_gamma_spin.setValue(float(g["nir_filter_gamma"]))
-        self.nir_vein_threshold_spin = QtWidgets.QDoubleSpinBox()
-        self.nir_vein_threshold_spin.setRange(0.001, 0.999)
-        self.nir_vein_threshold_spin.setDecimals(4)
-        self.nir_vein_threshold_spin.setSingleStep(0.01)
-        self.nir_vein_threshold_spin.setValue(float(g["nir_vein_threshold"]))
-        self.nir_hair_threshold_spin = QtWidgets.QDoubleSpinBox()
-        self.nir_hair_threshold_spin.setRange(0.001, 0.999)
-        self.nir_hair_threshold_spin.setDecimals(4)
-        self.nir_hair_threshold_spin.setSingleStep(0.01)
-        self.nir_hair_threshold_spin.setValue(float(g.get("nir_hair_threshold", 0.2)))
-        self.nir_hair_threshold_spin.setToolTip(
-            "Meijering auf dem Roh-NIR: Haare als dünne Strukturen; "
-            "Schwelle für die Abzugs-Maske (vor leichter Dilatation)."
-        )
-        self.nir_vein_bin_close_spin = QtWidgets.QSpinBox()
-        self.nir_vein_bin_close_spin.setRange(0, 31)
-        self.nir_vein_bin_close_spin.setValue(int(g.get("nir_vein_bin_close", 0)))
-        self.nir_vein_bin_close_spin.setToolTip(
-            "Nach Haar-Abzug: morphologisches Closing auf der Venen-Maske (Ellipse k×k). "
-            "0 = aus, ≥3 verbindet kurze Lücken. Ungerade Kante wird erzwungen."
-        )
-        self.nir_vein_open_spin = QtWidgets.QSpinBox()
-        self.nir_vein_open_spin.setRange(0, 31)
-        self.nir_vein_open_spin.setValue(int(g.get("nir_vein_open", 0)))
-        self.nir_vein_open_spin.setToolTip(
-            "Nach Closing: Opening entfernt kleine weiße Inseln (Rausch-/Haarflecken). "
-            "0 = aus, 3 = leicht; größere k können dünne Venen angreifen."
-        )
-        self.nir_vein_min_area_spin = QtWidgets.QSpinBox()
-        self.nir_vein_min_area_spin.setRange(0, 5000)
-        self.nir_vein_min_area_spin.setSingleStep(10)
-        self.nir_vein_min_area_spin.setValue(int(g.get("nir_vein_min_area", 0)))
-        self.nir_vein_min_area_spin.setToolTip(
-            "Nach Opening: zusammenhängende Bereiche unter dieser Pixelzahl entfernen "
-            "(kleine Reste). 0 = aus. Typisch 50–300 je nach Auflösung."
-        )
-
-        self._nir_pipeline_refresh_widgets = [
-            self.nir_clip_spin,
-            self.nir_grid_spin,
-            self.nir_gauss_spin,
-            self.nir_gauss_std_spin,
-            self.nir_second_gauss_spin,
-            self.nir_second_gauss_std_spin,
-            self.nir_morph_close_spin,
-            self.nir_frangi_sigma_min_spin,
-            self.nir_frangi_sigma_max_spin,
-            self.nir_filter_alpha_spin,
-            self.nir_filter_beta_spin,
-            self.nir_filter_gamma_spin,
-            self.nir_vein_threshold_spin,
-            self.nir_hair_threshold_spin,
-            self.nir_vein_bin_close_spin,
-            self.nir_vein_open_spin,
-            self.nir_vein_min_area_spin,
-        ]
-        _nir_compact_max = 76
-        _nir_compact_max_d = 88
-        for w in self._nir_pipeline_refresh_widgets:
-            w.setMaximumWidth(
-                _nir_compact_max_d
-                if isinstance(w, QtWidgets.QDoubleSpinBox)
-                else _nir_compact_max
-            )
-            w.valueChanged.connect(self._refresh_nir_preview)
-
         # ------------------------------------------------------------------
         # Unified button styling
         # ------------------------------------------------------------------
@@ -478,48 +349,6 @@ class CameraApp(QtWidgets.QWidget):
         top_bar.setObjectName("topBar")
         top_bar.setLayout(button_layout)
         self.record_format_combo.currentTextChanged.connect(self._on_record_format_changed)
-
-        nir_pre_inner = QtWidgets.QWidget(self)
-        nir_pre_grid = QtWidgets.QGridLayout(nir_pre_inner)
-        nir_pre_grid.setHorizontalSpacing(10)
-        nir_pre_grid.setColumnStretch(5, 1)
-        _nir_row = 0
-        _nir_col = 0
-
-        def _nir_pair(*widgets):
-            box = QtWidgets.QWidget()
-            h = QtWidgets.QHBoxLayout(box)
-            h.setContentsMargins(0, 0, 0, 0)
-            h.setSpacing(4)
-            for ww in widgets:
-                h.addWidget(ww)
-            return box
-
-        def _nir_add(lab: str, w: QtWidgets.QWidget):
-            nonlocal _nir_row, _nir_col
-            nir_pre_grid.addWidget(QtWidgets.QLabel(lab), _nir_row, _nir_col)
-            nir_pre_grid.addWidget(w, _nir_row, _nir_col + 1)
-            _nir_col += 2
-            if _nir_col >= 6:
-                _nir_col = 0
-                _nir_row += 1
-
-        _nir_add("CLAHE Clip", self.nir_clip_spin)
-        _nir_add("CLAHE Raster", self.nir_grid_spin)
-        _nir_add("Gauss 1 Kernel", self.nir_gauss_spin)
-        _nir_add("Gauss 1 σ", self.nir_gauss_std_spin)
-        _nir_add("Gauss 2 Kernel", self.nir_second_gauss_spin)
-        _nir_add("Gauss 2 σ", self.nir_second_gauss_std_spin)
-        _nir_add("Morph Close k", self.nir_morph_close_spin)
-        _nir_add("Frangi σ min/max", _nir_pair(self.nir_frangi_sigma_min_spin, self.nir_frangi_sigma_max_spin))
-        _nir_add("Frangi α / β", _nir_pair(self.nir_filter_alpha_spin, self.nir_filter_beta_spin))
-        _nir_add("Frangi γ", self.nir_filter_gamma_spin)
-        _nir_add("Venen-Schl.", self.nir_vein_threshold_spin)
-        _nir_add("Haar-Schl.", self.nir_hair_threshold_spin)
-        _nir_add("Venen-Close k", self.nir_vein_bin_close_spin)
-        _nir_add("Venen-Open k", self.nir_vein_open_spin)
-        _nir_add("Venen min. px", self.nir_vein_min_area_spin)
-        nir_pre_inner.hide()
 
         # Previews: stacked RGB + NIR raw (left); processed NIR full height (right)
         left_preview_col = QtWidgets.QVBoxLayout()
@@ -890,26 +719,9 @@ class CameraApp(QtWidgets.QWidget):
             "bg_diff_threshold": int(self.bg_diff_spin.value()),
             "projector_left_margin_px": 0,
             "projector_screen_index": int(self._projector_screen_index),
-            "nir_clip_limit": int(self.nir_clip_spin.value()),
-            "nir_grid": int(self.nir_grid_spin.value()),
-            "nir_gauss": int(self.nir_gauss_spin.value()),
-            "nir_second_gauss": int(self.nir_second_gauss_spin.value()),
-            "nir_second_gauss_std": float(self.nir_second_gauss_std_spin.value()),
-            "nir_frangi_sigma_min": int(self.nir_frangi_sigma_min_spin.value()),
-            "nir_frangi_sigma_max": int(self.nir_frangi_sigma_max_spin.value()),
-            "nir_filter_alpha": float(self.nir_filter_alpha_spin.value()),
-            "nir_filter_beta": float(self.nir_filter_beta_spin.value()),
-            "nir_filter_gamma": float(self.nir_filter_gamma_spin.value()),
-            "nir_vein_threshold": float(self.nir_vein_threshold_spin.value()),
-            "nir_hair_threshold": float(self.nir_hair_threshold_spin.value()),
-            "nir_vein_bin_close": int(self.nir_vein_bin_close_spin.value()),
-            "nir_vein_open": int(self.nir_vein_open_spin.value()),
-            "nir_vein_min_area": int(self.nir_vein_min_area_spin.value()),
             "nir_runtime_undistort_enabled": bool(self._nir_runtime_undistort_enabled),
             "nir_runtime_camera_matrix": copy.deepcopy(self._nir_runtime_camera_matrix),
             "nir_runtime_dist_coeffs": copy.deepcopy(self._nir_runtime_dist_coeffs),
-            "nir_gauss_std": float(self.nir_gauss_std_spin.value()),
-            "nir_morph_close": int(self.nir_morph_close_spin.value()),
             "show_crop_panel": bool(self._gui_cfg.get("show_crop_panel", False)),
             "window_geometry": [geo.x(), geo.y(), geo.width(), geo.height()],
             "cam1": copy.deepcopy(self._cam_worker_config1),
@@ -1284,9 +1096,6 @@ class CameraApp(QtWidgets.QWidget):
             self, "_projector_startup_banner_active", False
         ):
             self._schedule_processed_nir_preview()
-
-    def _refresh_nir_preview(self):
-        self._nir_controller.refresh_nir_preview()
 
     def _capture_background(self):
         if self._last_frame_rgb is None and self._last_frame_nir is None:
