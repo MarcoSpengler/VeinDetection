@@ -1,27 +1,34 @@
-"""Projector overlay window and helper frame builders.
+"""
+Projector overlay window and helper frame builders.
 
 Contains a fullscreen QWidget used as projector output and utility functions to
 build white-ROI and countdown RGB frames.
 """
-
 from __future__ import annotations
 
 import numpy as np
 import cv2 as cv
 from PyQt5 import QtWidgets, QtGui, QtCore
 
+#TODO: fix docstrings and delete deprecated functions
 
 def _numpy_to_qimage(frame: np.ndarray) -> QtGui.QImage:
-    """Convert a NumPy grayscale/RGB frame to a detached ``QImage``."""
+    """
+    Convert a NumPy grayscale/RGB frame to a detached ``QImage``.
+    """
     a = np.ascontiguousarray(frame)
     h, w = a.shape[:2]
     bpl = w if a.ndim == 2 else w * a.shape[2]
     fmt = QtGui.QImage.Format_Grayscale8 if a.ndim == 2 else QtGui.QImage.Format_RGB888
+
+    # Avoid creating an extra Python bytes object for each frame.
     return QtGui.QImage(a.data, w, h, bpl, fmt).copy()
 
 
 class ProjectorOverlayWindow(QtWidgets.QWidget):
-    """Dedicated top-level projector window for mask/countdown display."""
+    """
+    Dedicated top-level projector window for mask/countdown display.
+    """
 
     def __init__(self) -> None:
         super().__init__(None)
@@ -49,19 +56,26 @@ class ProjectorOverlayWindow(QtWidgets.QWidget):
         self.resize(1280, 720)
 
     def set_left_margin_px(self, px: int) -> None:
-        """Set left margin for projected content.
+        """
+        Set left margin for projected content.
 
         Currently forced to zero; kept for API compatibility.
+
+        :param px: left margin in pixels.
+        :type px: int
         """
         _ = px
         self._layout.setContentsMargins(0, 0, 0, 0)
 
     def set_vein_mask_title(self) -> None:
-        """Set window title for normal vein-mask operation."""
+        """
+        Set window title for normal vein-mask operation.
+        """
         self.setWindowTitle("Projektor: Venen-Maske (NIR, ChArUco-gemappt)")
 
     def show_fullscreen_on_screen(self, screen_index: int) -> None:
-        """Move window to selected screen and show fullscreen.
+        """
+        Move the window to the selected screen and show fullscreen.
 
         :param screen_index: Index in ``QGuiApplication.screens()``.
         :type screen_index: int
@@ -76,13 +90,23 @@ class ProjectorOverlayWindow(QtWidgets.QWidget):
         self.activateWindow()
 
     def set_image_rgb(self, rgb: np.ndarray) -> None:
-        """Display an RGB frame unless ChArUco mode is active."""
+        """
+        Display an RGB frame unless ChArUco mode is active.
+
+        :param rgb: RGB frame.
+        :type rgb: np.ndarray
+        """
         if rgb.size == 0 or self._charuco_active:
             return
         self._label.setPixmap(QtGui.QPixmap.fromImage(_numpy_to_qimage(rgb)))
 
     def enter_charuco_mode(self, rgb: np.ndarray) -> None:
-        """Lock display into ChArUco mode and show calibration frame."""
+        """
+        Lock the display into ChArUco mode and show calibration frame.
+
+        :param rgb: RGB frame.
+        :type rgb: np.ndarray
+        """
         if rgb.size == 0:
             return
         self._charuco_active = True
@@ -91,13 +115,20 @@ class ProjectorOverlayWindow(QtWidgets.QWidget):
         self._label.setPixmap(QtGui.QPixmap.fromImage(_numpy_to_qimage(rgb)))
 
     def leave_charuco_mode(self, left_margin_px: int) -> None:
-        """Leave ChArUco mode and clear current pixmap."""
+        """
+        Leave ChArUco mode and clear the current pixmap.
+        """
         self._charuco_active = False
         self._label.clear()
         self.set_left_margin_px(left_margin_px)
 
     def closeEvent(self, event) -> None:
-        """Notify owner callback before accepting close event."""
+        """
+        Notify owner callback before accepting close event.
+
+        :param event: Closing event.
+        :type event: QtCore.QEvent
+        """
         owner = self._owner
         self._owner = None
         if owner is not None:
@@ -106,7 +137,8 @@ class ProjectorOverlayWindow(QtWidgets.QWidget):
 
 
 def build_white_roi_frame(width: int, height: int, roi_xywh=None) -> np.ndarray:
-    """Build black frame with white ROI rectangle; fallback to full white.
+    """
+    Build black frame with white ROI rectangle; fallback to full white.
 
     :param width: Output width in pixels.
     :param height: Output height in pixels.
@@ -132,7 +164,9 @@ def build_white_roi_frame(width: int, height: int, roi_xywh=None) -> np.ndarray:
 
 
 def build_countdown_frame(width: int, height: int, value: int, warning_text: str) -> np.ndarray:
-    """Build RGB countdown image with warning text for projector initialization."""
+    """
+    Build RGB countdown image with warning text for projector initialization.
+    """
     h = max(1, int(height))
     w = max(1, int(width))
     rgb = np.zeros((h, w, 3), dtype=np.uint8)

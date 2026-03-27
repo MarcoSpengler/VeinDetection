@@ -22,20 +22,9 @@ from nir_pipeline_controller import NirPipelineController
 from projector_controller import ProjectorController
 from settings_dialog import CameraSettingsDialog
 from segmentation_worker import HandSegmentationWorker
+from projector_window import _numpy_to_qimage
 
 #TODO: docstrings für eigene funktionen
-
-def _numpy_to_qimage(frame: np.ndarray) -> QtGui.QImage:
-    """
-    QImage wants bytes + bytes-per-line; numpy only gives a memoryview on some builds.
-    """
-    a = np.ascontiguousarray(frame)
-    h, w = a.shape[:2]
-    bpl = w if a.ndim == 2 else w * a.shape[2]
-    fmt = QtGui.QImage.Format_Grayscale8 if a.ndim == 2 else QtGui.QImage.Format_RGB888
-    # Avoid creating an extra Python bytes object for each frame.
-    return QtGui.QImage(a.data, w, h, bpl, fmt).copy()
-
 
 def _nir_preview_with_mask_overlay(nir_gray: np.ndarray, mask01: np.ndarray) -> np.ndarray:
     """
