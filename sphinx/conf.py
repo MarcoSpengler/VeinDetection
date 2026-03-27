@@ -9,7 +9,7 @@
 project = 'Vein Segmentation'
 copyright = '2026, Eva Pohlen, Marco Spengler'
 author = 'Eva Pohlen, Marco Spengler'
-release = '0.1'
+release = '1.0'
 
 # -- General configuration ---------------------------------------------------
 # https://www.sphinx-doc.org/en/master/usage/configuration.html#general-configuration
@@ -18,13 +18,10 @@ extensions = [
     'sphinx.ext.duration',
     'sphinx.ext.doctest',
     'sphinx.ext.autodoc',
-    'sphinx.ext.napoleon'
 ]
 
 templates_path = ['_templates']
 exclude_patterns = ['_build', 'Thumbs.db', '.DS_Store']
-
-
 
 
 # -- Options for HTML output -------------------------------------------------
@@ -33,7 +30,6 @@ exclude_patterns = ['_build', 'Thumbs.db', '.DS_Store']
 html_static_path = ['_static']
 html_permalinks_icon = '<span>#</span>'
 html_theme = 'sphinxawesome_theme'
-#html_theme = 'python_docs_theme'
 html_logo = "_static/logo.jpg"
 
 # -- Paths to source code-----------------------------------------------------
