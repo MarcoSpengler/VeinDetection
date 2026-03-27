@@ -1,4 +1,5 @@
-"""Load and save the camera GUI configuration from a JSON file.
+"""
+Load and save the camera GUI configuration from a JSON file.
 
 The settings file lives at the project root (next to ``src/``), default name
 ``camera_gui.json``. Values are merged into :data:`DEFAULT_GUI_CONFIG` so new
@@ -21,9 +22,8 @@ _PROJECT_ROOT = Path(__file__).resolve().parent.parent
 #: Path to the JSON file used by :func:`load_gui_config` / :func:`save_gui_config`.
 CONFIG_PATH = _PROJECT_ROOT / "camera_gui.json"
 
-#: Default GUI settings used when the file is missing or keys are omitted.
-#: Nested dicts (e.g. ``cam1``, ``crop1``) are merged recursively; unknown keys
-#: in the file are ignored.
+# TODO: remove deprecated config parameters (e.g Sato)
+
 DEFAULT_GUI_CONFIG = {
     "crop1": {"left": 0, "right": 649, "top": 175, "bottom": 195},
     "crop2": {"left": 475, "right": 194, "top": 649, "bottom": 481},
@@ -80,6 +80,137 @@ DEFAULT_GUI_CONFIG = {
     "nir_runtime_camera_matrix": None,
     "nir_runtime_dist_coeffs": None,
 }
+"""
+Default GUI settings used when the file is missing or keys are omitted.
+Nested dicts (e.g. cam1, crop1) are merged recursively; unknown keys in the file are ignored.
+
+:type DEFAULT_GUI_CONFIG: dict[str, Any]
+
+:keys:
+
+    **General Settings**
+
+    - **crop1** (*dict[str, int]*):
+      Region of interest for first crop with keys ``left``, ``right``, ``top``, ``bottom``.
+
+    - **crop2** (*dict[str, int]*):
+      Region of interest for second crop with keys ``left``, ``right``, ``top``, ``bottom``.
+
+    - **record_format** (*str*):
+      Image recording format (e.g., ``"PNG"``).
+
+    - **hand_overlay** (*bool*):
+      Whether to overlay detected hand in the output.
+
+    - **bg_diff_threshold** (*int*):
+      Threshold used for background subtraction.
+
+    - **projector_left_margin_px** (*int*):
+      Left margin offset for projector in pixels.
+
+    - **projector_screen_index** (*int*):
+      Index of the screen used for projection.
+
+    **NIR Processing**
+
+    - **nir_clip_limit** (*int*):
+      CLAHE clip limit.
+
+    - **nir_grid** (*int*):
+      CLAHE grid size.
+
+    - **nir_gauss** (*int*):
+      Kernel size for initial Gaussian blur (odd integer).
+
+    - **nir_gauss_std** (*float*):
+      Standard deviation for initial Gaussian blur.
+
+    - **nir_second_gauss** (*int*):
+      Kernel size for secondary Gaussian blur (odd integer).
+
+    - **nir_second_gauss_std** (*float*):
+      Standard deviation for secondary Gaussian blur.
+
+    - **nir_frangi_sigma_min** (*int*):
+      Minimum sigma for Frangi filter.
+
+    - **nir_frangi_sigma_max** (*int*):
+      Maximum sigma for Frangi filter.
+
+    - **nir_filter_alpha** (*float*):
+      Alpha parameter for Frangi filter.
+
+    - **nir_filter_beta** (*float*):
+      Beta parameter for Frangi filter.
+
+    - **nir_filter_gamma** (*float*):
+      Gamma parameter for Frangi filter.
+
+    - **nir_vein_threshold** (*float*):
+      Threshold for vein detection.
+
+    - **nir_hair_threshold** (*float*):
+      Threshold for hair detection.
+
+    **Morphological Post-processing**
+
+    - **nir_vein_bin_close** (*int*):
+      Closing kernel size after vein thresholding (``0`` disables).
+
+    - **nir_vein_open** (*int*):
+      Opening kernel size after vein thresholding (``0`` disables).
+
+    - **nir_vein_min_area** (*int*):
+      Minimum blob area in pixels (``0`` disables filtering).
+
+    - **nir_morph_close** (*int*):
+      Kernel size for general morphological closing.
+
+    **GUI**
+
+    - **show_crop_panel** (*bool*):
+      Whether to display crop configuration panel.
+
+    - **window_geometry** (*str | None*):
+      Serialized window geometry.
+
+    **Camera Configuration**
+
+    - **cam1** (*dict[str, Any]*):
+      Camera 1 configuration:
+
+      - ``fps`` (*int*): Frames per second.
+      - ``exp_time`` (*int*): Exposure time in microseconds.
+      - ``gain`` (*list[float, int]*): Gain values.
+      - ``rotate_180`` (*bool*): Rotate image by 180°.
+
+    - **cam2** (*dict[str, Any]*):
+      Camera 2 configuration (same structure as ``cam1``).
+
+    **Calibration**
+
+    - **overlap_homographies** (*dict[str, array-like] | None*):
+      3×3 homography matrices mapping projector to camera coordinates.
+
+    **Runtime NIR Undistortion**
+
+    - **nir_runtime_undistort_enabled** (*bool*):
+      Enable runtime undistortion before projector warp.
+
+    - **nir_runtime_camera_matrix** (*array-like | None*):
+      Camera intrinsic matrix.
+
+    - **nir_runtime_dist_coeffs** (*array-like | None*):
+      Distortion coefficients.
+
+:notes:
+
+    - Pixel-based parameters are in integer units unless specified otherwise.
+    - Gaussian kernel sizes should be odd integers.
+    - Runtime undistortion requires a matching homography key
+    - Optional runtime NIR undistortion before projector warp requires a matching undistorted homography key in
+        `overlap_homographies` (`proj_to_nir_undistorted`), otherwise runtime falls back to normal behavior.
+"""
 
 
 def config_file_path() -> str:
@@ -92,7 +223,14 @@ def config_file_path() -> str:
 
 
 def _merge(base: dict, patch: dict) -> None:
-    """Recursively overlay ``patch`` onto ``base`` for keys that exist in ``base``."""
+    """
+    Recursively overlay ``patch`` onto ``base`` for keys that exist in ``base``.
+
+    :param base: Dictionary of keys to ``patch`` onto.
+    :type base: dict
+    :param patch: Dictionary of keys to overlay onto ``base``.
+    :type patch: dict
+    """
     for k, v in patch.items():
         if k not in base:
             continue
@@ -103,7 +241,8 @@ def _merge(base: dict, patch: dict) -> None:
 
 
 def load_gui_config() -> dict:
-    """Load GUI settings from disk, merged with :data:`DEFAULT_GUI_CONFIG`.
+    """
+    Load GUI settings from disk, merged with :py:data:`DEFAULT_GUI_CONFIG`.
 
     If the file is missing, returns a deep copy of the defaults. If the file
     is invalid JSON or unreadable, prints a short message and still returns
@@ -140,7 +279,8 @@ def load_gui_config() -> dict:
 
 
 def save_gui_config(c: dict) -> bool:
-    """Write the given configuration dict to :data:`CONFIG_PATH` as JSON.
+    """
+    Write the given configuration dict to :py:data:`CONFIG_PATH` as JSON.
 
     :param c: Full or partial settings to persist (typically the in-memory GUI state).
     :type c: dict
