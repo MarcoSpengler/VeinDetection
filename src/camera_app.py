@@ -100,6 +100,7 @@ class CameraApp(QtWidgets.QWidget):
 
         # Window configuration
         self.setWindowTitle("Venenanzeige")
+        self.setObjectName("cameraAppRoot")
         wg = self._gui_cfg.get("window_geometry")
         if isinstance(wg, (list, tuple)) and len(wg) == 4:
             x, y, w, h = (int(wg[i]) for i in range(4))
@@ -134,13 +135,23 @@ class CameraApp(QtWidgets.QWidget):
                 border-radius: 14px;
             }
             QWidget#hintBar {
-                background-color: rgba(255, 255, 255, 0.4);
-                border: 2px solid #eef6ff;
+                background-color: #ffffff;
+                border: 2px solid #e8eef5;
                 border-radius: 12px;
+            }
+            QWidget#hintBar QLabel#hintStatus {
+                background-color: transparent;
+                border: none;
+                color: #1a2a3d;
+                font-size: 15px;
+                font-weight: 500;
+                padding: 10px 14px;
             }
         """
         self.setStyleSheet(
-            "QWidget { background-color: #b8d4f0; }" + _preview_frame_style + self._gui_panel_style
+            "#cameraAppRoot { background-color: #b8d4f0; }"
+            + _preview_frame_style
+            + self._gui_panel_style
         )
 
         self.caption_rgb = QtWidgets.QLabel("Farbbild (Hand)")
@@ -237,22 +248,21 @@ class CameraApp(QtWidgets.QWidget):
         )
 
         self.bg_status_label = QtWidgets.QLabel("")
+        self.bg_status_label.setObjectName("hintStatus")
         self.bg_status_label.setMinimumWidth(320)
         self.bg_status_label.setWordWrap(True)
-        self.bg_status_label.setStyleSheet(
-            "color: #153050; font-size: 13px; padding: 8px 12px;"
-        )
 
-        self.initialize_button = QtWidgets.QPushButton("Ohne Hand einrichten")
+        self.initialize_button = QtWidgets.QPushButton("Kameras initialisieren drücken")
         self.initialize_button.setToolTip(
-            "Zählt auf dem Projektor runter, dann wird ein Referenzbild ohne Hand gespeichert. "
-            "So kann die Software die Hand später erkennen."
+            "Zählt auf dem Projektor runter. Halten Sie den Bereich frei — danach wird ein "
+            "Referenzbild ohne Hand gespeichert, damit die Software die Hand erkennen kann."
         )
 
         self.projector_overlay_button = QtWidgets.QPushButton("Venenprojektion aus")
         self.projector_overlay_button.setCheckable(True)
+        self.projector_overlay_button.setVisible(False)
         self.projector_overlay_button.setToolTip(
-            "Schaltet die Venendarstellung auf dem Projektor ein oder aus."
+            "Projektor: Venendarstellung ausschalten oder wieder einschalten."
         )
 
         self.charuco_registration_button = QtWidgets.QPushButton("Projektion ausrichten")
@@ -445,14 +455,14 @@ class CameraApp(QtWidgets.QWidget):
         # Layout configuration
         # ------------------------------------------------------------------
 
-        # Top bar: Ausrichtung, Einrichtung, Venenprojektion
+        # Top bar: links Initialisierung + Venen-Toggle (wenn bereit), rechts Projektion ausrichten
         button_layout = QtWidgets.QHBoxLayout()
         button_layout.setSpacing(12)
         button_layout.setContentsMargins(14, 12, 14, 12)
-        button_layout.addWidget(self.charuco_registration_button)
         button_layout.addWidget(self.initialize_button)
         button_layout.addWidget(self.projector_overlay_button)
         button_layout.addStretch(1)
+        button_layout.addWidget(self.charuco_registration_button)
         top_bar = QtWidgets.QWidget()
         top_bar.setObjectName("topBar")
         top_bar.setLayout(button_layout)
@@ -710,11 +720,28 @@ class CameraApp(QtWidgets.QWidget):
         QtCore.QTimer.singleShot(900, self._ensure_projector_on_and_sync_flow)
 
     def sync_vein_projection_button_label(self) -> None:
-        """Keep toggle text in sync with projector overlay state (an = ein, aus = aus)."""
+        """Label = nächste Aktion: Projektion an → „aus“ klicken zum Ausschalten, aus → „an“."""
+        if not self.projector_overlay_button.isVisible():
+            return
         if self.projector_overlay_button.isChecked():
-            self.projector_overlay_button.setText("Venenprojektion an")
-        else:
             self.projector_overlay_button.setText("Venenprojektion aus")
+        else:
+            self.projector_overlay_button.setText("Venenprojektion an")
+
+    def _update_vein_projection_button_visibility(self) -> None:
+        """Toggle nur, wenn Registrierung + Referenzbild + Live laufen (nicht während Init)."""
+        ready = (
+            self._has_overlap_registration()
+            and self._bg_rgb is not None
+            and self._live_on
+            and not self._initialization_in_progress
+        )
+        was_visible = self.projector_overlay_button.isVisible()
+        self.projector_overlay_button.setVisible(ready)
+        if ready and not was_visible:
+            # Beim ersten Einblenden: Venenprojektion standardmäßig an
+            self.projector_overlay_button.setChecked(True)
+        self.sync_vein_projection_button_label()
 
     def _hide_internal_tuning_widgets(self) -> None:
         """Keep JSON-driven controls in memory for pipeline/save; no visible UI for them."""
@@ -753,7 +780,7 @@ class CameraApp(QtWidgets.QWidget):
                 w,
                 h,
                 "EINRICHTUNG",
-                "Hand weg, dann am PC: Ohne Hand einrichten",
+                "Bereich freihalten - Kameras initialisieren druecken",
             )
         else:
             self._projector_startup_banner_active = False
@@ -766,15 +793,16 @@ class CameraApp(QtWidgets.QWidget):
         self.initialize_button.setVisible(has_reg)
         if has_reg:
             if self._bg_rgb is None:
-                self.initialize_button.setText("Ohne Hand einrichten")
+                self.initialize_button.setText("Kameras initialisieren drücken")
             else:
-                self.initialize_button.setText("Ohne Hand neu einrichten")
+                self.initialize_button.setText("Kameras erneut initialisieren drücken")
         if self._initialization_in_progress:
             self._projector_startup_banner_active = False
         else:
             need_banner = (not has_reg) or (has_reg and self._bg_rgb is None)
             self._projector_startup_banner_active = need_banner
         self._refresh_bg_status()
+        self._update_vein_projection_button_visibility()
 
     def _ensure_projector_on_and_sync_flow(self) -> None:
         self._update_main_flow_ui()
@@ -1009,6 +1037,7 @@ class CameraApp(QtWidgets.QWidget):
         QtCore.QTimer.singleShot(_CAM2_START_LIVE_DELAY_MS, self.cam_thread2.start_live)
 
         self._live_on = True
+        self._update_vein_projection_button_visibility()
 
     def stop_stream(self):
         """Stop live streaming on both cameras."""
@@ -1016,6 +1045,7 @@ class CameraApp(QtWidgets.QWidget):
         self.cam_thread2.stop_live()
 
         self._live_on = False
+        self._update_vein_projection_button_visibility()
 
     # ------------------------------------------------------------------
     # Image display
@@ -1381,7 +1411,7 @@ class CameraApp(QtWidgets.QWidget):
             return
         if self._bg_rgb is None:
             self.bg_status_label.setText(
-                "Zum Start: Hand aus dem Bild nehmen und „Ohne Hand einrichten“ wählen "
+                "Zum Start: Bereich freihalten und „Kameras initialisieren drücken“ wählen "
                 "(Zähler erscheint auf dem Projektor)."
             )
             self.hint_bar.setVisible(True)

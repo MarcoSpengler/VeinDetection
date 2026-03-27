@@ -310,7 +310,10 @@ def compute_overlap_calibration(
     cc_r, ci_r = _detect_charuco(rgb_g, board, dictionary)
     cc_n, ci_n = _detect_charuco(nir_g, board, dictionary)
     if cc_r is None or cc_n is None:
-        raise RuntimeError("ChArUco in Kamera-Frames nicht gefunden (zu wenige Marker).")
+        raise RuntimeError(
+            "Kalibrierung nicht möglich. Bitte sicherstellen, dass sich das Kalibrierobjekt "
+            "vollständig im Bild befindet."
+        )
 
     ids_r = {int(ci_r[i, 0]) for i in range(len(ci_r))}
     ids_n = {int(ci_n[i, 0]) for i in range(len(ci_n))}
@@ -318,8 +321,8 @@ def compute_overlap_calibration(
     mutual = sorted(ids_r & ids_n & ids_p)
     if len(mutual) < 6:
         raise RuntimeError(
-            f"Zu wenige gemeinsame ChArUco-Punkte ({len(mutual)}). "
-            "Beleuchtung/Blende prüfen oder Muster größer projizieren."
+            "Kalibrierung nicht möglich. Bitte sicherstellen, dass sich das Kalibrierobjekt "
+            "vollständig im Bild befindet."
         )
 
     pts_p = np.stack([proj_map[i] for i in mutual], axis=0)
