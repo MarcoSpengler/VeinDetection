@@ -23,6 +23,9 @@ from projector_controller import ProjectorController
 from segmentation_worker import HandSegmentationWorker
 from projector_window import _numpy_to_qimage, build_projector_banner_frame
 
+# Stagger second camera live start after the first (USB bandwidth / IDS SDK stability on Windows).
+_CAM2_START_LIVE_DELAY_MS = 1000
+
 #TODO: docstrings für eigene funktionen
 
 def _nir_preview_with_mask_overlay(nir_gray: np.ndarray, mask01: np.ndarray) -> np.ndarray:
@@ -901,11 +904,11 @@ class CameraApp(QtWidgets.QWidget):
         """
         Start live streaming on both cameras.
 
-        Camera 2 is started with a short delay to reduce initialization
+        Camera 2 is started after ``_CAM2_START_LIVE_DELAY_MS`` ms to reduce initialization
         conflicts or hardware load peaks.
         """
         self.cam_thread1.start_live()
-        QtCore.QTimer.singleShot(300, self.cam_thread2.start_live)
+        QtCore.QTimer.singleShot(_CAM2_START_LIVE_DELAY_MS, self.cam_thread2.start_live)
 
         self._live_on = True
 
