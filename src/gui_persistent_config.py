@@ -21,6 +21,8 @@ _PROJECT_ROOT = Path(__file__).resolve().parent.parent
 
 #: Path to the JSON file used by :func:`load_gui_config` / :func:`save_gui_config`.
 CONFIG_PATH = _PROJECT_ROOT / "camera_gui.json"
+#: Common typo / legacy name — used only if :data:`CONFIG_PATH` is missing.
+CONFIG_PATH_TYPO = _PROJECT_ROOT / "camera_guy.json"
 
 # TODO: remove deprecated config parameters (e.g Sato)
 
@@ -226,6 +228,9 @@ def _merge(base: dict, patch: dict) -> None:
     """
     Recursively overlay ``patch`` onto ``base`` for keys that exist in ``base``.
 
+    JSON ``null`` is skipped so defaults are not replaced with Python ``None`` (which
+    would crash consumers expecting e.g. ``int`` or ``.items()`` on crops).
+
     :param base: Dictionary of keys to ``patch`` onto.
     :type base: dict
     :param patch: Dictionary of keys to overlay onto ``base``.
@@ -234,10 +239,79 @@ def _merge(base: dict, patch: dict) -> None:
     for k, v in patch.items():
         if k not in base:
             continue
+        if v is None:
+            continue
         if isinstance(base[k], dict) and isinstance(v, dict):
             _merge(base[k], v)
+        elif isinstance(base[k], dict) and not isinstance(v, dict):
+            continue
         else:
             base[k] = v
+
+
+def _sanitize_gui_config(c: dict) -> None:
+    """
+    Ensure merged config matches expected shapes so :class:`camera_app.CameraApp`
+    cannot crash on ``int(...)``, ``.items()``, or deep copies of camera blocks.
+
+    Mutates ``c`` in place.
+    """
+    d = DEFAULT_GUI_CONFIG
+    for name in ("crop1", "crop2"):
+        sub = c.get(name)
+        if not isinstance(sub, dict):
+            c[name] = deepcopy(d[name])
+            continue
+        for side in ("left", "right", "top", "bottom"):
+            raw = sub.get(side, d[name][side])
+            try:
+                sub[side] = int(raw)
+            except (TypeError, ValueError):
+                sub[side] = int(d[name][side])
+    for name in ("cam1", "cam2"):
+        sub = c.get(name)
+        if not isinstance(sub, dict):
+            c[name] = deepcopy(d[name])
+            continue
+        for ck, dv in d[name].items():
+            if ck not in sub or sub[ck] is None:
+                sub[ck] = deepcopy(dv) if isinstance(dv, (dict, list)) else dv
+    ov = c.get("overlap_homographies")
+    if ov is not None and not isinstance(ov, dict):
+        c["overlap_homographies"] = None
+
+    rf = c.get("record_format")
+    if not isinstance(rf, str) or not rf.strip():
+        c["record_format"] = d["record_format"]
+    else:
+        c["record_format"] = rf.strip()
+
+    for k, dv in d.items():
+        if k in ("crop1", "crop2", "cam1", "cam2", "overlap_homographies", "record_format"):
+            continue
+        if type(dv) is int:
+            try:
+                c[k] = int(c.get(k, dv))
+            except (TypeError, ValueError):
+                c[k] = dv
+        elif type(dv) is float:
+            try:
+                c[k] = float(c.get(k, dv))
+            except (TypeError, ValueError):
+                c[k] = dv
+        elif type(dv) is bool:
+            c[k] = bool(c.get(k, dv))
+
+
+def _config_file_to_read() -> Path | None:
+    """
+    Prefer ``camera_gui.json``; if missing, allow ``camera_guy.json`` (common typo).
+    """
+    if CONFIG_PATH.is_file():
+        return CONFIG_PATH
+    if CONFIG_PATH_TYPO.is_file():
+        return CONFIG_PATH_TYPO
+    return None
 
 
 def load_gui_config() -> dict:
@@ -255,10 +329,11 @@ def load_gui_config() -> dict:
     :rtype: dict
     """
     c = deepcopy(DEFAULT_GUI_CONFIG)
-    if not CONFIG_PATH.is_file():
+    path = _config_file_to_read()
+    if path is None:
         return c
     try:
-        with open(CONFIG_PATH, encoding="utf-8") as f:
+        with open(path, encoding="utf-8") as f:
             data = json.load(f)
         if isinstance(data, dict):
             _merge(c, data)
@@ -273,8 +348,13 @@ def load_gui_config() -> dict:
                         "fms": 3,
                         "ms": 4,
                     }.get(legacy, 0)
+        _sanitize_gui_config(c)
     except (json.JSONDecodeError, OSError) as e:
-        print(f"[GUI config] load failed: {e}")
+        print(f"[GUI config] load failed ({path}): {e}")
+        return deepcopy(DEFAULT_GUI_CONFIG)
+    except Exception as e:
+        print(f"[GUI config] invalid or incomplete settings ({path}): {e}")
+        return deepcopy(DEFAULT_GUI_CONFIG)
     return c
 
 

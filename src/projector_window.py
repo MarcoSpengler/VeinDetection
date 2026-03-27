@@ -52,6 +52,15 @@ class ProjectorOverlayWindow(QtWidgets.QWidget):
         self.setLayout(self._layout)
         self.resize(1280, 720)
 
+    def resizeEvent(self, event) -> None:
+        """
+        When the owner is in startup-banner mode, rebuild the banner to match the new size.
+        """
+        super().resizeEvent(event)
+        owner = self._owner
+        if owner is not None and getattr(owner, "_projector_startup_banner_active", False):
+            owner._refresh_projector_startup_banner()
+
     def set_left_margin_px(self, px: int) -> None:
         """
         Set left margin for projected content.
@@ -163,29 +172,122 @@ def build_white_roi_frame(width: int, height: int, roi_xywh=None) -> np.ndarray:
 def build_countdown_frame(width: int, height: int, value: int, warning_text: str) -> np.ndarray:
     """
     Build RGB countdown image with warning text for projector initialization.
+
+    Warning line is scaled to fit the frame, centered horizontally, and placed
+    in the upper third. The digit uses the existing large centered style.
+    Use ASCII-only text: OpenCV Hershey fonts do not render Unicode (e.g. em dash)
+    reliably and may show ``?`` placeholders.
     """
     h = max(1, int(height))
     w = max(1, int(width))
     rgb = np.zeros((h, w, 3), dtype=np.uint8)
     count = str(max(0, int(value)))
+    font_warn = cv.FONT_HERSHEY_SIMPLEX
+    font_num = cv.FONT_HERSHEY_DUPLEX
+    margin = max(24, min(w, h) // 40)
+    max_tw = w - 2 * margin
+    thick_w = max(2, min(w, h) // 350)
+
+    scale_warn = min(w, h) / 160.0
+    for _ in range(40):
+        tw, th = cv.getTextSize(warning_text, font_warn, scale_warn, thick_w)[0]
+        if tw <= max_tw:
+            break
+        scale_warn *= 0.88
+    else:
+        scale_warn = max(0.6, scale_warn)
+    tw, th = cv.getTextSize(warning_text, font_warn, scale_warn, thick_w)[0]
+    x_warn = (w - tw) // 2
+    # Baseline so the line sits in the upper third, horizontally centered
+    y_warn = max(th + margin, h // 4 + th // 2)
+
     cv.putText(
         rgb,
         warning_text,
-        (max(20, w // 12), max(60, h // 5)),
-        cv.FONT_HERSHEY_SIMPLEX,
-        max(0.8, min(w, h) / 900.0),
+        (x_warn, y_warn),
+        font_warn,
+        scale_warn,
         (255, 255, 255),
-        2,
+        thick_w,
         cv.LINE_AA,
     )
+
+    scale_num = max(2.0, min(w, h) / 220.0)
+    thick_n = 5
+    (nw, nh), nbl = cv.getTextSize(count, font_num, scale_num, thick_n)
+    x_num = (w - nw) // 2
+    y_num = h // 2 + nh // 2
+
     cv.putText(
         rgb,
         count,
-        (w // 2 - 40, h // 2 + 40),
-        cv.FONT_HERSHEY_DUPLEX,
-        max(2.0, min(w, h) / 220.0),
+        (x_num, y_num),
+        font_num,
+        scale_num,
         (255, 255, 255),
-        5,
+        thick_n,
         cv.LINE_AA,
     )
+    return rgb
+
+
+def build_projector_banner_frame(
+    width: int,
+    height: int,
+    primary: str,
+    secondary: str | None = None,
+) -> np.ndarray:
+    """
+    Full-window black frame with large centered white text for startup / operator prompts.
+    """
+    h = max(1, int(height))
+    w = max(1, int(width))
+    rgb = np.zeros((h, w, 3), dtype=np.uint8)
+    font = cv.FONT_HERSHEY_SIMPLEX
+    margin = max(24, min(w, h) // 40)
+    max_tw = w - 2 * margin
+
+    def best_scale(text: str, thick: int) -> float:
+        lo, hi = 0.4, min(w, h) / 28.0
+        best = lo
+        for _ in range(28):
+            mid = (lo + hi) / 2.0
+            tw, _ = cv.getTextSize(text, font, mid, thick)[0]
+            if tw <= max_tw:
+                best = mid
+                lo = mid
+            else:
+                hi = mid
+        return best
+
+    thick_p = max(2, min(w, h) // 400)
+    scale_p = best_scale(primary, thick_p)
+    (tw, th), bl = cv.getTextSize(primary, font, scale_p, thick_p)
+
+    if secondary:
+        thick_s = max(1, min(w, h) // 500)
+        scale_s = min(best_scale(secondary, thick_s), scale_p * 0.55)
+        (tw2, th2), bl2 = cv.getTextSize(secondary, font, scale_s, thick_s)
+        gap = max(16, h // 28)
+        total = th + bl + gap + th2 + bl2
+        y_base1 = h // 2 - total // 2 + th
+    else:
+        tw2 = th2 = bl2 = 0
+        y_base1 = h // 2 + th // 2
+
+    x0 = (w - tw) // 2
+    cv.putText(rgb, primary, (x0, y_base1), font, scale_p, (255, 255, 255), thick_p, cv.LINE_AA)
+    if secondary:
+        x1 = (w - tw2) // 2
+        y_base2 = y_base1 + bl + gap + th2
+        cv.putText(
+            rgb,
+            secondary,
+            (x1, y_base2),
+            font,
+            scale_s,
+            (220, 220, 220),
+            thick_s,
+            cv.LINE_AA,
+        )
     return rgb

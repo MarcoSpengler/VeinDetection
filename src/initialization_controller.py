@@ -70,6 +70,6 @@ class InitializationController:
             self.app._projector_window.width(),
             self.app._projector_window.height(),
             value,
-            "WARNING: Keep area clear",
+            "Bereich freihalten, siehe Anwendung",
         )
         self.app._projector_window.set_image_rgb(rgb)

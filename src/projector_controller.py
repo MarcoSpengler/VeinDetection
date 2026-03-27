@@ -35,7 +35,11 @@ class ProjectorController:
         if rgb.size == 0:
             return
 
-        if self.app.projector_overlay_button.isChecked() and self.app._projector_window is not None:
+        if (
+            self.app.projector_overlay_button.isChecked()
+            and self.app._projector_window is not None
+            and not getattr(self.app, "_projector_startup_banner_active", False)
+        ):
             self.app._projector_window.set_image_rgb(rgb)
 
     def on_projector_toggled(self, checked: bool) -> None:
@@ -56,7 +60,11 @@ class ProjectorController:
             )
             self.app._projector_display_rgb = None
             self.app._projector_next_rgb = None
-            self.ensure_projector_cycle_running()
+            if getattr(self.app, "_projector_startup_banner_active", False):
+                self.app._projector_cycle_timer.stop()
+                self.app._refresh_projector_startup_banner()
+            else:
+                self.ensure_projector_cycle_running()
         else:
             self.app._projector_cycle_timer.stop()
             if self.app._projector_window is not None:
@@ -66,8 +74,12 @@ class ProjectorController:
         """
         Start a white phase if projector is active and no background capture is pending.
         """
-        if (self.app.projector_overlay_button.isChecked() and self.app._projector_window is not None and not
-                self.app._bg_capture_pending):
+        if (
+            self.app.projector_overlay_button.isChecked()
+            and self.app._projector_window is not None
+            and not self.app._bg_capture_pending
+            and not getattr(self.app, "_projector_startup_banner_active", False)
+        ):
             self.start_projector_white_phase()
 
     def start_projector_white_phase(self) -> None:
@@ -188,6 +200,8 @@ class ProjectorController:
         """
         if not self.app.projector_overlay_button.isChecked() or self.app._projector_window is None:
             return
+        if getattr(self.app, "_projector_startup_banner_active", False):
+            return
 
         ov = self.app._overlap_homographies
         roi = ov.get("proj_roi_xywh") if isinstance(ov, dict) else None
@@ -225,6 +239,8 @@ class ProjectorController:
         """
 
         if not self.app.projector_overlay_button.isChecked() or self.app._projector_window is None:
+            return
+        if getattr(self.app, "_projector_startup_banner_active", False):
             return
 
         proj_rgb = self.app._project_vein_mask_to_projector_rgb(vein_mask)

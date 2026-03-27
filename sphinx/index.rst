@@ -33,7 +33,6 @@ Code Documentation
    nir_pipeline_controller
    projector_controller
    projector_window
-   settings_dialog
    gui_persistent_config
    camera_app
 
