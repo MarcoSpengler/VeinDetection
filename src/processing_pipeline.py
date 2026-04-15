@@ -20,7 +20,7 @@ import skimage.filters as skfilters
 
 def process_images(nir: np.ndarray, mask: np.ndarray, min_sigma: int = 4, max_sigma: int = 4, frangi_alpha: float = 1,
                    frangi_beta: float = 1, frangi_gamma: float = 1, vein_threshold: float = 0.015,
-                   hair_threshold: float = 0.2, hair_mask_dilate_iters: int = 1, hair_mask_kernel_size: int = 3,
+                   hair_threshold: float = 0.08, hair_mask_dilate_iters: int = 1, hair_mask_kernel_size: int = 3,
                    clahe_clip_limit: int = 10, clahe_grid_size: int = 4, first_gauss_kernel_size: int = 13,
                    first_gauss_std: float = 5, second_gauss_kernel_size: int = 5, second_gauss_std: int = 5,
                    morph_close_kernel_size: int = 5, vein_bin_close_size: int = 0,
@@ -118,8 +118,8 @@ def process_images(nir: np.ndarray, mask: np.ndarray, min_sigma: int = 4, max_si
                                                  hair_threshold)
 
 
-    cv2.imwrite('../save_dir/marco_pipeline_outputs/9_preprocessed_image.png', preprocessed_nir)
-    cv2.imwrite('../save_dir/marco_pipeline_outputs/3_hair_mask.png', mask_to_image(hair_mask))
+    cv2.imwrite('../save_dir/eva_pipeline_outputs/9_preprocessed_image.png', preprocessed_nir)
+    cv2.imwrite('../save_dir/eva_pipeline_outputs/3_hair_mask.png', mask_to_image(hair_mask))
 
     lo = max(1, int(min_sigma))
     hi = max(lo, int(max_sigma))
@@ -127,7 +127,7 @@ def process_images(nir: np.ndarray, mask: np.ndarray, min_sigma: int = 4, max_si
     vein_mask = skfilters.frangi(preprocessed_nir, sigmas=sigmas, alpha=frangi_alpha,
                                  beta=frangi_beta, gamma=frangi_gamma)
 
-    cv2.imwrite('../save_dir/marco_pipeline_outputs/10_frangi_output.png', mask_to_image(vein_mask))
+    cv2.imwrite('../save_dir/eva_pipeline_outputs/10_frangi_output.png', mask_to_image(vein_mask))
 
     vein_mask = apply_gauss(vein_mask, 11, 5)
     vein_u8 = (vein_mask > vein_threshold).astype(np.uint8)
@@ -206,7 +206,7 @@ def preprocess_nir(nir: np.ndarray, segmentation_mask: np.ndarray, clahe_clip_li
     # drop all values outside of ROI (segmentation_mask)
     cropped_nir = apply_mask(nir, segmentation_mask)
 
-    cv2.imwrite('../save_dir/marco_pipeline_outputs/2_cropped_image.png', cropped_nir)
+    cv2.imwrite('../save_dir/eva_pipeline_outputs/2_cropped_image.png', cropped_nir)
 
     # raw image fed into a meijering filter yields a mask that marks dark hair, but not veins, which can be used
     # to reduce hair-induced noise
@@ -216,15 +216,15 @@ def preprocess_nir(nir: np.ndarray, segmentation_mask: np.ndarray, clahe_clip_li
     # inpainting hair (apply hair mask and refill deleted pixels), clahe (contrast increase), gaussian blur
     processed_nir = cropped_nir
     processed_nir = apply_morph_close(processed_nir, morph_close_kernel_size)
-    cv2.imwrite('../save_dir/marco_pipeline_outputs/4_morph_close.png', processed_nir)
+    cv2.imwrite('../save_dir/eva_pipeline_outputs/4_morph_close.png', processed_nir)
     processed_nir = apply_gauss(processed_nir, first_gauss_kernel_size, first_gauss_std)
-    cv2.imwrite('../save_dir/marco_pipeline_outputs/5_gauss1.png', processed_nir)
+    cv2.imwrite('../save_dir/eva_pipeline_outputs/5_gauss1.png', processed_nir)
     processed_nir = apply_2dfilter(processed_nir)
-    cv2.imwrite('../save_dir/marco_pipeline_outputs/6_sharpening.png', processed_nir)
+    cv2.imwrite('../save_dir/eva_pipeline_outputs/6_sharpening.png', processed_nir)
     processed_nir = inpaint_hair(processed_nir, hair_mask)
-    cv2.imwrite('../save_dir/marco_pipeline_outputs/7_inpaint_hair.png', processed_nir)
+    cv2.imwrite('../save_dir/eva_pipeline_outputs/7_inpaint_hair.png', processed_nir)
     processed_nir = apply_clahe(processed_nir, clahe_clip_limit, clahe_grid_size)
-    cv2.imwrite('../save_dir/marco_pipeline_outputs/8_clahe.png', processed_nir)
+    cv2.imwrite('../save_dir/eva_pipeline_outputs/8_clahe.png', processed_nir)
     processed_nir = apply_gauss(processed_nir, second_gauss_kernel_size, second_gauss_std)
 
     return np.ascontiguousarray(processed_nir), np.ascontiguousarray(hair_mask)
@@ -438,14 +438,14 @@ def mask_to_image(mask: np.ndarray) -> np.ndarray:
 
 
 if __name__ == '__main__':
-    image = np.ascontiguousarray(cv2.imread('../save_dir/cam2/marco_nir.png', cv2.IMREAD_GRAYSCALE))
-    background = np.ascontiguousarray(cv2.imread('../save_dir/background/marco_background.png'))
-    rgp_image = np.ascontiguousarray(cv2.imread('../save_dir/cam1/marco_rgb.png'))
+    image = np.ascontiguousarray(cv2.imread('../save_dir/cam2/eva_nir.png', cv2.IMREAD_GRAYSCALE))
+    background = np.ascontiguousarray(cv2.imread('../save_dir/background/eva_background.png'))
+    rgp_image = np.ascontiguousarray(cv2.imread('../save_dir/cam1/eva_rgb.png'))
     segmentation_mask = segment_hand_from_background(np.ascontiguousarray(rgp_image), np.ascontiguousarray(background), 12)
     segmentation_mask = np.ascontiguousarray(segmentation_mask.mask)
     image = process_images(image, segmentation_mask)
     image = mask_to_image(image)
 
-    cv2.imwrite('../save_dir/marco_pipeline_outputs/11_vein_mask.png', image)
-    cv2.imwrite('../save_dir/marco_pipeline_outputs/1_segmentation_mask.png', segmentation_mask)
+    cv2.imwrite('../save_dir/eva_pipeline_outputs/11_vein_mask.png', image)
+    cv2.imwrite('../save_dir/eva_pipeline_outputs/1_segmentation_mask.png', segmentation_mask)
 
