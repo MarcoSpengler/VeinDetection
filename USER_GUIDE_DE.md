@@ -39,7 +39,7 @@ Das System nutzt den Projektor (Beamer) als Lichtquelle für die RGB-Kamera und 
 Infrarotkamera. Stellen Sie sicher, das beide Geräte eingeschaltet sind.
 Infrarotlicht ist für das menschliche Auge nicht sichtbar. Um festzustellen, ob die Infrarotlampe funktioniert können
 Sie das Infrarotbild in der Vorschau überprüfen. Die Lampe erwärmt sich im Laufe des Betriebs leicht, diese 
-Temperaturerhöhung können sie ebenfalls nutzen, um ihre Funktion zu bestätigen. Des Weiteren sind viele RGB Kameras
+Temperaturerhöhung können sie ebenfalls nutzen, um ihre Funktion zu bestätigen. Des Weiteren sind viele RGB-Kameras
 sensitiv im Infrarotbereich, so können Sie zum Beispiel mithilfe Ihrer Handykamera das Infrarotlicht für Ihre Augen 
 sichtbar machen.
 
@@ -59,24 +59,6 @@ zusammenhängenden Strukturen sucht. Dementsprechend ist insbesondere im Bereich
 ---
 
 ## 3. Hardware Informationen
-
-### 3.1 Lieferumfang:
-
-| Komponente                    | Beschreibung                                                                                           |
-|-------------------------------|--------------------------------------------------------------------------------------------------------|
-| **RGB-Kamera**                | Liefert Bilder im Bereich des Sichtbaren Lichts als Rot-, Grün-, und Blauwerte (RGB)                   |
-| **Infrarotkamera**            | Liefert Bilder im Nahinfrarotbereich (NIR)                                                             |
-| **Beamer**                    | Projiziert die erkannten Venen auf die Hand / den Unterarm                                             |
-| **Infrarotlampe**             | Beleuchtet die Zielregion im Infrarotbereich (nicht für den Menschen sichtbar)                         |
-| **Halterung Modell "Wålter"** | Grün, Plastik, mit dazugehörigen Schrauben; zur Montur der Kameras, des Beamers, und der Infrarotlampe |
-| **Metallrahmen**              | Zur Montur der Halterung                                                                               |
-
-### 3.2 Erforderliche Hardware:
-
-| Komponente                             | Beschreibung                                                                                                    |
-|----------------------------------------|-----------------------------------------------------------------------------------------------------------------|
-| **Rechner mit Windows Betriebssystem** | Die mitgelieferte Software unterstützt nur Windows Betriebssysteme und funktioniert nicht auf anderen Computern |
-| **2 USB 3.0-Anschlüsse**               | Die Kameras benötigen stabile und schnelle USB Verbindungen, idealerweise USB 3.0 (blaue USB-Anschlüsse)        |
 
 ### Für Hardware Setup, Installation und Start der Software siehe Installationsanleitung.
 
@@ -204,7 +186,7 @@ Folgen Sie den Anweisungen auf dem Projektor.
    die **Venenmaske** für die Projektion aus Bildern der Infrarotkamera. Dafür wird zyklisch kurz ganzflächig weiß
    projiziert. Die Venenprojektion wird dann berechnet und nach dem nächsten Weißflash angezeigt. Da die Berechnung
    nicht augenblicklich erfolgen kann, bitten Sie ihren Patienten darum, stillzuhalten, um die besten Ergebnisse zu
-   erziehlen.
+   erzielen.
 
 7. **Neu einrichten, wenn nötig**
    Sollten sie den Aufbau oder den Objektivzoom oder die Unterlage geändert haben, ist eine erneute Ausrichtung der
