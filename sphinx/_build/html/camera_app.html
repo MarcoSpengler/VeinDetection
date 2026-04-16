@@ -1,0 +1,869 @@
+<!DOCTYPE html>
+
+<html :class="{ 'dark' : darkMode === true }" data-content_root="./" lang="en" x-data="{ darkMode: $persist(window.matchMedia('(prefers-color-scheme: dark)').matches), activeSection: ''}">
+<head>
+<script>
+    (function () {
+      // Set initial color scheme
+      if ((localStorage.getItem("_x_darkMode") === "true") || (window.matchMedia("(prefers-color-scheme: dark)").matches)) {
+        document.documentElement.classList.add("dark");
+      }
+
+      // Watch for media preference changes
+      window.matchMedia("(prefers-color-scheme: dark)").addEventListener("change", (event) => {
+        localStorage.setItem("_x_darkMode", event.matches);
+        document.documentElement.classList.toggle("dark", event.matches);
+      });
+    })();
+  </script>
+<meta content="width=device-width, initial-scale=1.0" name="viewport"/>
+<meta charset="utf-8"/>
+<meta content="#ffffff" media="(prefers-color-scheme: light)" name="theme-color"/>
+<meta content="#030711" media="(prefers-color-scheme: dark)" name="theme-color"/>
+<meta content="width=device-width, initial-scale=1" name="viewport"/>
+<title>Camera App | ConceptHacK: Vein Segmentation</title>
+<meta content="Camera App | ConceptHacK: Vein Segmentation" property="og:title"/>
+<meta content="Camera App | ConceptHacK: Vein Segmentation" name="twitter:title"/>
+<link href="_static/pygments.css?v=e72c8e07" rel="stylesheet" type="text/css"/>
+<link href="_static/theme.css?v=979577e3" rel="stylesheet" type="text/css"/>
+<link href="_static/mermaid-sphinxawesome.css?v=7d74ee63" rel="stylesheet" type="text/css"/>
+<link href="search.html" rel="search" title="Search"/>
+<link href="genindex.html" rel="index" title="Index"/>
+<link href="projector_overlap_calibration_test.html" rel="next" title="Projector Overlap Calibration Test"/>
+<link href="gui_persistent_config.html" rel="prev" title="GUI persistent configuration"/>
+</head>
+<body :class="{ 'overflow-hidden': showSidebar }" class="min-h-screen font-sans antialiased bg-background text-foreground" x-data="{ showSidebar: false, showScrollTop: false }">
+<div @click.self="showSidebar = false" class="fixed inset-0 z-50 overflow-hidden bg-background/80 backdrop-blur-sm md:hidden" x-cloak="" x-show="showSidebar"></div><div class="relative flex flex-col min-h-screen" id="page"><a class="absolute top-0 left-0 z-[100] block bg-background p-4 text-xl transition -translate-x-full opacity-0 focus:translate-x-0 focus:opacity-100" href="#content">
+      Skip to content
+    </a><header class="sticky top-0 z-40 w-full border-b shadow-xs border-border bg-background/90 backdrop-blur"><div class="container flex items-center h-14">
+<div class="hidden mr-4 md:flex">
+<a class="flex items-center mr-6" href="index.html">
+<img alt="Logo" class="mr-2 dark:invert" height="24" src="_static/logo.jpg" width="24"/><span class="hidden font-bold sm:inline-block text-clip whitespace-nowrap">ConceptHacK: Vein Segmentation</span>
+</a></div><button @click="showSidebar = true" class="inline-flex items-center justify-center h-10 px-0 py-2 mr-2 text-base font-medium transition-colors rounded-md hover:text-accent-foreground hover:bg-transparent md:hidden" type="button">
+<svg aria-hidden="true" fill="currentColor" height="24" viewbox="0 96 960 960" width="24" xmlns="http://www.w3.org/2000/svg">
+<path d="M152.587 825.087q-19.152 0-32.326-13.174t-13.174-32.326q0-19.152 13.174-32.326t32.326-13.174h440q19.152 0 32.326 13.174t13.174 32.326q0 19.152-13.174 32.326t-32.326 13.174h-440Zm0-203.587q-19.152 0-32.326-13.174T107.087 576q0-19.152 13.174-32.326t32.326-13.174h320q19.152 0 32.326 13.174T518.087 576q0 19.152-13.174 32.326T472.587 621.5h-320Zm0-203.587q-19.152 0-32.326-13.174t-13.174-32.326q0-19.152 13.174-32.326t32.326-13.174h440q19.152 0 32.326 13.174t13.174 32.326q0 19.152-13.174 32.326t-32.326 13.174h-440ZM708.913 576l112.174 112.174q12.674 12.674 12.674 31.826t-12.674 31.826Q808.413 764.5 789.261 764.5t-31.826-12.674l-144-144Q600 594.391 600 576t13.435-31.826l144-144q12.674-12.674 31.826-12.674t31.826 12.674q12.674 12.674 12.674 31.826t-12.674 31.826L708.913 576Z"></path>
+</svg>
+<span class="sr-only">Toggle navigation menu</span>
+</button>
+<div class="flex items-center justify-between flex-1 gap-2 sm:gap-4 md:justify-end">
+<div class="flex-1 w-full md:w-auto md:flex-none"><form @keydown.k.window.meta="$refs.search.focus()" action="search.html" class="relative flex items-center group" id="searchbox" method="get">
+<input aria-label="Search the docs" class="inline-flex items-center font-medium transition-colors bg-transparent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 ring-offset-background border border-input hover:bg-accent focus:bg-accent hover:text-accent-foreground focus:text-accent-foreground hover:placeholder-accent-foreground py-2 px-4 relative h-9 w-full justify-start rounded-[0.5rem] text-sm text-muted-foreground sm:pr-12 md:w-40 lg:w-64" id="search-input" name="q" placeholder="Search ..." type="search" x-ref="search"/>
+<kbd class="pointer-events-none absolute right-1.5 top-2 hidden h-5 select-none text-muted-foreground items-center gap-1 rounded border border-border bg-muted px-1.5 font-mono text-[10px] font-medium opacity-100 sm:flex group-hover:bg-accent group-hover:text-accent-foreground">
+<span class="text-xs">⌘</span>
+    K
+  </kbd>
+</form>
+</div>
+<nav class="flex items-center gap-1">
+<button @click="darkMode = !darkMode" class="relative inline-flex items-center justify-center px-0 text-sm font-medium transition-colors rounded-md hover:bg-accent hover:text-accent-foreground h-9 w-9" title="Toggle color scheme" type="button">
+<svg class="absolute transition-all scale-100 rotate-0 dark:-rotate-90 dark:scale-0" fill="currentColor" height="16" viewbox="0 96 960 960" width="16" xmlns="http://www.w3.org/2000/svg">
+<path d="M480 685q45.456 0 77.228-31.772Q589 621.456 589 576q0-45.456-31.772-77.228Q525.456 467 480 467q-45.456 0-77.228 31.772Q371 530.544 371 576q0 45.456 31.772 77.228Q434.544 685 480 685Zm0 91q-83 0-141.5-58.5T280 576q0-83 58.5-141.5T480 376q83 0 141.5 58.5T680 576q0 83-58.5 141.5T480 776ZM80 621.5q-19.152 0-32.326-13.174T34.5 576q0-19.152 13.174-32.326T80 530.5h80q19.152 0 32.326 13.174T205.5 576q0 19.152-13.174 32.326T160 621.5H80Zm720 0q-19.152 0-32.326-13.174T754.5 576q0-19.152 13.174-32.326T800 530.5h80q19.152 0 32.326 13.174T925.5 576q0 19.152-13.174 32.326T880 621.5h-80Zm-320-320q-19.152 0-32.326-13.174T434.5 256v-80q0-19.152 13.174-32.326T480 130.5q19.152 0 32.326 13.174T525.5 176v80q0 19.152-13.174 32.326T480 301.5Zm0 720q-19.152 0-32.326-13.17Q434.5 995.152 434.5 976v-80q0-19.152 13.174-32.326T480 850.5q19.152 0 32.326 13.174T525.5 896v80q0 19.152-13.174 32.33-13.174 13.17-32.326 13.17ZM222.174 382.065l-43-42Q165.5 327.391 166 308.239t13.174-33.065q13.435-13.674 32.587-13.674t32.065 13.674l42.239 43q12.674 13.435 12.555 31.706-.12 18.272-12.555 31.946-12.674 13.674-31.445 13.413-18.772-.261-32.446-13.174Zm494 494.761-42.239-43q-12.674-13.435-12.674-32.087t12.674-31.565Q686.609 756.5 705.38 757q18.772.5 32.446 13.174l43 41.761Q794.5 824.609 794 843.761t-13.174 33.065Q767.391 890.5 748.239 890.5t-32.065-13.674Zm-42-494.761Q660.5 369.391 661 350.62q.5-18.772 13.174-32.446l41.761-43Q728.609 261.5 747.761 262t33.065 13.174q13.674 13.435 13.674 32.587t-13.674 32.065l-43 42.239q-13.435 12.674-31.706 12.555-18.272-.12-31.946-12.555Zm-495 494.761Q165.5 863.391 165.5 844.239t13.674-32.065l43-42.239q13.435-12.674 32.087-12.674t31.565 12.674Q299.5 782.609 299 801.38q-.5 18.772-13.174 32.446l-41.761 43Q231.391 890.5 212.239 890t-33.065-13.174ZM480 576Z"></path>
+</svg>
+<svg class="absolute transition-all scale-0 rotate-90 dark:rotate-0 dark:scale-100" fill="currentColor" height="16" viewbox="0 96 960 960" width="16" xmlns="http://www.w3.org/2000/svg">
+<path d="M480 936q-151 0-255.5-104.5T120 576q0-138 90-239.5T440 218q25-3 39 18t-1 44q-17 26-25.5 55t-8.5 61q0 90 63 153t153 63q31 0 61.5-9t54.5-25q21-14 43-1.5t19 39.5q-14 138-117.5 229T480 936Zm0-80q88 0 158-48.5T740 681q-20 5-40 8t-40 3q-123 0-209.5-86.5T364 396q0-20 3-40t8-40q-78 32-126.5 102T200 576q0 116 82 198t198 82Zm-10-270Z"></path>
+</svg>
+</button>
+</nav>
+</div>
+</div>
+</header>
+<div class="flex-1"><div class="container md:grid md:grid-cols-[220px_minmax(0,1fr)] md:gap-6 lg:grid-cols-[240px_minmax(0,1fr)] lg:gap-10"><aside :aria-hidden="!showSidebar" :class="{ 'translate-x-0': showSidebar }" class="fixed inset-y-0 left-0 md:top-14 z-50 md:z-30 bg-background md:bg-transparent transition-all duration-100 -translate-x-full md:translate-x-0 ml-0 p-6 md:p-0 md:-ml-2 md:h-[calc(100vh-3.5rem)] w-5/6 md:w-full overflow-y-auto border-r border-border md:sticky" id="left-sidebar">
+<a class="justify-start text-sm md:!hidden bg-background" href="index.html">
+<img alt="Logo" class="mr-2 dark:invert" height="16" src="_static/logo.jpg" width="16"/><span class="font-bold text-clip whitespace-nowrap">ConceptHacK: Vein Segmentation</span>
+</a>
+<div class="relative overflow-hidden md:overflow-auto my-4 md:my-0">
+<div class="overflow-y-auto h-full w-full relative pr-6">
+<h3><a href="index.html">Table of Contents</a></h3>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="class_diagram.html">Class diagram</a></li>
+</ul>
+<ul class="current">
+<li class="toctree-l1"><a class="reference internal" href="processing_pipeline.html">Processing Pipeline</a></li>
+<li class="toctree-l1"><a class="reference internal" href="hand_segmentation.html">Hand Segmentation</a></li>
+<li class="toctree-l1"><a class="reference internal" href="camera_calibration.html">Camera Calibration</a></li>
+<li class="toctree-l1"><a class="reference internal" href="projector_overlap_calibration.html">Projector Overlap Calibration</a></li>
+<li class="toctree-l1"><a class="reference internal" href="segmentation_worker.html">Segmentation Worker</a></li>
+<li class="toctree-l1"><a class="reference internal" href="camera_worker.html">Camera Worker</a></li>
+<li class="toctree-l1"><a class="reference internal" href="initialization_controller.html">Initialization Controller</a></li>
+<li class="toctree-l1"><a class="reference internal" href="nir_pipeline_controller.html">NIR pipeline controller</a></li>
+<li class="toctree-l1"><a class="reference internal" href="projector_controller.html">Projector Controller</a></li>
+<li class="toctree-l1"><a class="reference internal" href="projector_window.html">Projector Window</a></li>
+<li class="toctree-l1"><a class="reference internal" href="gui_persistent_config.html">GUI persistent configuration</a></li>
+<li class="toctree-l1 current" x-data="{ expanded: $el.classList.contains('current') ? true : false }"><a :class="{ 'expanded' : expanded }" @click="expanded = !expanded" class="current reference internal expandable" href="#">Camera App<button @click.prevent.stop="expanded = !expanded" type="button" x-cloak=""><span class="sr-only"></span><svg fill="currentColor" height="18px" stroke="none" viewbox="0 0 24 24" width="18px" xmlns="http://www.w3.org/2000/svg"><path d="M10 6L8.59 7.41 13.17 12l-4.58 4.59L10 18l6-6z"></path></svg></button></a><ul x-cloak="" x-show="expanded">
+<li class="toctree-l2" x-data="{ expanded: $el.classList.contains('current') ? true : false }"><a :class="{ 'expanded' : expanded }" @click="expanded = !expanded" class="reference internal expandable" href="#camera_app.CameraApp"><code class="docutils literal notranslate"><span class="pre">CameraApp</span></code><button @click.prevent.stop="expanded = !expanded" type="button" x-cloak=""><span class="sr-only"></span><svg fill="currentColor" height="18px" stroke="none" viewbox="0 0 24 24" width="18px" xmlns="http://www.w3.org/2000/svg"><path d="M10 6L8.59 7.41 13.17 12l-4.58 4.59L10 18l6-6z"></path></svg></button></a><ul x-cloak="" x-show="expanded">
+<li class="toctree-l3"><a class="reference internal" href="#camera_app.CameraApp.__init__"><code class="docutils literal notranslate"><span class="pre">CameraApp.__init__()</span></code></a></li>
+<li class="toctree-l3"><a class="reference internal" href="#camera_app.CameraApp._apply_projector_preview"><code class="docutils literal notranslate"><span class="pre">CameraApp._apply_projector_preview()</span></code></a></li>
+<li class="toctree-l3"><a class="reference internal" href="#camera_app.CameraApp._apply_record_format"><code class="docutils literal notranslate"><span class="pre">CameraApp._apply_record_format()</span></code></a></li>
+<li class="toctree-l3"><a class="reference internal" href="#camera_app.CameraApp._apply_rgb_preview"><code class="docutils literal notranslate"><span class="pre">CameraApp._apply_rgb_preview()</span></code></a></li>
+<li class="toctree-l3"><a class="reference internal" href="#camera_app.CameraApp._average_frame_stack"><code class="docutils literal notranslate"><span class="pre">CameraApp._average_frame_stack()</span></code></a></li>
+<li class="toctree-l3"><a class="reference internal" href="#camera_app.CameraApp._begin_background_frame_collection"><code class="docutils literal notranslate"><span class="pre">CameraApp._begin_background_frame_collection()</span></code></a></li>
+<li class="toctree-l3"><a class="reference internal" href="#camera_app.CameraApp._capture_background"><code class="docutils literal notranslate"><span class="pre">CameraApp._capture_background()</span></code></a></li>
+<li class="toctree-l3"><a class="reference internal" href="#camera_app.CameraApp._charuco_phase_compute_and_restore"><code class="docutils literal notranslate"><span class="pre">CameraApp._charuco_phase_compute_and_restore()</span></code></a></li>
+<li class="toctree-l3"><a class="reference internal" href="#camera_app.CameraApp._charuco_phase_place_pattern"><code class="docutils literal notranslate"><span class="pre">CameraApp._charuco_phase_place_pattern()</span></code></a></li>
+<li class="toctree-l3"><a class="reference internal" href="#camera_app.CameraApp._charuco_phase_show_board"><code class="docutils literal notranslate"><span class="pre">CameraApp._charuco_phase_show_board()</span></code></a></li>
+<li class="toctree-l3"><a class="reference internal" href="#camera_app.CameraApp._crop_nir_frame"><code class="docutils literal notranslate"><span class="pre">CameraApp._crop_nir_frame()</span></code></a></li>
+<li class="toctree-l3"><a class="reference internal" href="#camera_app.CameraApp._debug_save_cycle_inputs"><code class="docutils literal notranslate"><span class="pre">CameraApp._debug_save_cycle_inputs()</span></code></a></li>
+<li class="toctree-l3"><a class="reference internal" href="#camera_app.CameraApp._debug_save_cycle_vein_mask"><code class="docutils literal notranslate"><span class="pre">CameraApp._debug_save_cycle_vein_mask()</span></code></a></li>
+<li class="toctree-l3"><a class="reference internal" href="#camera_app.CameraApp._ensure_projector_on_and_sync_flow"><code class="docutils literal notranslate"><span class="pre">CameraApp._ensure_projector_on_and_sync_flow()</span></code></a></li>
+<li class="toctree-l3"><a class="reference internal" href="#camera_app.CameraApp._finalize_background_capture"><code class="docutils literal notranslate"><span class="pre">CameraApp._finalize_background_capture()</span></code></a></li>
+<li class="toctree-l3"><a class="reference internal" href="#camera_app.CameraApp._force_finalize_background_capture"><code class="docutils literal notranslate"><span class="pre">CameraApp._force_finalize_background_capture()</span></code></a></li>
+<li class="toctree-l3"><a class="reference internal" href="#camera_app.CameraApp._gui_config_dict"><code class="docutils literal notranslate"><span class="pre">CameraApp._gui_config_dict()</span></code></a></li>
+<li class="toctree-l3"><a class="reference internal" href="#camera_app.CameraApp._has_overlap_registration"><code class="docutils literal notranslate"><span class="pre">CameraApp._has_overlap_registration()</span></code></a></li>
+<li class="toctree-l3"><a class="reference internal" href="#camera_app.CameraApp._hide_internal_tuning_widgets"><code class="docutils literal notranslate"><span class="pre">CameraApp._hide_internal_tuning_widgets()</span></code></a></li>
+<li class="toctree-l3"><a class="reference internal" href="#camera_app.CameraApp._link_slider_spin_int"><code class="docutils literal notranslate"><span class="pre">CameraApp._link_slider_spin_int()</span></code></a></li>
+<li class="toctree-l3"><a class="reference internal" href="#camera_app.CameraApp._make_crop_panel"><code class="docutils literal notranslate"><span class="pre">CameraApp._make_crop_panel()</span></code></a></li>
+<li class="toctree-l3"><a class="reference internal" href="#camera_app.CameraApp._on_charuco_overlap_clicked"><code class="docutils literal notranslate"><span class="pre">CameraApp._on_charuco_overlap_clicked()</span></code></a></li>
+<li class="toctree-l3"><a class="reference internal" href="#camera_app.CameraApp._on_initialize_clicked"><code class="docutils literal notranslate"><span class="pre">CameraApp._on_initialize_clicked()</span></code></a></li>
+<li class="toctree-l3"><a class="reference internal" href="#camera_app.CameraApp._on_nir_preview_error"><code class="docutils literal notranslate"><span class="pre">CameraApp._on_nir_preview_error()</span></code></a></li>
+<li class="toctree-l3"><a class="reference internal" href="#camera_app.CameraApp._on_nir_preview_ready"><code class="docutils literal notranslate"><span class="pre">CameraApp._on_nir_preview_ready()</span></code></a></li>
+<li class="toctree-l3"><a class="reference internal" href="#camera_app.CameraApp._on_nir_vein_mask_ready"><code class="docutils literal notranslate"><span class="pre">CameraApp._on_nir_vein_mask_ready()</span></code></a></li>
+<li class="toctree-l3"><a class="reference internal" href="#camera_app.CameraApp._on_projector_toggled"><code class="docutils literal notranslate"><span class="pre">CameraApp._on_projector_toggled()</span></code></a></li>
+<li class="toctree-l3"><a class="reference internal" href="#camera_app.CameraApp._on_projector_window_closed"><code class="docutils literal notranslate"><span class="pre">CameraApp._on_projector_window_closed()</span></code></a></li>
+<li class="toctree-l3"><a class="reference internal" href="#camera_app.CameraApp._on_record_format_changed"><code class="docutils literal notranslate"><span class="pre">CameraApp._on_record_format_changed()</span></code></a></li>
+<li class="toctree-l3"><a class="reference internal" href="#camera_app.CameraApp._on_seg_error"><code class="docutils literal notranslate"><span class="pre">CameraApp._on_seg_error()</span></code></a></li>
+<li class="toctree-l3"><a class="reference internal" href="#camera_app.CameraApp._on_seg_params_changed"><code class="docutils literal notranslate"><span class="pre">CameraApp._on_seg_params_changed()</span></code></a></li>
+<li class="toctree-l3"><a class="reference internal" href="#camera_app.CameraApp._persist_gui_settings"><code class="docutils literal notranslate"><span class="pre">CameraApp._persist_gui_settings()</span></code></a></li>
+<li class="toctree-l3"><a class="reference internal" href="#camera_app.CameraApp._project_vein_mask_to_projector_rgb"><code class="docutils literal notranslate"><span class="pre">CameraApp._project_vein_mask_to_projector_rgb()</span></code></a></li>
+<li class="toctree-l3"><a class="reference internal" href="#camera_app.CameraApp._refit_nir_proc_preview_box"><code class="docutils literal notranslate"><span class="pre">CameraApp._refit_nir_proc_preview_box()</span></code></a></li>
+<li class="toctree-l3"><a class="reference internal" href="#camera_app.CameraApp._refresh_bg_status"><code class="docutils literal notranslate"><span class="pre">CameraApp._refresh_bg_status()</span></code></a></li>
+<li class="toctree-l3"><a class="reference internal" href="#camera_app.CameraApp._refresh_nir_preview"><code class="docutils literal notranslate"><span class="pre">CameraApp._refresh_nir_preview()</span></code></a></li>
+<li class="toctree-l3"><a class="reference internal" href="#camera_app.CameraApp._refresh_projector_startup_banner"><code class="docutils literal notranslate"><span class="pre">CameraApp._refresh_projector_startup_banner()</span></code></a></li>
+<li class="toctree-l3"><a class="reference internal" href="#camera_app.CameraApp._request_nir_pipeline"><code class="docutils literal notranslate"><span class="pre">CameraApp._request_nir_pipeline</span></code></a></li>
+<li class="toctree-l3"><a class="reference internal" href="#camera_app.CameraApp._schedule_processed_nir_preview"><code class="docutils literal notranslate"><span class="pre">CameraApp._schedule_processed_nir_preview()</span></code></a></li>
+<li class="toctree-l3"><a class="reference internal" href="#camera_app.CameraApp._segmentation_meta_rgb"><code class="docutils literal notranslate"><span class="pre">CameraApp._segmentation_meta_rgb()</span></code></a></li>
+<li class="toctree-l3"><a class="reference internal" href="#camera_app.CameraApp._set_label_nir"><code class="docutils literal notranslate"><span class="pre">CameraApp._set_label_nir()</span></code></a></li>
+<li class="toctree-l3"><a class="reference internal" href="#camera_app.CameraApp._set_label_rgb"><code class="docutils literal notranslate"><span class="pre">CameraApp._set_label_rgb()</span></code></a></li>
+<li class="toctree-l3"><a class="reference internal" href="#camera_app.CameraApp._show_projector_white_roi"><code class="docutils literal notranslate"><span class="pre">CameraApp._show_projector_white_roi()</span></code></a></li>
+<li class="toctree-l3"><a class="reference internal" href="#camera_app.CameraApp._snapshot_nir_pipeline_inputs"><code class="docutils literal notranslate"><span class="pre">CameraApp._snapshot_nir_pipeline_inputs()</span></code></a></li>
+<li class="toctree-l3"><a class="reference internal" href="#camera_app.CameraApp._sync_crop_ui_from_dict"><code class="docutils literal notranslate"><span class="pre">CameraApp._sync_crop_ui_from_dict()</span></code></a></li>
+<li class="toctree-l3"><a class="reference internal" href="#camera_app.CameraApp._try_finalize_background_capture"><code class="docutils literal notranslate"><span class="pre">CameraApp._try_finalize_background_capture()</span></code></a></li>
+<li class="toctree-l3"><a class="reference internal" href="#camera_app.CameraApp._update_main_flow_ui"><code class="docutils literal notranslate"><span class="pre">CameraApp._update_main_flow_ui()</span></code></a></li>
+<li class="toctree-l3"><a class="reference internal" href="#camera_app.CameraApp._update_nir_label"><code class="docutils literal notranslate"><span class="pre">CameraApp._update_nir_label()</span></code></a></li>
+<li class="toctree-l3"><a class="reference internal" href="#camera_app.CameraApp._update_nir_proc_panel_visibility"><code class="docutils literal notranslate"><span class="pre">CameraApp._update_nir_proc_panel_visibility()</span></code></a></li>
+<li class="toctree-l3"><a class="reference internal" href="#camera_app.CameraApp._update_nir_raw_preview"><code class="docutils literal notranslate"><span class="pre">CameraApp._update_nir_raw_preview()</span></code></a></li>
+<li class="toctree-l3"><a class="reference internal" href="#camera_app.CameraApp._update_vein_projection_button_visibility"><code class="docutils literal notranslate"><span class="pre">CameraApp._update_vein_projection_button_visibility()</span></code></a></li>
+<li class="toctree-l3"><a class="reference internal" href="#camera_app.CameraApp.closeEvent"><code class="docutils literal notranslate"><span class="pre">CameraApp.closeEvent()</span></code></a></li>
+<li class="toctree-l3"><a class="reference internal" href="#camera_app.CameraApp.show_error"><code class="docutils literal notranslate"><span class="pre">CameraApp.show_error()</span></code></a></li>
+<li class="toctree-l3"><a class="reference internal" href="#camera_app.CameraApp.start_stream"><code class="docutils literal notranslate"><span class="pre">CameraApp.start_stream()</span></code></a></li>
+<li class="toctree-l3"><a class="reference internal" href="#camera_app.CameraApp.sync_vein_projection_button_label"><code class="docutils literal notranslate"><span class="pre">CameraApp.sync_vein_projection_button_label()</span></code></a></li>
+<li class="toctree-l3"><a class="reference internal" href="#camera_app.CameraApp.update_image1"><code class="docutils literal notranslate"><span class="pre">CameraApp.update_image1()</span></code></a></li>
+<li class="toctree-l3"><a class="reference internal" href="#camera_app.CameraApp.update_image2"><code class="docutils literal notranslate"><span class="pre">CameraApp.update_image2()</span></code></a></li>
+</ul>
+</li>
+<li class="toctree-l2" x-data="{ expanded: $el.classList.contains('current') ? true : false }"><a :class="{ 'expanded' : expanded }" @click="expanded = !expanded" class="reference internal expandable" href="#camera_app.NirPipelineWorker"><code class="docutils literal notranslate"><span class="pre">NirPipelineWorker</span></code><button @click.prevent.stop="expanded = !expanded" type="button" x-cloak=""><span class="sr-only"></span><svg fill="currentColor" height="18px" stroke="none" viewbox="0 0 24 24" width="18px" xmlns="http://www.w3.org/2000/svg"><path d="M10 6L8.59 7.41 13.17 12l-4.58 4.59L10 18l6-6z"></path></svg></button></a><ul x-cloak="" x-show="expanded">
+<li class="toctree-l3"><a class="reference internal" href="#camera_app.NirPipelineWorker.error_occurred"><code class="docutils literal notranslate"><span class="pre">NirPipelineWorker.error_occurred</span></code></a></li>
+<li class="toctree-l3"><a class="reference internal" href="#camera_app.NirPipelineWorker.preview_ready"><code class="docutils literal notranslate"><span class="pre">NirPipelineWorker.preview_ready</span></code></a></li>
+<li class="toctree-l3"><a class="reference internal" href="#camera_app.NirPipelineWorker.run"><code class="docutils literal notranslate"><span class="pre">NirPipelineWorker.run()</span></code></a></li>
+<li class="toctree-l3"><a class="reference internal" href="#camera_app.NirPipelineWorker.vein_mask_ready"><code class="docutils literal notranslate"><span class="pre">NirPipelineWorker.vein_mask_ready</span></code></a></li>
+</ul>
+</li>
+<li class="toctree-l2"><a class="reference internal" href="#camera_app._nir_preview_with_mask_overlay"><code class="docutils literal notranslate"><span class="pre">_nir_preview_with_mask_overlay()</span></code></a></li>
+</ul>
+</li>
+</ul>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="projector_overlap_calibration_test.html">Projector Overlap Calibration Test</a></li>
+</ul>
+</div>
+</div>
+<button @click="showSidebar = false" class="absolute md:hidden right-4 top-4 rounded-sm opacity-70 transition-opacity hover:opacity-100" type="button">
+<svg class="h-4 w-4" fill="currentColor" height="24" stroke="none" viewbox="0 96 960 960" width="24" xmlns="http://www.w3.org/2000/svg">
+<path d="M480 632 284 828q-11 11-28 11t-28-11q-11-11-11-28t11-28l196-196-196-196q-11-11-11-28t11-28q11-11 28-11t28 11l196 196 196-196q11-11 28-11t28 11q11 11 11 28t-11 28L536 576l196 196q11 11 11 28t-11 28q-11 11-28 11t-28-11L480 632Z"></path>
+</svg>
+</button>
+</aside>
+<main class="relative py-6 lg:gap-10 lg:py-8 xl:grid xl:grid-cols-[1fr_300px]">
+<div class="w-full min-w-0 mx-auto">
+<nav aria-label="breadcrumbs" class="flex items-center mb-4 space-x-1 text-sm text-muted-foreground">
+<a class="overflow-hidden text-ellipsis whitespace-nowrap hover:text-foreground" href="index.html">
+<span class="hidden md:inline">ConceptHacK: Vein Segmentation</span>
+<svg aria-label="Home" class="md:hidden" fill="currentColor" height="18" stroke="none" viewbox="0 96 960 960" width="18" xmlns="http://www.w3.org/2000/svg">
+<path d="M240 856h120V616h240v240h120V496L480 316 240 496v360Zm-80 80V456l320-240 320 240v480H520V696h-80v240H160Zm320-350Z"></path>
+</svg>
+</a>
+<div class="mr-1">/</div><span aria-current="page" class="font-medium text-foreground overflow-hidden text-ellipsis whitespace-nowrap">Camera App</span>
+</nav>
+<div id="content" role="main">
+<section id="camera-app">
+<h1>Camera App<a class="headerlink" href="#camera-app" title="Link to this heading"><span>#</span></a></h1>
+<p>This module is the main Qt window for the two-camera setup. It builds on a <strong>starter GUI</strong> from the codebase
+supplied for the hackathon: much of the window layout, live preview, and camera threading was already there, with
+functions and docstrings from that original code. For this project we added the vein pipeline, projector flow,
+overlap calibration, config persistence, <code class="xref py py-class docutils literal notranslate"><span class="pre">NirPipelineWorker</span></code>, and related wiring, and we filled in or
+extended docstrings across the file. The API sections below are generated from those docstrings.</p>
+<dl class="py class" id="module-camera_app">
+<dt class="sig sig-object py" id="camera_app.CameraApp">
+<span class="property"><span class="k"><span class="pre">class</span></span><span class="w"> </span></span><span class="sig-prename descclassname"><span class="pre">camera_app.</span></span><span class="sig-name descname"><span class="pre">CameraApp</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="o"><span class="pre">*</span></span><span class="n"><span class="pre">args</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">Any</span></span></em>, <em class="sig-param"><span class="o"><span class="pre">**</span></span><span class="n"><span class="pre">kwargs</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">Any</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#camera_app.CameraApp" title="Link to this definition" x-intersect.margin.0%.0%.-70%.0%="activeSection = '#camera_app.CameraApp'"><span>#</span></a></dt>
+<dd><p>Main GUI for controlling and displaying two cameras.</p>
+<p>Heavy NIR vein processing runs in <a class="reference internal" href="#camera_app.NirPipelineWorker" title="camera_app.NirPipelineWorker"><code class="xref py py-class docutils literal notranslate"><span class="pre">camera_app.NirPipelineWorker</span></code></a> so the GUI thread stays responsive.</p>
+<p>Responsibilities:</p>
+<ul class="simple">
+<li><p>Construct the graphical user interface</p></li>
+<li><p>Start/stop live camera streaming</p></li>
+<li><p>Display incoming frames</p></li>
+<li><p>Handle camera errors</p></li>
+<li><p>Cleanly shut down camera workers and the camera manager</p></li>
+</ul>
+<dl class="py method">
+<dt class="sig sig-object py" id="camera_app.CameraApp.__init__">
+<span class="sig-name descname"><span class="pre">__init__</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">cam_manager</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">parent</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#camera_app.CameraApp.__init__" title="Link to this definition" x-intersect.margin.0%.0%.-70%.0%="activeSection = '#camera_app.CameraApp.__init__'"><span>#</span></a></dt>
+<dd><p>Initialize the GUI with an existing camera manager.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><ul class="simple">
+<li><p><strong>cam_manager</strong> (<em>object</em>) – Camera manager responsible for handling connected cameras.</p></li>
+<li><p><strong>parent</strong> (<em>PyQt5.QtWidgets.QWidget</em><em> or </em><em>None</em><em>, </em><em>optional</em>) – Optional Qt parent widget.</p></li>
+</ul>
+</dd>
+</dl>
+</dd></dl>
+<dl class="py method">
+<dt class="sig sig-object py" id="camera_app.CameraApp._apply_projector_preview">
+<span class="sig-name descname"><span class="pre">_apply_projector_preview</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">rgb</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">ndarray</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#camera_app.CameraApp._apply_projector_preview" title="Link to this definition" x-intersect.margin.0%.0%.-70%.0%="activeSection = '#camera_app.CameraApp._apply_projector_preview'"><span>#</span></a></dt>
+<dd><p>Slot: forward projector preview RGB to <a class="reference internal" href="projector_controller.html#projector_controller.ProjectorController" title="projector_controller.ProjectorController"><code class="xref py py-class docutils literal notranslate"><span class="pre">projector_controller.ProjectorController</span></code></a>.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><p><strong>rgb</strong> (<em>numpy.ndarray</em>) – RGB frame for the projector preview path.</p>
+</dd>
+</dl>
+</dd></dl>
+<dl class="py method">
+<dt class="sig sig-object py" id="camera_app.CameraApp._apply_record_format">
+<span class="sig-name descname"><span class="pre">_apply_record_format</span></span><span class="sig-paren">(</span><span class="sig-paren">)</span><a class="headerlink" href="#camera_app.CameraApp._apply_record_format" title="Link to this definition" x-intersect.margin.0%.0%.-70%.0%="activeSection = '#camera_app.CameraApp._apply_record_format'"><span>#</span></a></dt>
+<dd><p>Apply current record format (Raw/PNG) to both camera workers.</p>
+</dd></dl>
+<dl class="py method">
+<dt class="sig sig-object py" id="camera_app.CameraApp._apply_rgb_preview">
+<span class="sig-name descname"><span class="pre">_apply_rgb_preview</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">rgb</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">ndarray</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#camera_app.CameraApp._apply_rgb_preview" title="Link to this definition" x-intersect.margin.0%.0%.-70%.0%="activeSection = '#camera_app.CameraApp._apply_rgb_preview'"><span>#</span></a></dt>
+<dd><p>Slot: show RGB preview from the hand-segmentation worker on the main RGB label.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><p><strong>rgb</strong> (<em>numpy.ndarray</em>) – RGB uint8 image (non-empty).</p>
+</dd>
+</dl>
+</dd></dl>
+<dl class="py method">
+<dt class="sig sig-object py" id="camera_app.CameraApp._average_frame_stack">
+<span class="sig-name descname"><span class="pre">_average_frame_stack</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">frames</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#camera_app.CameraApp._average_frame_stack" title="Link to this definition" x-intersect.margin.0%.0%.-70%.0%="activeSection = '#camera_app.CameraApp._average_frame_stack'"><span>#</span></a></dt>
+<dd><p>Average a list of uint8 frames per channel and return a clipped uint8 image.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><p><strong>frames</strong> (<em>list</em>) – List of same-shaped frames (may be empty).</p>
+</dd>
+<dt class="field-even">Returns<span class="colon">:</span></dt>
+<dd class="field-even"><p>Mean image as uint8, or <code class="docutils literal notranslate"><span class="pre">None</span></code> if <code class="docutils literal notranslate"><span class="pre">frames</span></code> is empty.</p>
+</dd>
+<dt class="field-odd">Return type<span class="colon">:</span></dt>
+<dd class="field-odd"><p>numpy.ndarray or None</p>
+</dd>
+</dl>
+</dd></dl>
+<dl class="py method">
+<dt class="sig sig-object py" id="camera_app.CameraApp._begin_background_frame_collection">
+<span class="sig-name descname"><span class="pre">_begin_background_frame_collection</span></span><span class="sig-paren">(</span><span class="sig-paren">)</span><a class="headerlink" href="#camera_app.CameraApp._begin_background_frame_collection" title="Link to this definition" x-intersect.margin.0%.0%.-70%.0%="activeSection = '#camera_app.CameraApp._begin_background_frame_collection'"><span>#</span></a></dt>
+<dd><p>Arm background capture: show white ROI and collect a short frame stack for averaging.</p>
+<p>Schedules a forced finalize if streams are slow.</p>
+</dd></dl>
+<dl class="py method">
+<dt class="sig sig-object py" id="camera_app.CameraApp._capture_background">
+<span class="sig-name descname"><span class="pre">_capture_background</span></span><span class="sig-paren">(</span><span class="sig-paren">)</span><a class="headerlink" href="#camera_app.CameraApp._capture_background" title="Link to this definition" x-intersect.margin.0%.0%.-70%.0%="activeSection = '#camera_app.CameraApp._capture_background'"><span>#</span></a></dt>
+<dd><p>Begin reference (background) capture: white ROI, stop cycle timer, schedule frame collection.</p>
+<p>Waits for frames if streams are not ready yet.</p>
+</dd></dl>
+<dl class="py method">
+<dt class="sig sig-object py" id="camera_app.CameraApp._charuco_phase_compute_and_restore">
+<span class="sig-name descname"><span class="pre">_charuco_phase_compute_and_restore</span></span><span class="sig-paren">(</span><span class="sig-paren">)</span><a class="headerlink" href="#camera_app.CameraApp._charuco_phase_compute_and_restore" title="Link to this definition" x-intersect.margin.0%.0%.-70%.0%="activeSection = '#camera_app.CameraApp._charuco_phase_compute_and_restore'"><span>#</span></a></dt>
+<dd><p>Run <a class="reference internal" href="projector_overlap_calibration.html#projector_overlap_calibration.compute_overlap_calibration" title="projector_overlap_calibration.compute_overlap_calibration"><code class="xref py py-func docutils literal notranslate"><span class="pre">projector_overlap_calibration.compute_overlap_calibration()</span></code></a>, update crops/homographies, persist.</p>
+<p>Restores projector window state and main-flow UI in <code class="docutils literal notranslate"><span class="pre">finally</span></code>.</p>
+</dd></dl>
+<dl class="py method">
+<dt class="sig sig-object py" id="camera_app.CameraApp._charuco_phase_place_pattern">
+<span class="sig-name descname"><span class="pre">_charuco_phase_place_pattern</span></span><span class="sig-paren">(</span><span class="sig-paren">)</span><a class="headerlink" href="#camera_app.CameraApp._charuco_phase_place_pattern" title="Link to this definition" x-intersect.margin.0%.0%.-70%.0%="activeSection = '#camera_app.CameraApp._charuco_phase_place_pattern'"><span>#</span></a></dt>
+<dd><p>Clear projector left margin and schedule the board display phase.</p>
+</dd></dl>
+<dl class="py method">
+<dt class="sig sig-object py" id="camera_app.CameraApp._charuco_phase_show_board">
+<span class="sig-name descname"><span class="pre">_charuco_phase_show_board</span></span><span class="sig-paren">(</span><span class="sig-paren">)</span><a class="headerlink" href="#camera_app.CameraApp._charuco_phase_show_board" title="Link to this definition" x-intersect.margin.0%.0%.-70%.0%="activeSection = '#camera_app.CameraApp._charuco_phase_show_board'"><span>#</span></a></dt>
+<dd><p>Render the ChArUco board at projector resolution, enter Charuco mode, prompt user, then compute.</p>
+</dd></dl>
+<dl class="py method">
+<dt class="sig sig-object py" id="camera_app.CameraApp._crop_nir_frame">
+<span class="property"><span class="k"><span class="pre">static</span></span><span class="w"> </span></span><span class="sig-name descname"><span class="pre">_crop_nir_frame</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">frame</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">ndarray</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">crop</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">(0,</span> <span class="pre">0,</span> <span class="pre">0,</span> <span class="pre">0)</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">→</span> <span class="sig-return-typehint"><span class="pre">ndarray</span></span></span><a class="headerlink" href="#camera_app.CameraApp._crop_nir_frame" title="Link to this definition" x-intersect.margin.0%.0%.-70%.0%="activeSection = '#camera_app.CameraApp._crop_nir_frame'"><span>#</span></a></dt>
+<dd><p>Apply Cam2 edge crop <code class="docutils literal notranslate"><span class="pre">(left,</span> <span class="pre">right,</span> <span class="pre">top,</span> <span class="pre">bottom)</span></code> to a full-sensor NIR frame.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><ul class="simple">
+<li><p><strong>frame</strong> (<em>numpy.ndarray</em>) – Full-sensor NIR frame.</p></li>
+<li><p><strong>crop</strong> (<em>tuple</em>) – Pixels to remove from each side <code class="docutils literal notranslate"><span class="pre">(left,</span> <span class="pre">right,</span> <span class="pre">top,</span> <span class="pre">bottom)</span></code>.</p></li>
+</ul>
+</dd>
+<dt class="field-even">Returns<span class="colon">:</span></dt>
+<dd class="field-even"><p>Cropped view or a contiguous copy of <code class="docutils literal notranslate"><span class="pre">frame</span></code> if no crop applies.</p>
+</dd>
+<dt class="field-odd">Return type<span class="colon">:</span></dt>
+<dd class="field-odd"><p>numpy.ndarray</p>
+</dd>
+</dl>
+</dd></dl>
+<dl class="py method">
+<dt class="sig sig-object py" id="camera_app.CameraApp._debug_save_cycle_inputs">
+<span class="sig-name descname"><span class="pre">_debug_save_cycle_inputs</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">idx</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">int</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">rgb_full_frame</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">ndarray</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">nir_u8</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">ndarray</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#camera_app.CameraApp._debug_save_cycle_inputs" title="Link to this definition" x-intersect.margin.0%.0%.-70%.0%="activeSection = '#camera_app.CameraApp._debug_save_cycle_inputs'"><span>#</span></a></dt>
+<dd><p>Write RGB and NIR inputs for a projector cycle to <code class="docutils literal notranslate"><span class="pre">_debug_cycle_dump_dir</span></code> when enabled.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><ul class="simple">
+<li><p><strong>idx</strong> (<em>int</em>) – Cycle index used in filenames.</p></li>
+<li><p><strong>rgb_full_frame</strong> (<em>numpy.ndarray</em>) – Full RGB frame or empty.</p></li>
+<li><p><strong>nir_u8</strong> (<em>numpy.ndarray</em>) – Full NIR frame or empty.</p></li>
+</ul>
+</dd>
+</dl>
+</dd></dl>
+<dl class="py method">
+<dt class="sig sig-object py" id="camera_app.CameraApp._debug_save_cycle_vein_mask">
+<span class="sig-name descname"><span class="pre">_debug_save_cycle_vein_mask</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">vein_mask</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">ndarray</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#camera_app.CameraApp._debug_save_cycle_vein_mask" title="Link to this definition" x-intersect.margin.0%.0%.-70%.0%="activeSection = '#camera_app.CameraApp._debug_save_cycle_vein_mask'"><span>#</span></a></dt>
+<dd><p>Write the vein mask for the active debug cycle index to disk when dumping is enabled.</p>
+<p>Clears <code class="docutils literal notranslate"><span class="pre">_debug_active_idx</span></code> after a write attempt.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><p><strong>vein_mask</strong> (<em>numpy.ndarray</em>) – Vein mask to save as <code class="docutils literal notranslate"><span class="pre">veins_{idx}.png</span></code>.</p>
+</dd>
+</dl>
+</dd></dl>
+<dl class="py method">
+<dt class="sig sig-object py" id="camera_app.CameraApp._ensure_projector_on_and_sync_flow">
+<span class="sig-name descname"><span class="pre">_ensure_projector_on_and_sync_flow</span></span><span class="sig-paren">(</span><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">→</span> <span class="sig-return-typehint"><span class="pre">None</span></span></span><a class="headerlink" href="#camera_app.CameraApp._ensure_projector_on_and_sync_flow" title="Link to this definition" x-intersect.margin.0%.0%.-70%.0%="activeSection = '#camera_app.CameraApp._ensure_projector_on_and_sync_flow'"><span>#</span></a></dt>
+<dd><p>One-shot startup hook: refresh flow UI, ensure projection toggle is on, refresh banner if needed.</p>
+</dd></dl>
+<dl class="py method">
+<dt class="sig sig-object py" id="camera_app.CameraApp._finalize_background_capture">
+<span class="sig-name descname"><span class="pre">_finalize_background_capture</span></span><span class="sig-paren">(</span><span class="sig-paren">)</span><a class="headerlink" href="#camera_app.CameraApp._finalize_background_capture" title="Link to this definition" x-intersect.margin.0%.0%.-70%.0%="activeSection = '#camera_app.CameraApp._finalize_background_capture'"><span>#</span></a></dt>
+<dd><p>Compute averaged RGB/NIR backgrounds, push RGB background to segmentation, refresh UI.</p>
+<p>Ends initialization when applicable and restarts the projector cycle as needed.</p>
+</dd></dl>
+<dl class="py method">
+<dt class="sig sig-object py" id="camera_app.CameraApp._force_finalize_background_capture">
+<span class="sig-name descname"><span class="pre">_force_finalize_background_capture</span></span><span class="sig-paren">(</span><span class="sig-paren">)</span><a class="headerlink" href="#camera_app.CameraApp._force_finalize_background_capture" title="Link to this definition" x-intersect.margin.0%.0%.-70%.0%="activeSection = '#camera_app.CameraApp._force_finalize_background_capture'"><span>#</span></a></dt>
+<dd><p>Force-finalize background capture (fallback when frame targets are not met in time).</p>
+</dd></dl>
+<dl class="py method">
+<dt class="sig sig-object py" id="camera_app.CameraApp._gui_config_dict">
+<span class="sig-name descname"><span class="pre">_gui_config_dict</span></span><span class="sig-paren">(</span><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">→</span> <span class="sig-return-typehint"><span class="pre">dict</span></span></span><a class="headerlink" href="#camera_app.CameraApp._gui_config_dict" title="Link to this definition" x-intersect.margin.0%.0%.-70%.0%="activeSection = '#camera_app.CameraApp._gui_config_dict'"><span>#</span></a></dt>
+<dd><p>Assemble the full GUI/camera configuration dict for persistence.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Returns<span class="colon">:</span></dt>
+<dd class="field-odd"><p>Keys match <a class="reference internal" href="gui_persistent_config.html#gui_persistent_config.save_gui_config" title="gui_persistent_config.save_gui_config"><code class="xref py py-func docutils literal notranslate"><span class="pre">gui_persistent_config.save_gui_config()</span></code></a> / <code class="docutils literal notranslate"><span class="pre">gui_config.json</span></code> schema.</p>
+</dd>
+<dt class="field-even">Return type<span class="colon">:</span></dt>
+<dd class="field-even"><p>dict</p>
+</dd>
+</dl>
+</dd></dl>
+<dl class="py method">
+<dt class="sig sig-object py" id="camera_app.CameraApp._has_overlap_registration">
+<span class="sig-name descname"><span class="pre">_has_overlap_registration</span></span><span class="sig-paren">(</span><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">→</span> <span class="sig-return-typehint"><span class="pre">bool</span></span></span><a class="headerlink" href="#camera_app.CameraApp._has_overlap_registration" title="Link to this definition" x-intersect.margin.0%.0%.-70%.0%="activeSection = '#camera_app.CameraApp._has_overlap_registration'"><span>#</span></a></dt>
+<dd><p>Return whether a valid projector-to-NIR homography is stored in GUI config.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Returns<span class="colon">:</span></dt>
+<dd class="field-odd"><p><code class="docutils literal notranslate"><span class="pre">True</span></code> if <code class="docutils literal notranslate"><span class="pre">proj_to_nir</span></code> is present and can be reshaped to 3×3 float64.</p>
+</dd>
+<dt class="field-even">Return type<span class="colon">:</span></dt>
+<dd class="field-even"><p>bool</p>
+</dd>
+</dl>
+</dd></dl>
+<dl class="py method">
+<dt class="sig sig-object py" id="camera_app.CameraApp._hide_internal_tuning_widgets">
+<span class="sig-name descname"><span class="pre">_hide_internal_tuning_widgets</span></span><span class="sig-paren">(</span><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">→</span> <span class="sig-return-typehint"><span class="pre">None</span></span></span><a class="headerlink" href="#camera_app.CameraApp._hide_internal_tuning_widgets" title="Link to this definition" x-intersect.margin.0%.0%.-70%.0%="activeSection = '#camera_app.CameraApp._hide_internal_tuning_widgets'"><span>#</span></a></dt>
+<dd><p>Hide widgets that remain in the object tree for config and pipeline use only.</p>
+<p>Recording format, overlay, and background-difference controls stay functional but are not shown.</p>
+</dd></dl>
+<dl class="py method">
+<dt class="sig sig-object py" id="camera_app.CameraApp._link_slider_spin_int">
+<span class="sig-name descname"><span class="pre">_link_slider_spin_int</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">slider</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">spinbox</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">on_val</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#camera_app.CameraApp._link_slider_spin_int" title="Link to this definition" x-intersect.margin.0%.0%.-70%.0%="activeSection = '#camera_app.CameraApp._link_slider_spin_int'"><span>#</span></a></dt>
+<dd><p>Bidirectionally sync a <code class="docutils literal notranslate"><span class="pre">QSlider</span></code> and <code class="docutils literal notranslate"><span class="pre">QSpinBox</span></code> and invoke <code class="docutils literal notranslate"><span class="pre">on_val</span></code> on change.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><ul class="simple">
+<li><p><strong>slider</strong> (<em>PyQt5.QtWidgets.QSlider</em>) – Horizontal crop slider.</p></li>
+<li><p><strong>spinbox</strong> (<em>PyQt5.QtWidgets.QSpinBox</em>) – Paired integer spin box.</p></li>
+<li><p><strong>on_val</strong> (<em>callable</em>) – Called as <code class="docutils literal notranslate"><span class="pre">on_val(int_value)</span></code> when either control changes.</p></li>
+</ul>
+</dd>
+</dl>
+</dd></dl>
+<dl class="py method">
+<dt class="sig sig-object py" id="camera_app.CameraApp._make_crop_panel">
+<span class="sig-name descname"><span class="pre">_make_crop_panel</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">title</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">str</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">crop_dict</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">dict</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#camera_app.CameraApp._make_crop_panel" title="Link to this definition" x-intersect.margin.0%.0%.-70%.0%="activeSection = '#camera_app.CameraApp._make_crop_panel'"><span>#</span></a></dt>
+<dd><p>Build a panel with 4 slider+spinbox rows (left, right, top, bottom) in px.
+Keys match the displayed image edges.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><ul class="simple">
+<li><p><strong>title</strong> (<em>str</em>) – Group box title (e.g. camera label).</p></li>
+<li><p><strong>crop_dict</strong> (<em>dict</em>) – In/out dict with keys <code class="docutils literal notranslate"><span class="pre">left</span></code>, <code class="docutils literal notranslate"><span class="pre">right</span></code>, <code class="docutils literal notranslate"><span class="pre">top</span></code>, <code class="docutils literal notranslate"><span class="pre">bottom</span></code> (pixels).</p></li>
+</ul>
+</dd>
+<dt class="field-even">Returns<span class="colon">:</span></dt>
+<dd class="field-even"><p><code class="docutils literal notranslate"><span class="pre">(layout,</span> <span class="pre">controls)</span></code> where <code class="docutils literal notranslate"><span class="pre">controls</span></code> maps each side to
+<code class="docutils literal notranslate"><span class="pre">{"slider":</span> <span class="pre">QSlider,</span> <span class="pre">"spin":</span> <span class="pre">QSpinBox}</span></code>.</p>
+</dd>
+<dt class="field-odd">Return type<span class="colon">:</span></dt>
+<dd class="field-odd"><p>tuple</p>
+</dd>
+</dl>
+</dd></dl>
+<dl class="py method">
+<dt class="sig sig-object py" id="camera_app.CameraApp._on_charuco_overlap_clicked">
+<span class="sig-name descname"><span class="pre">_on_charuco_overlap_clicked</span></span><span class="sig-paren">(</span><span class="sig-paren">)</span><a class="headerlink" href="#camera_app.CameraApp._on_charuco_overlap_clicked" title="Link to this definition" x-intersect.margin.0%.0%.-70%.0%="activeSection = '#camera_app.CameraApp._on_charuco_overlap_clicked'"><span>#</span></a></dt>
+<dd><p>Start ChArUco overlap calibration: require live stream, ensure projector overlay, run phases.</p>
+</dd></dl>
+<dl class="py method">
+<dt class="sig sig-object py" id="camera_app.CameraApp._on_initialize_clicked">
+<span class="sig-name descname"><span class="pre">_on_initialize_clicked</span></span><span class="sig-paren">(</span><span class="sig-paren">)</span><a class="headerlink" href="#camera_app.CameraApp._on_initialize_clicked" title="Link to this definition" x-intersect.margin.0%.0%.-70%.0%="activeSection = '#camera_app.CameraApp._on_initialize_clicked'"><span>#</span></a></dt>
+<dd><p>Start boot initialization: ensure live stream and projector overlay, then countdown capture.</p>
+<p>No-op if initialization is already running or overlap registration is missing.</p>
+</dd></dl>
+<dl class="py method">
+<dt class="sig sig-object py" id="camera_app.CameraApp._on_nir_preview_error">
+<span class="sig-name descname"><span class="pre">_on_nir_preview_error</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">msg</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">str</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#camera_app.CameraApp._on_nir_preview_error" title="Link to this definition" x-intersect.margin.0%.0%.-70%.0%="activeSection = '#camera_app.CameraApp._on_nir_preview_error'"><span>#</span></a></dt>
+<dd><p>Slot: forward NIR pipeline errors to <a class="reference internal" href="nir_pipeline_controller.html#nir_pipeline_controller.NirPipelineController" title="nir_pipeline_controller.NirPipelineController"><code class="xref py py-class docutils literal notranslate"><span class="pre">nir_pipeline_controller.NirPipelineController</span></code></a>.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><p><strong>msg</strong> (<em>str</em>) – Error description from <a class="reference internal" href="#camera_app.NirPipelineWorker" title="camera_app.NirPipelineWorker"><code class="xref py py-class docutils literal notranslate"><span class="pre">camera_app.NirPipelineWorker</span></code></a>.</p>
+</dd>
+</dl>
+</dd></dl>
+<dl class="py method">
+<dt class="sig sig-object py" id="camera_app.CameraApp._on_nir_preview_ready">
+<span class="sig-name descname"><span class="pre">_on_nir_preview_ready</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">vis</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">ndarray</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#camera_app.CameraApp._on_nir_preview_ready" title="Link to this definition" x-intersect.margin.0%.0%.-70%.0%="activeSection = '#camera_app.CameraApp._on_nir_preview_ready'"><span>#</span></a></dt>
+<dd><p>Slot: forward processed-NIR preview to <a class="reference internal" href="nir_pipeline_controller.html#nir_pipeline_controller.NirPipelineController" title="nir_pipeline_controller.NirPipelineController"><code class="xref py py-class docutils literal notranslate"><span class="pre">nir_pipeline_controller.NirPipelineController</span></code></a>.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><p><strong>vis</strong> (<em>numpy.ndarray</em>) – Processed visualization for the processed-NIR label.</p>
+</dd>
+</dl>
+</dd></dl>
+<dl class="py method">
+<dt class="sig sig-object py" id="camera_app.CameraApp._on_nir_vein_mask_ready">
+<span class="sig-name descname"><span class="pre">_on_nir_vein_mask_ready</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">vein_mask</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">ndarray</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#camera_app.CameraApp._on_nir_vein_mask_ready" title="Link to this definition" x-intersect.margin.0%.0%.-70%.0%="activeSection = '#camera_app.CameraApp._on_nir_vein_mask_ready'"><span>#</span></a></dt>
+<dd><p>Slot: optionally dump debug images, then forward the vein mask to the projector pipeline.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><p><strong>vein_mask</strong> (<em>numpy.ndarray</em>) – Vein mask from <a class="reference internal" href="#camera_app.NirPipelineWorker" title="camera_app.NirPipelineWorker"><code class="xref py py-class docutils literal notranslate"><span class="pre">camera_app.NirPipelineWorker</span></code></a> (float32, pipeline output layout).</p>
+</dd>
+</dl>
+</dd></dl>
+<dl class="py method">
+<dt class="sig sig-object py" id="camera_app.CameraApp._on_projector_toggled">
+<span class="sig-name descname"><span class="pre">_on_projector_toggled</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">checked</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">bool</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#camera_app.CameraApp._on_projector_toggled" title="Link to this definition" x-intersect.margin.0%.0%.-70%.0%="activeSection = '#camera_app.CameraApp._on_projector_toggled'"><span>#</span></a></dt>
+<dd><p>Slot: forward projector toggle to the controller and refresh the button label.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><p><strong>checked</strong> (<em>bool</em>) – Whether vein projection overlay is enabled.</p>
+</dd>
+</dl>
+</dd></dl>
+<dl class="py method">
+<dt class="sig sig-object py" id="camera_app.CameraApp._on_projector_window_closed">
+<span class="sig-name descname"><span class="pre">_on_projector_window_closed</span></span><span class="sig-paren">(</span><span class="sig-paren">)</span><a class="headerlink" href="#camera_app.CameraApp._on_projector_window_closed" title="Link to this definition" x-intersect.margin.0%.0%.-70%.0%="activeSection = '#camera_app.CameraApp._on_projector_window_closed'"><span>#</span></a></dt>
+<dd><p>Slot: notify the projector controller that the projector window was closed.</p>
+</dd></dl>
+<dl class="py method">
+<dt class="sig sig-object py" id="camera_app.CameraApp._on_record_format_changed">
+<span class="sig-name descname"><span class="pre">_on_record_format_changed</span></span><span class="sig-paren">(</span><span class="sig-paren">)</span><a class="headerlink" href="#camera_app.CameraApp._on_record_format_changed" title="Link to this definition" x-intersect.margin.0%.0%.-70%.0%="activeSection = '#camera_app.CameraApp._on_record_format_changed'"><span>#</span></a></dt>
+<dd><p>When user changes format, update both workers.</p>
+</dd></dl>
+<dl class="py method">
+<dt class="sig sig-object py" id="camera_app.CameraApp._on_seg_error">
+<span class="sig-name descname"><span class="pre">_on_seg_error</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">msg</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">str</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#camera_app.CameraApp._on_seg_error" title="Link to this definition" x-intersect.margin.0%.0%.-70%.0%="activeSection = '#camera_app.CameraApp._on_seg_error'"><span>#</span></a></dt>
+<dd><p>Log a hand-segmentation worker error to the console.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><p><strong>msg</strong> (<em>str</em>) – Error message from the worker.</p>
+</dd>
+</dl>
+</dd></dl>
+<dl class="py method">
+<dt class="sig sig-object py" id="camera_app.CameraApp._on_seg_params_changed">
+<span class="sig-name descname"><span class="pre">_on_seg_params_changed</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="o"><span class="pre">*</span></span><span class="n"><span class="pre">_args</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#camera_app.CameraApp._on_seg_params_changed" title="Link to this definition" x-intersect.margin.0%.0%.-70%.0%="activeSection = '#camera_app.CameraApp._on_seg_params_changed'"><span>#</span></a></dt>
+<dd><p>Re-run RGB segmentation and refresh NIR previews when parameters or crops change.</p>
+<p>Updates record crops on both camera workers and republishes the last RGB frame when available.</p>
+</dd></dl>
+<dl class="py method">
+<dt class="sig sig-object py" id="camera_app.CameraApp._persist_gui_settings">
+<span class="sig-name descname"><span class="pre">_persist_gui_settings</span></span><span class="sig-paren">(</span><span class="sig-paren">)</span><a class="headerlink" href="#camera_app.CameraApp._persist_gui_settings" title="Link to this definition" x-intersect.margin.0%.0%.-70%.0%="activeSection = '#camera_app.CameraApp._persist_gui_settings'"><span>#</span></a></dt>
+<dd><p>Write current GUI state to disk.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Returns<span class="colon">:</span></dt>
+<dd class="field-odd"><p><code class="docutils literal notranslate"><span class="pre">(ok,</span> <span class="pre">err_msg)</span></code>; <code class="docutils literal notranslate"><span class="pre">err_msg</span></code> is empty on success.</p>
+</dd>
+<dt class="field-even">Return type<span class="colon">:</span></dt>
+<dd class="field-even"><p>tuple[bool, str]</p>
+</dd>
+</dl>
+</dd></dl>
+<dl class="py method">
+<dt class="sig sig-object py" id="camera_app.CameraApp._project_vein_mask_to_projector_rgb">
+<span class="sig-name descname"><span class="pre">_project_vein_mask_to_projector_rgb</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">vein_mask</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">ndarray</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#camera_app.CameraApp._project_vein_mask_to_projector_rgb" title="Link to this definition" x-intersect.margin.0%.0%.-70%.0%="activeSection = '#camera_app.CameraApp._project_vein_mask_to_projector_rgb'"><span>#</span></a></dt>
+<dd><p>Warp the cropped NIR vein mask into projector pixel space and build an RGB overlay image.</p>
+<p>Combines overlap homographies, optional NIR undistortion, ROI masking, and hand/vein coloring.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><p><strong>vein_mask</strong> (<em>numpy.ndarray</em>) – Vein mask on the <strong>cropped</strong> NIR image, values in <code class="docutils literal notranslate"><span class="pre">[0,</span> <span class="pre">1]</span></code>.</p>
+</dd>
+<dt class="field-even">Returns<span class="colon">:</span></dt>
+<dd class="field-even"><p>RGB uint8 <code class="docutils literal notranslate"><span class="pre">(H,</span> <span class="pre">W,</span> <span class="pre">3)</span></code> projector-sized image, or <code class="docutils literal notranslate"><span class="pre">None</span></code> on failure or invalid geometry.</p>
+</dd>
+<dt class="field-odd">Return type<span class="colon">:</span></dt>
+<dd class="field-odd"><p>numpy.ndarray or None</p>
+</dd>
+</dl>
+</dd></dl>
+<dl class="py method">
+<dt class="sig sig-object py" id="camera_app.CameraApp._refit_nir_proc_preview_box">
+<span class="sig-name descname"><span class="pre">_refit_nir_proc_preview_box</span></span><span class="sig-paren">(</span><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">→</span> <span class="sig-return-typehint"><span class="pre">None</span></span></span><a class="headerlink" href="#camera_app.CameraApp._refit_nir_proc_preview_box" title="Link to this definition" x-intersect.margin.0%.0%.-70%.0%="activeSection = '#camera_app.CameraApp._refit_nir_proc_preview_box'"><span>#</span></a></dt>
+<dd><p>Size the processed-NIR preview frame to match the stacked RGB + NIR column height.</p>
+<p>Applies inner padding so the pixmap stays inside the styled frame.</p>
+</dd></dl>
+<dl class="py method">
+<dt class="sig sig-object py" id="camera_app.CameraApp._refresh_bg_status">
+<span class="sig-name descname"><span class="pre">_refresh_bg_status</span></span><span class="sig-paren">(</span><span class="sig-paren">)</span><a class="headerlink" href="#camera_app.CameraApp._refresh_bg_status" title="Link to this definition" x-intersect.margin.0%.0%.-70%.0%="activeSection = '#camera_app.CameraApp._refresh_bg_status'"><span>#</span></a></dt>
+<dd><p>Update the hint bar text for overlap registration and reference capture (when idle).</p>
+<p>Hides the hint bar when RGB/NIR backgrounds exist.</p>
+</dd></dl>
+<dl class="py method">
+<dt class="sig sig-object py" id="camera_app.CameraApp._refresh_nir_preview">
+<span class="sig-name descname"><span class="pre">_refresh_nir_preview</span></span><span class="sig-paren">(</span><span class="sig-paren">)</span><a class="headerlink" href="#camera_app.CameraApp._refresh_nir_preview" title="Link to this definition" x-intersect.margin.0%.0%.-70%.0%="activeSection = '#camera_app.CameraApp._refresh_nir_preview'"><span>#</span></a></dt>
+<dd><p>Re-run the processed-NIR preview after a parameter change (NIR tuning spins).</p>
+</dd></dl>
+<dl class="py method">
+<dt class="sig sig-object py" id="camera_app.CameraApp._refresh_projector_startup_banner">
+<span class="sig-name descname"><span class="pre">_refresh_projector_startup_banner</span></span><span class="sig-paren">(</span><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">→</span> <span class="sig-return-typehint"><span class="pre">None</span></span></span><a class="headerlink" href="#camera_app.CameraApp._refresh_projector_startup_banner" title="Link to this definition" x-intersect.margin.0%.0%.-70%.0%="activeSection = '#camera_app.CameraApp._refresh_projector_startup_banner'"><span>#</span></a></dt>
+<dd><p>Update the projector fullscreen image with setup/alignment banners when applicable.</p>
+<p>Clears the banner and resumes the normal cycle once overlap exists and a background is stored.</p>
+</dd></dl>
+<dl class="py attribute">
+<dt class="sig sig-object py" id="camera_app.CameraApp._request_nir_pipeline">
+<span class="sig-name descname"><span class="pre">_request_nir_pipeline</span></span><a class="headerlink" href="#camera_app.CameraApp._request_nir_pipeline" title="Link to this definition" x-intersect.margin.0%.0%.-70%.0%="activeSection = '#camera_app.CameraApp._request_nir_pipeline'"><span>#</span></a></dt>
+<dd><p>alias of <code class="xref py py-class docutils literal notranslate"><span class="pre">ndarray</span></code></p>
+</dd></dl>
+<dl class="py method">
+<dt class="sig sig-object py" id="camera_app.CameraApp._schedule_processed_nir_preview">
+<span class="sig-name descname"><span class="pre">_schedule_processed_nir_preview</span></span><span class="sig-paren">(</span><span class="sig-paren">)</span><a class="headerlink" href="#camera_app.CameraApp._schedule_processed_nir_preview" title="Link to this definition" x-intersect.margin.0%.0%.-70%.0%="activeSection = '#camera_app.CameraApp._schedule_processed_nir_preview'"><span>#</span></a></dt>
+<dd><p>Request a debounced processed-NIR preview via <a class="reference internal" href="nir_pipeline_controller.html#nir_pipeline_controller.NirPipelineController" title="nir_pipeline_controller.NirPipelineController"><code class="xref py py-class docutils literal notranslate"><span class="pre">NirPipelineController</span></code></a>.</p>
+</dd></dl>
+<dl class="py method">
+<dt class="sig sig-object py" id="camera_app.CameraApp._segmentation_meta_rgb">
+<span class="sig-name descname"><span class="pre">_segmentation_meta_rgb</span></span><span class="sig-paren">(</span><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">→</span> <span class="sig-return-typehint"><span class="pre">dict</span></span></span><a class="headerlink" href="#camera_app.CameraApp._segmentation_meta_rgb" title="Link to this definition" x-intersect.margin.0%.0%.-70%.0%="activeSection = '#camera_app.CameraApp._segmentation_meta_rgb'"><span>#</span></a></dt>
+<dd><p>Build metadata for RGB hand segmentation (crop, diff threshold, overlay flag).</p>
+<p>Background images are held on <a class="reference internal" href="segmentation_worker.html#segmentation_worker.HandSegmentationWorker" title="segmentation_worker.HandSegmentationWorker"><code class="xref py py-class docutils literal notranslate"><span class="pre">segmentation_worker.HandSegmentationWorker</span></code></a> via <code class="docutils literal notranslate"><span class="pre">set_background</span></code>.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Returns<span class="colon">:</span></dt>
+<dd class="field-odd"><p>Keys include <code class="docutils literal notranslate"><span class="pre">crop1</span></code>, <code class="docutils literal notranslate"><span class="pre">diff_threshold</span></code>, <code class="docutils literal notranslate"><span class="pre">overlay</span></code>, and <code class="docutils literal notranslate"><span class="pre">projector</span></code> (disabled here).</p>
+</dd>
+<dt class="field-even">Return type<span class="colon">:</span></dt>
+<dd class="field-even"><p>dict</p>
+</dd>
+</dl>
+</dd></dl>
+<dl class="py method">
+<dt class="sig sig-object py" id="camera_app.CameraApp._set_label_nir">
+<span class="property"><span class="k"><span class="pre">static</span></span><span class="w"> </span></span><span class="sig-name descname"><span class="pre">_set_label_nir</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">label</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">PyQt5.QtWidgets.QLabel</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">frame</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">ndarray</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#camera_app.CameraApp._set_label_nir" title="Link to this definition" x-intersect.margin.0%.0%.-70%.0%="activeSection = '#camera_app.CameraApp._set_label_nir'"><span>#</span></a></dt>
+<dd><p>Scale and show an NIR image on a QLabel (grayscale replicated to RGB when 2-D).</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><ul class="simple">
+<li><p><strong>label</strong> (<em>PyQt5.QtWidgets.QLabel</em>) – Target label widget.</p></li>
+<li><p><strong>frame</strong> (<em>numpy.ndarray</em>) – Non-empty uint8 image, shape <code class="docutils literal notranslate"><span class="pre">(H,</span> <span class="pre">W)</span></code> or <code class="docutils literal notranslate"><span class="pre">(H,</span> <span class="pre">W,</span> <span class="pre">C)</span></code>.</p></li>
+</ul>
+</dd>
+</dl>
+</dd></dl>
+<dl class="py method">
+<dt class="sig sig-object py" id="camera_app.CameraApp._set_label_rgb">
+<span class="property"><span class="k"><span class="pre">static</span></span><span class="w"> </span></span><span class="sig-name descname"><span class="pre">_set_label_rgb</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">label</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">PyQt5.QtWidgets.QLabel</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">rgb</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">ndarray</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#camera_app.CameraApp._set_label_rgb" title="Link to this definition" x-intersect.margin.0%.0%.-70%.0%="activeSection = '#camera_app.CameraApp._set_label_rgb'"><span>#</span></a></dt>
+<dd><p>Scale and show a cropped RGB uint8 image on a QLabel.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><ul class="simple">
+<li><p><strong>label</strong> (<em>PyQt5.QtWidgets.QLabel</em>) – Target label widget.</p></li>
+<li><p><strong>rgb</strong> (<em>numpy.ndarray</em>) – Non-empty RGB uint8 array <code class="docutils literal notranslate"><span class="pre">(H,</span> <span class="pre">W,</span> <span class="pre">3)</span></code>.</p></li>
+</ul>
+</dd>
+</dl>
+</dd></dl>
+<dl class="py method">
+<dt class="sig sig-object py" id="camera_app.CameraApp._show_projector_white_roi">
+<span class="sig-name descname"><span class="pre">_show_projector_white_roi</span></span><span class="sig-paren">(</span><span class="sig-paren">)</span><a class="headerlink" href="#camera_app.CameraApp._show_projector_white_roi" title="Link to this definition" x-intersect.margin.0%.0%.-70%.0%="activeSection = '#camera_app.CameraApp._show_projector_white_roi'"><span>#</span></a></dt>
+<dd><p>Show the white ROI phase on the projector (delegates to the projector controller).</p>
+</dd></dl>
+<dl class="py method">
+<dt class="sig sig-object py" id="camera_app.CameraApp._snapshot_nir_pipeline_inputs">
+<span class="sig-name descname"><span class="pre">_snapshot_nir_pipeline_inputs</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="keyword-only-separator o"><abbr title="Keyword-only parameters separator (PEP 3102)"><span class="pre">*</span></abbr></span></em>, <em class="sig-param"><span class="n"><span class="pre">allow_suppressed</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">bool</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">False</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">nir_full_frame</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">ndarray</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">rgb_full_frame</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">ndarray</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#camera_app.CameraApp._snapshot_nir_pipeline_inputs" title="Link to this definition" x-intersect.margin.0%.0%.-70%.0%="activeSection = '#camera_app.CameraApp._snapshot_nir_pipeline_inputs'"><span>#</span></a></dt>
+<dd><p>Delegate to <a class="reference internal" href="nir_pipeline_controller.html#nir_pipeline_controller.NirPipelineController.snapshot_nir_pipeline_inputs" title="nir_pipeline_controller.NirPipelineController.snapshot_nir_pipeline_inputs"><code class="xref py py-meth docutils literal notranslate"><span class="pre">nir_pipeline_controller.NirPipelineController.snapshot_nir_pipeline_inputs()</span></code></a>.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><ul class="simple">
+<li><p><strong>allow_suppressed</strong> (<em>bool</em><em>, </em><em>optional</em>) – If true, skip the “initialization not done” gate (see controller).</p></li>
+<li><p><strong>nir_full_frame</strong> (<em>numpy.ndarray</em><em> or </em><em>None</em><em>, </em><em>optional</em>) – Full NIR frame; default is the app’s last NIR frame.</p></li>
+<li><p><strong>rgb_full_frame</strong> (<em>numpy.ndarray</em><em> or </em><em>None</em><em>, </em><em>optional</em>) – Full RGB frame; default is the app’s last RGB frame.</p></li>
+</ul>
+</dd>
+<dt class="field-even">Returns<span class="colon">:</span></dt>
+<dd class="field-even"><p>Same as the controller method (<code class="docutils literal notranslate"><span class="pre">(nir_crop_u8,</span> <span class="pre">mask,</span> <span class="pre">kwargs)</span></code> or <code class="docutils literal notranslate"><span class="pre">None</span></code>).</p>
+</dd>
+<dt class="field-odd">Return type<span class="colon">:</span></dt>
+<dd class="field-odd"><p>tuple or None</p>
+</dd>
+</dl>
+</dd></dl>
+<dl class="py method">
+<dt class="sig sig-object py" id="camera_app.CameraApp._sync_crop_ui_from_dict">
+<span class="sig-name descname"><span class="pre">_sync_crop_ui_from_dict</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">crop_dict</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">dict</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">controls</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">dict</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#camera_app.CameraApp._sync_crop_ui_from_dict" title="Link to this definition" x-intersect.margin.0%.0%.-70%.0%="activeSection = '#camera_app.CameraApp._sync_crop_ui_from_dict'"><span>#</span></a></dt>
+<dd><p>Apply <code class="docutils literal notranslate"><span class="pre">crop_dict</span></code> edge values to the paired slider/spin controls (GUI thread).</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><ul class="simple">
+<li><p><strong>crop_dict</strong> (<em>dict</em>) – Keys <code class="docutils literal notranslate"><span class="pre">left</span></code>, <code class="docutils literal notranslate"><span class="pre">right</span></code>, <code class="docutils literal notranslate"><span class="pre">top</span></code>, <code class="docutils literal notranslate"><span class="pre">bottom</span></code> with pixel counts.</p></li>
+<li><p><strong>controls</strong> (<em>dict</em>) – Same keys mapping to <code class="docutils literal notranslate"><span class="pre">{"slider":</span> <span class="pre">QSlider,</span> <span class="pre">"spin":</span> <span class="pre">QSpinBox}</span></code>.</p></li>
+</ul>
+</dd>
+</dl>
+</dd></dl>
+<dl class="py method">
+<dt class="sig sig-object py" id="camera_app.CameraApp._try_finalize_background_capture">
+<span class="sig-name descname"><span class="pre">_try_finalize_background_capture</span></span><span class="sig-paren">(</span><span class="sig-paren">)</span><a class="headerlink" href="#camera_app.CameraApp._try_finalize_background_capture" title="Link to this definition" x-intersect.margin.0%.0%.-70%.0%="activeSection = '#camera_app.CameraApp._try_finalize_background_capture'"><span>#</span></a></dt>
+<dd><p>Finalize background capture once enough RGB/NIR frames have been buffered.</p>
+</dd></dl>
+<dl class="py method">
+<dt class="sig sig-object py" id="camera_app.CameraApp._update_main_flow_ui">
+<span class="sig-name descname"><span class="pre">_update_main_flow_ui</span></span><span class="sig-paren">(</span><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">→</span> <span class="sig-return-typehint"><span class="pre">None</span></span></span><a class="headerlink" href="#camera_app.CameraApp._update_main_flow_ui" title="Link to this definition" x-intersect.margin.0%.0%.-70%.0%="activeSection = '#camera_app.CameraApp._update_main_flow_ui'"><span>#</span></a></dt>
+<dd><p>Synchronize initialize-button text, projector banner state, and related panels.</p>
+<p>Updates background hint text, vein-projection visibility, and processed-NIR visibility.</p>
+</dd></dl>
+<dl class="py method">
+<dt class="sig sig-object py" id="camera_app.CameraApp._update_nir_label">
+<span class="sig-name descname"><span class="pre">_update_nir_label</span></span><span class="sig-paren">(</span><span class="sig-paren">)</span><a class="headerlink" href="#camera_app.CameraApp._update_nir_label" title="Link to this definition" x-intersect.margin.0%.0%.-70%.0%="activeSection = '#camera_app.CameraApp._update_nir_label'"><span>#</span></a></dt>
+<dd><p>Update raw NIR preview; schedule processed preview when not driven solely by the projector cycle.</p>
+<p>When the startup banner is active or projection overlay is off, processed preview is scheduled here.</p>
+</dd></dl>
+<dl class="py method">
+<dt class="sig sig-object py" id="camera_app.CameraApp._update_nir_proc_panel_visibility">
+<span class="sig-name descname"><span class="pre">_update_nir_proc_panel_visibility</span></span><span class="sig-paren">(</span><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">→</span> <span class="sig-return-typehint"><span class="pre">None</span></span></span><a class="headerlink" href="#camera_app.CameraApp._update_nir_proc_panel_visibility" title="Link to this definition" x-intersect.margin.0%.0%.-70%.0%="activeSection = '#camera_app.CameraApp._update_nir_proc_panel_visibility'"><span>#</span></a></dt>
+<dd><p>Show or hide the processed-NIR preview panel.</p>
+<p>The panel is shown only after boot initialization (reference capture) has completed.</p>
+</dd></dl>
+<dl class="py method">
+<dt class="sig sig-object py" id="camera_app.CameraApp._update_nir_raw_preview">
+<span class="sig-name descname"><span class="pre">_update_nir_raw_preview</span></span><span class="sig-paren">(</span><span class="sig-paren">)</span><a class="headerlink" href="#camera_app.CameraApp._update_nir_raw_preview" title="Link to this definition" x-intersect.margin.0%.0%.-70%.0%="activeSection = '#camera_app.CameraApp._update_nir_raw_preview'"><span>#</span></a></dt>
+<dd><p>Refresh the raw NIR label using the last frame and Cam2 crop; refits the proc box when initialized.</p>
+</dd></dl>
+<dl class="py method">
+<dt class="sig sig-object py" id="camera_app.CameraApp._update_vein_projection_button_visibility">
+<span class="sig-name descname"><span class="pre">_update_vein_projection_button_visibility</span></span><span class="sig-paren">(</span><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">→</span> <span class="sig-return-typehint"><span class="pre">None</span></span></span><a class="headerlink" href="#camera_app.CameraApp._update_vein_projection_button_visibility" title="Link to this definition" x-intersect.margin.0%.0%.-70%.0%="activeSection = '#camera_app.CameraApp._update_vein_projection_button_visibility'"><span>#</span></a></dt>
+<dd><p>Show or hide the vein-projection toggle based on calibration and capture state.</p>
+<p>The control is visible only when overlap registration exists, a reference background
+is stored, live streaming is on, and boot initialization is not running.</p>
+</dd></dl>
+<dl class="py method">
+<dt class="sig sig-object py" id="camera_app.CameraApp.closeEvent">
+<span class="sig-name descname"><span class="pre">closeEvent</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">event</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#camera_app.CameraApp.closeEvent" title="Link to this definition" x-intersect.margin.0%.0%.-70%.0%="activeSection = '#camera_app.CameraApp.closeEvent'"><span>#</span></a></dt>
+<dd><p>Ensure proper shutdown of camera threads and the camera manager
+when the application window is closed.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><p><strong>event</strong> (<em>PyQt5.QtGui.QCloseEvent</em>) – Qt close event for this widget.</p>
+</dd>
+</dl>
+</dd></dl>
+<dl class="py method">
+<dt class="sig sig-object py" id="camera_app.CameraApp.show_error">
+<span class="sig-name descname"><span class="pre">show_error</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">msg</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#camera_app.CameraApp.show_error" title="Link to this definition" x-intersect.margin.0%.0%.-70%.0%="activeSection = '#camera_app.CameraApp.show_error'"><span>#</span></a></dt>
+<dd><p>Show a modal error dialog.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><p><strong>msg</strong> (<em>str</em>) – Message text for the user.</p>
+</dd>
+</dl>
+</dd></dl>
+<dl class="py method">
+<dt class="sig sig-object py" id="camera_app.CameraApp.start_stream">
+<span class="sig-name descname"><span class="pre">start_stream</span></span><span class="sig-paren">(</span><span class="sig-paren">)</span><a class="headerlink" href="#camera_app.CameraApp.start_stream" title="Link to this definition" x-intersect.margin.0%.0%.-70%.0%="activeSection = '#camera_app.CameraApp.start_stream'"><span>#</span></a></dt>
+<dd><p>Start live streaming on both cameras.</p>
+<p>Camera 2 is started after <code class="docutils literal notranslate"><span class="pre">_CAM2_START_LIVE_DELAY_MS</span></code> ms to reduce initialization
+conflicts or hardware load peaks.</p>
+</dd></dl>
+<dl class="py method">
+<dt class="sig sig-object py" id="camera_app.CameraApp.sync_vein_projection_button_label">
+<span class="sig-name descname"><span class="pre">sync_vein_projection_button_label</span></span><span class="sig-paren">(</span><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">→</span> <span class="sig-return-typehint"><span class="pre">None</span></span></span><a class="headerlink" href="#camera_app.CameraApp.sync_vein_projection_button_label" title="Link to this definition" x-intersect.margin.0%.0%.-70%.0%="activeSection = '#camera_app.CameraApp.sync_vein_projection_button_label'"><span>#</span></a></dt>
+<dd><p>Set the vein-projection toggle label to the next user action (on vs. off).</p>
+<p>When projection is on, the button reads “aus” (turn off); when off, “an” (turn on).</p>
+</dd></dl>
+<dl class="py method">
+<dt class="sig sig-object py" id="camera_app.CameraApp.update_image1">
+<span class="sig-name descname"><span class="pre">update_image1</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">frame</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">ndarray</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#camera_app.CameraApp.update_image1" title="Link to this definition" x-intersect.margin.0%.0%.-70%.0%="activeSection = '#camera_app.CameraApp.update_image1'"><span>#</span></a></dt>
+<dd><p>Slot: update camera 1 (RGB) preview and forward frames to segmentation and projector logic.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><p><strong>frame</strong> (<em>numpy.ndarray</em>) – RGB frame; orientation is already corrected in the camera worker.</p>
+</dd>
+</dl>
+</dd></dl>
+<dl class="py method">
+<dt class="sig sig-object py" id="camera_app.CameraApp.update_image2">
+<span class="sig-name descname"><span class="pre">update_image2</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">frame</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">ndarray</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#camera_app.CameraApp.update_image2" title="Link to this definition" x-intersect.margin.0%.0%.-70%.0%="activeSection = '#camera_app.CameraApp.update_image2'"><span>#</span></a></dt>
+<dd><p>Slot: update camera 2 (NIR) preview and forward frames to projector logic.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><p><strong>frame</strong> (<em>numpy.ndarray</em>) – NIR frame from the worker.</p>
+</dd>
+</dl>
+</dd></dl>
+</dd></dl>
+<dl class="py class">
+<dt class="sig sig-object py" id="camera_app.NirPipelineWorker">
+<span class="property"><span class="k"><span class="pre">class</span></span><span class="w"> </span></span><span class="sig-prename descclassname"><span class="pre">camera_app.</span></span><span class="sig-name descname"><span class="pre">NirPipelineWorker</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="o"><span class="pre">*</span></span><span class="n"><span class="pre">args</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">Any</span></span></em>, <em class="sig-param"><span class="o"><span class="pre">**</span></span><span class="n"><span class="pre">kwargs</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">Any</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#camera_app.NirPipelineWorker" title="Link to this definition" x-intersect.margin.0%.0%.-70%.0%="activeSection = '#camera_app.NirPipelineWorker'"><span>#</span></a></dt>
+<dd><p>Run <a class="reference internal" href="processing_pipeline.html#processing_pipeline.process_images" title="processing_pipeline.process_images"><code class="xref py py-func docutils literal notranslate"><span class="pre">processing_pipeline.process_images()</span></code></a> off the GUI thread (Frangi / filters can take seconds).</p>
+<p>PyQt signals: <code class="docutils literal notranslate"><span class="pre">preview_ready</span></code> (RGB preview <code class="docutils literal notranslate"><span class="pre">numpy.ndarray</span></code>), <code class="docutils literal notranslate"><span class="pre">vein_mask_ready</span></code> (float32 mask),
+<code class="docutils literal notranslate"><span class="pre">error_occurred</span></code> (error string on exceptions).</p>
+<dl class="py attribute">
+<dt class="sig sig-object py" id="camera_app.NirPipelineWorker.error_occurred">
+<span class="sig-name descname"><span class="pre">error_occurred</span></span><a class="headerlink" href="#camera_app.NirPipelineWorker.error_occurred" title="Link to this definition" x-intersect.margin.0%.0%.-70%.0%="activeSection = '#camera_app.NirPipelineWorker.error_occurred'"><span>#</span></a></dt>
+<dd><p>alias of <code class="xref py py-class docutils literal notranslate"><span class="pre">str</span></code></p>
+</dd></dl>
+<dl class="py attribute">
+<dt class="sig sig-object py" id="camera_app.NirPipelineWorker.preview_ready">
+<span class="sig-name descname"><span class="pre">preview_ready</span></span><a class="headerlink" href="#camera_app.NirPipelineWorker.preview_ready" title="Link to this definition" x-intersect.margin.0%.0%.-70%.0%="activeSection = '#camera_app.NirPipelineWorker.preview_ready'"><span>#</span></a></dt>
+<dd><p>alias of <code class="xref py py-class docutils literal notranslate"><span class="pre">ndarray</span></code></p>
+</dd></dl>
+<dl class="py method">
+<dt class="sig sig-object py" id="camera_app.NirPipelineWorker.run">
+<span class="sig-name descname"><span class="pre">run</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">nir_u8</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">ndarray</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">mask</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">ndarray</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">kwargs</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">dict</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#camera_app.NirPipelineWorker.run" title="Link to this definition" x-intersect.margin.0%.0%.-70%.0%="activeSection = '#camera_app.NirPipelineWorker.run'"><span>#</span></a></dt>
+<dd><p>Compute the vein mask and RGB preview, then emit signals.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><ul class="simple">
+<li><p><strong>nir_u8</strong> (<em>numpy.ndarray</em>) – NIR image as uint8.</p></li>
+<li><p><strong>mask</strong> (<em>numpy.ndarray</em>) – Mask passed to <a class="reference internal" href="processing_pipeline.html#processing_pipeline.process_images" title="processing_pipeline.process_images"><code class="xref py py-func docutils literal notranslate"><span class="pre">processing_pipeline.process_images()</span></code></a>.</p></li>
+<li><p><strong>kwargs</strong> (<em>dict</em>) – Additional keyword arguments for <a class="reference internal" href="processing_pipeline.html#processing_pipeline.process_images" title="processing_pipeline.process_images"><code class="xref py py-func docutils literal notranslate"><span class="pre">processing_pipeline.process_images()</span></code></a>.</p></li>
+</ul>
+</dd>
+</dl>
+</dd></dl>
+<dl class="py attribute">
+<dt class="sig sig-object py" id="camera_app.NirPipelineWorker.vein_mask_ready">
+<span class="sig-name descname"><span class="pre">vein_mask_ready</span></span><a class="headerlink" href="#camera_app.NirPipelineWorker.vein_mask_ready" title="Link to this definition" x-intersect.margin.0%.0%.-70%.0%="activeSection = '#camera_app.NirPipelineWorker.vein_mask_ready'"><span>#</span></a></dt>
+<dd><p>alias of <code class="xref py py-class docutils literal notranslate"><span class="pre">ndarray</span></code></p>
+</dd></dl>
+</dd></dl>
+<dl class="py function">
+<dt class="sig sig-object py" id="camera_app._nir_preview_with_mask_overlay">
+<span class="sig-prename descclassname"><span class="pre">camera_app.</span></span><span class="sig-name descname"><span class="pre">_nir_preview_with_mask_overlay</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">nir_gray</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">ndarray</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">mask01</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">ndarray</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">→</span> <span class="sig-return-typehint"><span class="pre">ndarray</span></span></span><a class="headerlink" href="#camera_app._nir_preview_with_mask_overlay" title="Link to this definition" x-intersect.margin.0%.0%.-70%.0%="activeSection = '#camera_app._nir_preview_with_mask_overlay'"><span>#</span></a></dt>
+<dd><p>Build an RGB uint8 preview with a semi-transparent vein mask overlay.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><ul class="simple">
+<li><p><strong>nir_gray</strong> (<em>numpy.ndarray</em>) – Single-channel NIR image <code class="docutils literal notranslate"><span class="pre">(H,</span> <span class="pre">W)</span></code> or <code class="docutils literal notranslate"><span class="pre">(H,</span> <span class="pre">W,</span> <span class="pre">1)</span></code>, typically uint8.</p></li>
+<li><p><strong>mask01</strong> (<em>numpy.ndarray</em>) – Vein mask with values in <code class="docutils literal notranslate"><span class="pre">[0,</span> <span class="pre">1]</span></code>, same height/width as <code class="docutils literal notranslate"><span class="pre">nir_gray</span></code>.</p></li>
+</ul>
+</dd>
+<dt class="field-even">Returns<span class="colon">:</span></dt>
+<dd class="field-even"><p>RGB uint8 array <code class="docutils literal notranslate"><span class="pre">(H,</span> <span class="pre">W,</span> <span class="pre">3)</span></code> suitable for QLabel pixmap display.</p>
+</dd>
+<dt class="field-odd">Return type<span class="colon">:</span></dt>
+<dd class="field-odd"><p>numpy.ndarray</p>
+</dd>
+</dl>
+</dd></dl>
+</section>
+</div></div><aside class="hidden text-sm xl:block" id="right-sidebar">
+<div class="sticky top-16 -mt-10 max-h-[calc(100vh-5rem)] h-full overflow-y-auto pt-6 space-y-2"><p class="font-medium">On this page</p>
+<ul>
+<li><a :data-current="activeSection === '#camera_app.CameraApp'" class="reference internal" href="#camera_app.CameraApp"><code class="docutils literal notranslate"><span class="pre">CameraApp</span></code></a><ul>
+<li><a :data-current="activeSection === '#camera_app.CameraApp.__init__'" class="reference internal" href="#camera_app.CameraApp.__init__"><code class="docutils literal notranslate"><span class="pre">CameraApp.__init__()</span></code></a></li>
+<li><a :data-current="activeSection === '#camera_app.CameraApp._apply_projector_preview'" class="reference internal" href="#camera_app.CameraApp._apply_projector_preview"><code class="docutils literal notranslate"><span class="pre">CameraApp._apply_projector_preview()</span></code></a></li>
+<li><a :data-current="activeSection === '#camera_app.CameraApp._apply_record_format'" class="reference internal" href="#camera_app.CameraApp._apply_record_format"><code class="docutils literal notranslate"><span class="pre">CameraApp._apply_record_format()</span></code></a></li>
+<li><a :data-current="activeSection === '#camera_app.CameraApp._apply_rgb_preview'" class="reference internal" href="#camera_app.CameraApp._apply_rgb_preview"><code class="docutils literal notranslate"><span class="pre">CameraApp._apply_rgb_preview()</span></code></a></li>
+<li><a :data-current="activeSection === '#camera_app.CameraApp._average_frame_stack'" class="reference internal" href="#camera_app.CameraApp._average_frame_stack"><code class="docutils literal notranslate"><span class="pre">CameraApp._average_frame_stack()</span></code></a></li>
+<li><a :data-current="activeSection === '#camera_app.CameraApp._begin_background_frame_collection'" class="reference internal" href="#camera_app.CameraApp._begin_background_frame_collection"><code class="docutils literal notranslate"><span class="pre">CameraApp._begin_background_frame_collection()</span></code></a></li>
+<li><a :data-current="activeSection === '#camera_app.CameraApp._capture_background'" class="reference internal" href="#camera_app.CameraApp._capture_background"><code class="docutils literal notranslate"><span class="pre">CameraApp._capture_background()</span></code></a></li>
+<li><a :data-current="activeSection === '#camera_app.CameraApp._charuco_phase_compute_and_restore'" class="reference internal" href="#camera_app.CameraApp._charuco_phase_compute_and_restore"><code class="docutils literal notranslate"><span class="pre">CameraApp._charuco_phase_compute_and_restore()</span></code></a></li>
+<li><a :data-current="activeSection === '#camera_app.CameraApp._charuco_phase_place_pattern'" class="reference internal" href="#camera_app.CameraApp._charuco_phase_place_pattern"><code class="docutils literal notranslate"><span class="pre">CameraApp._charuco_phase_place_pattern()</span></code></a></li>
+<li><a :data-current="activeSection === '#camera_app.CameraApp._charuco_phase_show_board'" class="reference internal" href="#camera_app.CameraApp._charuco_phase_show_board"><code class="docutils literal notranslate"><span class="pre">CameraApp._charuco_phase_show_board()</span></code></a></li>
+<li><a :data-current="activeSection === '#camera_app.CameraApp._crop_nir_frame'" class="reference internal" href="#camera_app.CameraApp._crop_nir_frame"><code class="docutils literal notranslate"><span class="pre">CameraApp._crop_nir_frame()</span></code></a></li>
+<li><a :data-current="activeSection === '#camera_app.CameraApp._debug_save_cycle_inputs'" class="reference internal" href="#camera_app.CameraApp._debug_save_cycle_inputs"><code class="docutils literal notranslate"><span class="pre">CameraApp._debug_save_cycle_inputs()</span></code></a></li>
+<li><a :data-current="activeSection === '#camera_app.CameraApp._debug_save_cycle_vein_mask'" class="reference internal" href="#camera_app.CameraApp._debug_save_cycle_vein_mask"><code class="docutils literal notranslate"><span class="pre">CameraApp._debug_save_cycle_vein_mask()</span></code></a></li>
+<li><a :data-current="activeSection === '#camera_app.CameraApp._ensure_projector_on_and_sync_flow'" class="reference internal" href="#camera_app.CameraApp._ensure_projector_on_and_sync_flow"><code class="docutils literal notranslate"><span class="pre">CameraApp._ensure_projector_on_and_sync_flow()</span></code></a></li>
+<li><a :data-current="activeSection === '#camera_app.CameraApp._finalize_background_capture'" class="reference internal" href="#camera_app.CameraApp._finalize_background_capture"><code class="docutils literal notranslate"><span class="pre">CameraApp._finalize_background_capture()</span></code></a></li>
+<li><a :data-current="activeSection === '#camera_app.CameraApp._force_finalize_background_capture'" class="reference internal" href="#camera_app.CameraApp._force_finalize_background_capture"><code class="docutils literal notranslate"><span class="pre">CameraApp._force_finalize_background_capture()</span></code></a></li>
+<li><a :data-current="activeSection === '#camera_app.CameraApp._gui_config_dict'" class="reference internal" href="#camera_app.CameraApp._gui_config_dict"><code class="docutils literal notranslate"><span class="pre">CameraApp._gui_config_dict()</span></code></a></li>
+<li><a :data-current="activeSection === '#camera_app.CameraApp._has_overlap_registration'" class="reference internal" href="#camera_app.CameraApp._has_overlap_registration"><code class="docutils literal notranslate"><span class="pre">CameraApp._has_overlap_registration()</span></code></a></li>
+<li><a :data-current="activeSection === '#camera_app.CameraApp._hide_internal_tuning_widgets'" class="reference internal" href="#camera_app.CameraApp._hide_internal_tuning_widgets"><code class="docutils literal notranslate"><span class="pre">CameraApp._hide_internal_tuning_widgets()</span></code></a></li>
+<li><a :data-current="activeSection === '#camera_app.CameraApp._link_slider_spin_int'" class="reference internal" href="#camera_app.CameraApp._link_slider_spin_int"><code class="docutils literal notranslate"><span class="pre">CameraApp._link_slider_spin_int()</span></code></a></li>
+<li><a :data-current="activeSection === '#camera_app.CameraApp._make_crop_panel'" class="reference internal" href="#camera_app.CameraApp._make_crop_panel"><code class="docutils literal notranslate"><span class="pre">CameraApp._make_crop_panel()</span></code></a></li>
+<li><a :data-current="activeSection === '#camera_app.CameraApp._on_charuco_overlap_clicked'" class="reference internal" href="#camera_app.CameraApp._on_charuco_overlap_clicked"><code class="docutils literal notranslate"><span class="pre">CameraApp._on_charuco_overlap_clicked()</span></code></a></li>
+<li><a :data-current="activeSection === '#camera_app.CameraApp._on_initialize_clicked'" class="reference internal" href="#camera_app.CameraApp._on_initialize_clicked"><code class="docutils literal notranslate"><span class="pre">CameraApp._on_initialize_clicked()</span></code></a></li>
+<li><a :data-current="activeSection === '#camera_app.CameraApp._on_nir_preview_error'" class="reference internal" href="#camera_app.CameraApp._on_nir_preview_error"><code class="docutils literal notranslate"><span class="pre">CameraApp._on_nir_preview_error()</span></code></a></li>
+<li><a :data-current="activeSection === '#camera_app.CameraApp._on_nir_preview_ready'" class="reference internal" href="#camera_app.CameraApp._on_nir_preview_ready"><code class="docutils literal notranslate"><span class="pre">CameraApp._on_nir_preview_ready()</span></code></a></li>
+<li><a :data-current="activeSection === '#camera_app.CameraApp._on_nir_vein_mask_ready'" class="reference internal" href="#camera_app.CameraApp._on_nir_vein_mask_ready"><code class="docutils literal notranslate"><span class="pre">CameraApp._on_nir_vein_mask_ready()</span></code></a></li>
+<li><a :data-current="activeSection === '#camera_app.CameraApp._on_projector_toggled'" class="reference internal" href="#camera_app.CameraApp._on_projector_toggled"><code class="docutils literal notranslate"><span class="pre">CameraApp._on_projector_toggled()</span></code></a></li>
+<li><a :data-current="activeSection === '#camera_app.CameraApp._on_projector_window_closed'" class="reference internal" href="#camera_app.CameraApp._on_projector_window_closed"><code class="docutils literal notranslate"><span class="pre">CameraApp._on_projector_window_closed()</span></code></a></li>
+<li><a :data-current="activeSection === '#camera_app.CameraApp._on_record_format_changed'" class="reference internal" href="#camera_app.CameraApp._on_record_format_changed"><code class="docutils literal notranslate"><span class="pre">CameraApp._on_record_format_changed()</span></code></a></li>
+<li><a :data-current="activeSection === '#camera_app.CameraApp._on_seg_error'" class="reference internal" href="#camera_app.CameraApp._on_seg_error"><code class="docutils literal notranslate"><span class="pre">CameraApp._on_seg_error()</span></code></a></li>
+<li><a :data-current="activeSection === '#camera_app.CameraApp._on_seg_params_changed'" class="reference internal" href="#camera_app.CameraApp._on_seg_params_changed"><code class="docutils literal notranslate"><span class="pre">CameraApp._on_seg_params_changed()</span></code></a></li>
+<li><a :data-current="activeSection === '#camera_app.CameraApp._persist_gui_settings'" class="reference internal" href="#camera_app.CameraApp._persist_gui_settings"><code class="docutils literal notranslate"><span class="pre">CameraApp._persist_gui_settings()</span></code></a></li>
+<li><a :data-current="activeSection === '#camera_app.CameraApp._project_vein_mask_to_projector_rgb'" class="reference internal" href="#camera_app.CameraApp._project_vein_mask_to_projector_rgb"><code class="docutils literal notranslate"><span class="pre">CameraApp._project_vein_mask_to_projector_rgb()</span></code></a></li>
+<li><a :data-current="activeSection === '#camera_app.CameraApp._refit_nir_proc_preview_box'" class="reference internal" href="#camera_app.CameraApp._refit_nir_proc_preview_box"><code class="docutils literal notranslate"><span class="pre">CameraApp._refit_nir_proc_preview_box()</span></code></a></li>
+<li><a :data-current="activeSection === '#camera_app.CameraApp._refresh_bg_status'" class="reference internal" href="#camera_app.CameraApp._refresh_bg_status"><code class="docutils literal notranslate"><span class="pre">CameraApp._refresh_bg_status()</span></code></a></li>
+<li><a :data-current="activeSection === '#camera_app.CameraApp._refresh_nir_preview'" class="reference internal" href="#camera_app.CameraApp._refresh_nir_preview"><code class="docutils literal notranslate"><span class="pre">CameraApp._refresh_nir_preview()</span></code></a></li>
+<li><a :data-current="activeSection === '#camera_app.CameraApp._refresh_projector_startup_banner'" class="reference internal" href="#camera_app.CameraApp._refresh_projector_startup_banner"><code class="docutils literal notranslate"><span class="pre">CameraApp._refresh_projector_startup_banner()</span></code></a></li>
+<li><a :data-current="activeSection === '#camera_app.CameraApp._request_nir_pipeline'" class="reference internal" href="#camera_app.CameraApp._request_nir_pipeline"><code class="docutils literal notranslate"><span class="pre">CameraApp._request_nir_pipeline</span></code></a></li>
+<li><a :data-current="activeSection === '#camera_app.CameraApp._schedule_processed_nir_preview'" class="reference internal" href="#camera_app.CameraApp._schedule_processed_nir_preview"><code class="docutils literal notranslate"><span class="pre">CameraApp._schedule_processed_nir_preview()</span></code></a></li>
+<li><a :data-current="activeSection === '#camera_app.CameraApp._segmentation_meta_rgb'" class="reference internal" href="#camera_app.CameraApp._segmentation_meta_rgb"><code class="docutils literal notranslate"><span class="pre">CameraApp._segmentation_meta_rgb()</span></code></a></li>
+<li><a :data-current="activeSection === '#camera_app.CameraApp._set_label_nir'" class="reference internal" href="#camera_app.CameraApp._set_label_nir"><code class="docutils literal notranslate"><span class="pre">CameraApp._set_label_nir()</span></code></a></li>
+<li><a :data-current="activeSection === '#camera_app.CameraApp._set_label_rgb'" class="reference internal" href="#camera_app.CameraApp._set_label_rgb"><code class="docutils literal notranslate"><span class="pre">CameraApp._set_label_rgb()</span></code></a></li>
+<li><a :data-current="activeSection === '#camera_app.CameraApp._show_projector_white_roi'" class="reference internal" href="#camera_app.CameraApp._show_projector_white_roi"><code class="docutils literal notranslate"><span class="pre">CameraApp._show_projector_white_roi()</span></code></a></li>
+<li><a :data-current="activeSection === '#camera_app.CameraApp._snapshot_nir_pipeline_inputs'" class="reference internal" href="#camera_app.CameraApp._snapshot_nir_pipeline_inputs"><code class="docutils literal notranslate"><span class="pre">CameraApp._snapshot_nir_pipeline_inputs()</span></code></a></li>
+<li><a :data-current="activeSection === '#camera_app.CameraApp._sync_crop_ui_from_dict'" class="reference internal" href="#camera_app.CameraApp._sync_crop_ui_from_dict"><code class="docutils literal notranslate"><span class="pre">CameraApp._sync_crop_ui_from_dict()</span></code></a></li>
+<li><a :data-current="activeSection === '#camera_app.CameraApp._try_finalize_background_capture'" class="reference internal" href="#camera_app.CameraApp._try_finalize_background_capture"><code class="docutils literal notranslate"><span class="pre">CameraApp._try_finalize_background_capture()</span></code></a></li>
+<li><a :data-current="activeSection === '#camera_app.CameraApp._update_main_flow_ui'" class="reference internal" href="#camera_app.CameraApp._update_main_flow_ui"><code class="docutils literal notranslate"><span class="pre">CameraApp._update_main_flow_ui()</span></code></a></li>
+<li><a :data-current="activeSection === '#camera_app.CameraApp._update_nir_label'" class="reference internal" href="#camera_app.CameraApp._update_nir_label"><code class="docutils literal notranslate"><span class="pre">CameraApp._update_nir_label()</span></code></a></li>
+<li><a :data-current="activeSection === '#camera_app.CameraApp._update_nir_proc_panel_visibility'" class="reference internal" href="#camera_app.CameraApp._update_nir_proc_panel_visibility"><code class="docutils literal notranslate"><span class="pre">CameraApp._update_nir_proc_panel_visibility()</span></code></a></li>
+<li><a :data-current="activeSection === '#camera_app.CameraApp._update_nir_raw_preview'" class="reference internal" href="#camera_app.CameraApp._update_nir_raw_preview"><code class="docutils literal notranslate"><span class="pre">CameraApp._update_nir_raw_preview()</span></code></a></li>
+<li><a :data-current="activeSection === '#camera_app.CameraApp._update_vein_projection_button_visibility'" class="reference internal" href="#camera_app.CameraApp._update_vein_projection_button_visibility"><code class="docutils literal notranslate"><span class="pre">CameraApp._update_vein_projection_button_visibility()</span></code></a></li>
+<li><a :data-current="activeSection === '#camera_app.CameraApp.closeEvent'" class="reference internal" href="#camera_app.CameraApp.closeEvent"><code class="docutils literal notranslate"><span class="pre">CameraApp.closeEvent()</span></code></a></li>
+<li><a :data-current="activeSection === '#camera_app.CameraApp.show_error'" class="reference internal" href="#camera_app.CameraApp.show_error"><code class="docutils literal notranslate"><span class="pre">CameraApp.show_error()</span></code></a></li>
+<li><a :data-current="activeSection === '#camera_app.CameraApp.start_stream'" class="reference internal" href="#camera_app.CameraApp.start_stream"><code class="docutils literal notranslate"><span class="pre">CameraApp.start_stream()</span></code></a></li>
+<li><a :data-current="activeSection === '#camera_app.CameraApp.sync_vein_projection_button_label'" class="reference internal" href="#camera_app.CameraApp.sync_vein_projection_button_label"><code class="docutils literal notranslate"><span class="pre">CameraApp.sync_vein_projection_button_label()</span></code></a></li>
+<li><a :data-current="activeSection === '#camera_app.CameraApp.update_image1'" class="reference internal" href="#camera_app.CameraApp.update_image1"><code class="docutils literal notranslate"><span class="pre">CameraApp.update_image1()</span></code></a></li>
+<li><a :data-current="activeSection === '#camera_app.CameraApp.update_image2'" class="reference internal" href="#camera_app.CameraApp.update_image2"><code class="docutils literal notranslate"><span class="pre">CameraApp.update_image2()</span></code></a></li>
+</ul>
+</li>
+<li><a :data-current="activeSection === '#camera_app.NirPipelineWorker'" class="reference internal" href="#camera_app.NirPipelineWorker"><code class="docutils literal notranslate"><span class="pre">NirPipelineWorker</span></code></a><ul>
+<li><a :data-current="activeSection === '#camera_app.NirPipelineWorker.error_occurred'" class="reference internal" href="#camera_app.NirPipelineWorker.error_occurred"><code class="docutils literal notranslate"><span class="pre">NirPipelineWorker.error_occurred</span></code></a></li>
+<li><a :data-current="activeSection === '#camera_app.NirPipelineWorker.preview_ready'" class="reference internal" href="#camera_app.NirPipelineWorker.preview_ready"><code class="docutils literal notranslate"><span class="pre">NirPipelineWorker.preview_ready</span></code></a></li>
+<li><a :data-current="activeSection === '#camera_app.NirPipelineWorker.run'" class="reference internal" href="#camera_app.NirPipelineWorker.run"><code class="docutils literal notranslate"><span class="pre">NirPipelineWorker.run()</span></code></a></li>
+<li><a :data-current="activeSection === '#camera_app.NirPipelineWorker.vein_mask_ready'" class="reference internal" href="#camera_app.NirPipelineWorker.vein_mask_ready"><code class="docutils literal notranslate"><span class="pre">NirPipelineWorker.vein_mask_ready</span></code></a></li>
+</ul>
+</li>
+<li><a :data-current="activeSection === '#camera_app._nir_preview_with_mask_overlay'" class="reference internal" href="#camera_app._nir_preview_with_mask_overlay"><code class="docutils literal notranslate"><span class="pre">_nir_preview_with_mask_overlay()</span></code></a></li>
+</ul>
+</div>
+</aside>
+</main>
+</div>
+</div><footer class="py-6 border-t border-border md:py-0">
+<div class="container flex flex-col items-center justify-between gap-4 md:h-24 md:flex-row">
+<div class="flex flex-col items-center gap-4 px-8 md:flex-row md:gap-2 md:px-0">
+<p class="text-sm leading-loose text-center text-muted-foreground md:text-left">© 2026, Eva Pohlen, Marco Spengler Built with <a class="font-medium underline underline-offset-4" href="https://www.sphinx-doc.org" rel="noreferrer">Sphinx 9.1.0</a></p>
+</div>
+</div>
+</footer>
+</div>
+<script src="_static/documentation_options.js?v=f2a433a1"></script>
+<script src="_static/doctools.js?v=fd6eb6e6"></script>
+<script src="_static/sphinx_highlight.js?v=6ffebe34"></script>
+<script defer="defer" src="_static/theme.js?v=d6a9845b"></script>
+</body>
+</html>

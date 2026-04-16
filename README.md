@@ -27,7 +27,7 @@ For normal use and further development: **check out `main`**.
 | **Calibration** | `src/camera_calibration.py`, `src/projector_overlap_calibration.py` |
 | **C++ camera interface** | `src/cam_wrapper.cpp`, loaded module `src/mycam.pyd` |
 | **Unit tests** | `tests/` (e.g. `tests/test_projector_overlap_calibration.py`) |
-| **API documentation (Sphinx)** | Sources under `sphinx/` (RST files, `conf.py`, `Makefile`) |
+| **API documentation (Sphinx)** | Sources under `sphinx/`; [built HTML (`index.html`)](sphinx/_build/html/index.html) is committed for browsing on GitLab |
 | **Additional project material** | `documents/` (sprint plans, preparation, etc.) |
 | **User guides (German)** | `USER_GUIDE_DE.md`, `INSTALLATION_GUIDE_DE.md` |
 
@@ -88,7 +88,7 @@ poetry run prospector --strictness high -F
 | What | Where |
 |------|--------|
 | **Source files** | **`sphinx/`** (`index.rst`, module `.rst` files, `conf.py`) |
-| **Built HTML** | After building: **`sphinx/_build/html/`** — open **`index.html`** in your browser |
+| **Built HTML (in repo)** | **`sphinx/_build/html/index.html`** — [open in the repository](sphinx/_build/html/index.html) (rebuild with `make -C sphinx html` after RST/source changes) |
 
 Sphinx and the HTML theme (this project uses **sphinxawesome**) are in the Poetry **`docs`** group. From the repository root, install that group once if needed:
 

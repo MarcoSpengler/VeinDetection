@@ -1,0 +1,356 @@
+<!DOCTYPE html>
+<html lang="en" data-content_root="./"
+  x-data="{ darkMode: $persist(window.matchMedia('(prefers-color-scheme: dark)').matches), activeSection: ''}"
+  :class="{ 'dark' : darkMode === true }">
+
+<head>
+  <script>
+    (function () {
+      // Set initial color scheme
+      if ((localStorage.getItem("_x_darkMode") === "true") || (window.matchMedia("(prefers-color-scheme: dark)").matches)) {
+        document.documentElement.classList.add("dark");
+      }
+
+      // Watch for media preference changes
+      window.matchMedia("(prefers-color-scheme: dark)").addEventListener("change", (event) => {
+        localStorage.setItem("_x_darkMode", event.matches);
+        document.documentElement.classList.toggle("dark", event.matches);
+      });
+    })();
+  </script>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta charset="utf-8" />
+  <meta name="theme-color" media="(prefers-color-scheme: light)" content="#ffffff" />
+  <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#030711" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+
+  <title>NIR pipeline controller | ConceptHacK: Vein Segmentation</title>
+  <meta property="og:title" content="NIR pipeline controller | ConceptHacK: Vein Segmentation" />
+  <meta name="twitter:title" content="NIR pipeline controller | ConceptHacK: Vein Segmentation" />
+  <link rel="stylesheet" type="text/css" href="_static/pygments.css?v=e72c8e07" />
+  <link rel="stylesheet" type="text/css" href="_static/theme.css?v=979577e3" />
+  <link rel="stylesheet" type="text/css" href="_static/mermaid-sphinxawesome.css?v=32907c4c" />
+  <link rel="search" title="Search" href="search.html" />
+  <link rel="index" title="Index" href="genindex.html" />
+  <link rel="next" title="Projector Controller" href="projector_controller.html" />
+  <link rel="prev" title="Initialization Controller" href="initialization_controller.html" />
+</head>
+
+<body x-data="{ showSidebar: false, showScrollTop: false }"
+  class="min-h-screen font-sans antialiased bg-background text-foreground" :class="{ 'overflow-hidden': showSidebar }">
+  <div x-cloak x-show="showSidebar"
+    class="fixed inset-0 z-50 overflow-hidden bg-background/80 backdrop-blur-sm md:hidden"
+    @click.self="showSidebar = false"></div><div id="page" class="relative flex flex-col min-h-screen"><a href="#content"
+      class="absolute top-0 left-0 z-[100] block bg-background p-4 text-xl transition -translate-x-full opacity-0 focus:translate-x-0 focus:opacity-100">
+      Skip to content
+    </a><header class="sticky top-0 z-40 w-full border-b shadow-xs border-border bg-background/90 backdrop-blur"><div class="container flex items-center h-14">
+    <div class="hidden mr-4 md:flex">
+      <a href="index.html" class="flex items-center mr-6">
+        <img height="24" width="24" class="mr-2 dark:invert" src="_static/logo.jpg" alt="Logo" /><span class="hidden font-bold sm:inline-block text-clip whitespace-nowrap">ConceptHacK: Vein Segmentation</span>
+      </a></div><button
+      class="inline-flex items-center justify-center h-10 px-0 py-2 mr-2 text-base font-medium transition-colors rounded-md hover:text-accent-foreground hover:bg-transparent md:hidden"
+      type="button" @click="showSidebar = true">
+      <svg xmlns="http://www.w3.org/2000/svg" height="24" width="24" viewBox="0 96 960 960" aria-hidden="true"
+        fill="currentColor">
+        <path
+          d="M152.587 825.087q-19.152 0-32.326-13.174t-13.174-32.326q0-19.152 13.174-32.326t32.326-13.174h440q19.152 0 32.326 13.174t13.174 32.326q0 19.152-13.174 32.326t-32.326 13.174h-440Zm0-203.587q-19.152 0-32.326-13.174T107.087 576q0-19.152 13.174-32.326t32.326-13.174h320q19.152 0 32.326 13.174T518.087 576q0 19.152-13.174 32.326T472.587 621.5h-320Zm0-203.587q-19.152 0-32.326-13.174t-13.174-32.326q0-19.152 13.174-32.326t32.326-13.174h440q19.152 0 32.326 13.174t13.174 32.326q0 19.152-13.174 32.326t-32.326 13.174h-440ZM708.913 576l112.174 112.174q12.674 12.674 12.674 31.826t-12.674 31.826Q808.413 764.5 789.261 764.5t-31.826-12.674l-144-144Q600 594.391 600 576t13.435-31.826l144-144q12.674-12.674 31.826-12.674t31.826 12.674q12.674 12.674 12.674 31.826t-12.674 31.826L708.913 576Z" />
+      </svg>
+      <span class="sr-only">Toggle navigation menu</span>
+    </button>
+    <div class="flex items-center justify-between flex-1 gap-2 sm:gap-4 md:justify-end">
+      <div class="flex-1 w-full md:w-auto md:flex-none"><form id="searchbox"
+      action="search.html"
+      method="get"
+      class="relative flex items-center group"
+      @keydown.k.window.meta="$refs.search.focus()">
+  <input x-ref="search"
+          name="q"
+          id="search-input"
+          type="search"
+          aria-label="Search the docs"
+          placeholder="Search ..."
+          class="inline-flex items-center font-medium transition-colors bg-transparent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 ring-offset-background border border-input hover:bg-accent focus:bg-accent hover:text-accent-foreground focus:text-accent-foreground hover:placeholder-accent-foreground py-2 px-4 relative h-9 w-full justify-start rounded-[0.5rem] text-sm text-muted-foreground sm:pr-12 md:w-40 lg:w-64" />
+  <kbd class="pointer-events-none absolute right-1.5 top-2 hidden h-5 select-none text-muted-foreground items-center gap-1 rounded border border-border bg-muted px-1.5 font-mono text-[10px] font-medium opacity-100 sm:flex group-hover:bg-accent group-hover:text-accent-foreground">
+    <span class="text-xs">⌘</span>
+    K
+  </kbd>
+</form>
+      </div>
+      <nav class="flex items-center gap-1">
+        <button @click="darkMode = !darkMode"
+          class="relative inline-flex items-center justify-center px-0 text-sm font-medium transition-colors rounded-md hover:bg-accent hover:text-accent-foreground h-9 w-9"
+          type="button"
+          title="Toggle color scheme">
+          <svg xmlns="http://www.w3.org/2000/svg" height="16" width="16" viewBox="0 96 960 960" fill="currentColor"
+            class="absolute transition-all scale-100 rotate-0 dark:-rotate-90 dark:scale-0">
+            <path
+              d="M480 685q45.456 0 77.228-31.772Q589 621.456 589 576q0-45.456-31.772-77.228Q525.456 467 480 467q-45.456 0-77.228 31.772Q371 530.544 371 576q0 45.456 31.772 77.228Q434.544 685 480 685Zm0 91q-83 0-141.5-58.5T280 576q0-83 58.5-141.5T480 376q83 0 141.5 58.5T680 576q0 83-58.5 141.5T480 776ZM80 621.5q-19.152 0-32.326-13.174T34.5 576q0-19.152 13.174-32.326T80 530.5h80q19.152 0 32.326 13.174T205.5 576q0 19.152-13.174 32.326T160 621.5H80Zm720 0q-19.152 0-32.326-13.174T754.5 576q0-19.152 13.174-32.326T800 530.5h80q19.152 0 32.326 13.174T925.5 576q0 19.152-13.174 32.326T880 621.5h-80Zm-320-320q-19.152 0-32.326-13.174T434.5 256v-80q0-19.152 13.174-32.326T480 130.5q19.152 0 32.326 13.174T525.5 176v80q0 19.152-13.174 32.326T480 301.5Zm0 720q-19.152 0-32.326-13.17Q434.5 995.152 434.5 976v-80q0-19.152 13.174-32.326T480 850.5q19.152 0 32.326 13.174T525.5 896v80q0 19.152-13.174 32.33-13.174 13.17-32.326 13.17ZM222.174 382.065l-43-42Q165.5 327.391 166 308.239t13.174-33.065q13.435-13.674 32.587-13.674t32.065 13.674l42.239 43q12.674 13.435 12.555 31.706-.12 18.272-12.555 31.946-12.674 13.674-31.445 13.413-18.772-.261-32.446-13.174Zm494 494.761-42.239-43q-12.674-13.435-12.674-32.087t12.674-31.565Q686.609 756.5 705.38 757q18.772.5 32.446 13.174l43 41.761Q794.5 824.609 794 843.761t-13.174 33.065Q767.391 890.5 748.239 890.5t-32.065-13.674Zm-42-494.761Q660.5 369.391 661 350.62q.5-18.772 13.174-32.446l41.761-43Q728.609 261.5 747.761 262t33.065 13.174q13.674 13.435 13.674 32.587t-13.674 32.065l-43 42.239q-13.435 12.674-31.706 12.555-18.272-.12-31.946-12.555Zm-495 494.761Q165.5 863.391 165.5 844.239t13.674-32.065l43-42.239q13.435-12.674 32.087-12.674t31.565 12.674Q299.5 782.609 299 801.38q-.5 18.772-13.174 32.446l-41.761 43Q231.391 890.5 212.239 890t-33.065-13.174ZM480 576Z" />
+          </svg>
+          <svg xmlns="http://www.w3.org/2000/svg" height="16" width="16" viewBox="0 96 960 960" fill="currentColor"
+            class="absolute transition-all scale-0 rotate-90 dark:rotate-0 dark:scale-100">
+            <path
+              d="M480 936q-151 0-255.5-104.5T120 576q0-138 90-239.5T440 218q25-3 39 18t-1 44q-17 26-25.5 55t-8.5 61q0 90 63 153t153 63q31 0 61.5-9t54.5-25q21-14 43-1.5t19 39.5q-14 138-117.5 229T480 936Zm0-80q88 0 158-48.5T740 681q-20 5-40 8t-40 3q-123 0-209.5-86.5T364 396q0-20 3-40t8-40q-78 32-126.5 102T200 576q0 116 82 198t198 82Zm-10-270Z" />
+          </svg>
+        </button>
+      </nav>
+    </div>
+  </div>
+</header>
+
+    <div class="flex-1"><div
+        class="container md:grid md:grid-cols-[220px_minmax(0,1fr)] md:gap-6 lg:grid-cols-[240px_minmax(0,1fr)] lg:gap-10"><aside id="left-sidebar"
+  class="fixed inset-y-0 left-0 md:top-14 z-50 md:z-30 bg-background md:bg-transparent transition-all duration-100 -translate-x-full md:translate-x-0 ml-0 p-6 md:p-0 md:-ml-2 md:h-[calc(100vh-3.5rem)] w-5/6 md:w-full overflow-y-auto border-r border-border md:sticky"
+  :aria-hidden="!showSidebar" :class="{ 'translate-x-0': showSidebar }">
+
+    <a href="index.html" class="justify-start text-sm md:!hidden bg-background">
+      <img height="16" width="16" class="mr-2 dark:invert" src="_static/logo.jpg" alt="Logo" /><span class="font-bold text-clip whitespace-nowrap">ConceptHacK: Vein Segmentation</span>
+    </a>
+
+    <div class="relative overflow-hidden md:overflow-auto my-4 md:my-0">
+      <div class="overflow-y-auto h-full w-full relative pr-6">
+<h3><a href="index.html">Table of Contents</a></h3>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="class_diagram.html">Class diagram</a></li>
+</ul>
+<ul class="current">
+<li class="toctree-l1"><a class="reference internal" href="processing_pipeline.html">Processing Pipeline</a></li>
+<li class="toctree-l1"><a class="reference internal" href="hand_segmentation.html">Hand Segmentation</a></li>
+<li class="toctree-l1"><a class="reference internal" href="camera_calibration.html">Camera Calibration</a></li>
+<li class="toctree-l1"><a class="reference internal" href="projector_overlap_calibration.html">Projector Overlap Calibration</a></li>
+<li class="toctree-l1"><a class="reference internal" href="segmentation_worker.html">Segmentation Worker</a></li>
+<li class="toctree-l1"><a class="reference internal" href="camera_worker.html">Camera Worker</a></li>
+<li class="toctree-l1"><a class="reference internal" href="initialization_controller.html">Initialization Controller</a></li>
+<li class="toctree-l1 current"><a class="current reference internal" href="#">NIR pipeline controller</a><ul>
+<li class="toctree-l2"><a class="reference internal" href="#nir_pipeline_controller.NirPipelineController"><code class="docutils literal notranslate"><span class="pre">NirPipelineController</span></code></a><ul>
+<li class="toctree-l3"><a class="reference internal" href="#nir_pipeline_controller.NirPipelineController.__init__"><code class="docutils literal notranslate"><span class="pre">NirPipelineController.__init__()</span></code></a></li>
+<li class="toctree-l3"><a class="reference internal" href="#nir_pipeline_controller.NirPipelineController.emit_nir_pipeline_job"><code class="docutils literal notranslate"><span class="pre">NirPipelineController.emit_nir_pipeline_job()</span></code></a></li>
+<li class="toctree-l3"><a class="reference internal" href="#nir_pipeline_controller.NirPipelineController.nir_pipeline_kwargs"><code class="docutils literal notranslate"><span class="pre">NirPipelineController.nir_pipeline_kwargs()</span></code></a></li>
+<li class="toctree-l3"><a class="reference internal" href="#nir_pipeline_controller.NirPipelineController.on_nir_preview_error"><code class="docutils literal notranslate"><span class="pre">NirPipelineController.on_nir_preview_error()</span></code></a></li>
+<li class="toctree-l3"><a class="reference internal" href="#nir_pipeline_controller.NirPipelineController.on_nir_preview_ready"><code class="docutils literal notranslate"><span class="pre">NirPipelineController.on_nir_preview_ready()</span></code></a></li>
+<li class="toctree-l3"><a class="reference internal" href="#nir_pipeline_controller.NirPipelineController.refresh_nir_preview"><code class="docutils literal notranslate"><span class="pre">NirPipelineController.refresh_nir_preview()</span></code></a></li>
+<li class="toctree-l3"><a class="reference internal" href="#nir_pipeline_controller.NirPipelineController.rgb_hand_mask_for_nir_preprocess"><code class="docutils literal notranslate"><span class="pre">NirPipelineController.rgb_hand_mask_for_nir_preprocess()</span></code></a></li>
+<li class="toctree-l3"><a class="reference internal" href="#nir_pipeline_controller.NirPipelineController.schedule_processed_nir_preview"><code class="docutils literal notranslate"><span class="pre">NirPipelineController.schedule_processed_nir_preview()</span></code></a></li>
+<li class="toctree-l3"><a class="reference internal" href="#nir_pipeline_controller.NirPipelineController.snapshot_nir_pipeline_inputs"><code class="docutils literal notranslate"><span class="pre">NirPipelineController.snapshot_nir_pipeline_inputs()</span></code></a></li>
+</ul>
+</li>
+</ul>
+</li>
+<li class="toctree-l1"><a class="reference internal" href="projector_controller.html">Projector Controller</a></li>
+<li class="toctree-l1"><a class="reference internal" href="projector_window.html">Projector Window</a></li>
+<li class="toctree-l1"><a class="reference internal" href="gui_persistent_config.html">GUI persistent configuration</a></li>
+<li class="toctree-l1"><a class="reference internal" href="camera_app.html">Camera App</a></li>
+</ul>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="projector_overlap_calibration_test.html">Projector Overlap Calibration Test</a></li>
+</ul>
+
+      </div>
+    </div>
+    <button type="button" @click="showSidebar = false"
+      class="absolute md:hidden right-4 top-4 rounded-sm opacity-70 transition-opacity hover:opacity-100">
+      <svg xmlns="http://www.w3.org/2000/svg" height="24" width="24" viewBox="0 96 960 960" fill="currentColor"
+        stroke="none" class="h-4 w-4">
+        <path
+          d="M480 632 284 828q-11 11-28 11t-28-11q-11-11-11-28t11-28l196-196-196-196q-11-11-11-28t11-28q11-11 28-11t28 11l196 196 196-196q11-11 28-11t28 11q11 11 11 28t-11 28L536 576l196 196q11 11 11 28t-11 28q-11 11-28 11t-28-11L480 632Z" />
+      </svg>
+    </button>
+  </aside>
+          <main class="relative py-6 lg:gap-10 lg:py-8 xl:grid xl:grid-cols-[1fr_300px]">
+<div class="w-full min-w-0 mx-auto">
+<nav aria-label="breadcrumbs"
+     class="flex items-center mb-4 space-x-1 text-sm text-muted-foreground">
+  <a class="overflow-hidden text-ellipsis whitespace-nowrap hover:text-foreground"
+     href="index.html">
+    <span class="hidden md:inline">ConceptHacK: Vein Segmentation</span>
+    <svg xmlns="http://www.w3.org/2000/svg"
+         height="18"
+         width="18"
+         viewBox="0 96 960 960"
+         aria-label="Home"
+         fill="currentColor"
+         stroke="none"
+         class="md:hidden">
+      <path d="M240 856h120V616h240v240h120V496L480 316 240 496v360Zm-80 80V456l320-240 320 240v480H520V696h-80v240H160Zm320-350Z" />
+    </svg>
+  </a>
+  
+<div class="mr-1">/</div><span aria-current="page"
+        class="font-medium text-foreground overflow-hidden text-ellipsis whitespace-nowrap">NIR pipeline controller</span>
+</nav>
+
+    <div id="content" role="main">
+      <section id="nir-pipeline-controller">
+<h1>NIR pipeline controller<a class="headerlink" href="#nir-pipeline-controller" title="Link to this heading"><span>#</span></a></h1>
+<p>NIR vein pipeline orchestration: hand mask from RGB, kwargs from the GUI, worker jobs.</p>
+<p>Bridges the main camera GUI to <a class="reference internal" href="hand_segmentation.html#hand_segmentation.segment_hand_from_background" title="hand_segmentation.segment_hand_from_background"><code class="xref py py-func docutils literal notranslate"><span class="pre">hand_segmentation.segment_hand_from_background()</span></code></a>,
+<a class="reference internal" href="camera_calibration.html#camera_calibration.apply_crop" title="camera_calibration.apply_crop"><code class="xref py py-func docutils literal notranslate"><span class="pre">camera_calibration.apply_crop()</span></code></a>, and the threaded NIR processing worker via Qt
+signals. Debounces processed-preview updates with a single-shot timer.</p>
+<dl class="py class">
+<dt class="sig sig-object py" id="nir_pipeline_controller.NirPipelineController">
+<span class="property"><span class="k"><span class="pre">class</span></span><span class="w"> </span></span><span class="sig-prename descclassname"><span class="pre">nir_pipeline_controller.</span></span><span class="sig-name descname"><span class="pre">NirPipelineController</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">app</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#nir_pipeline_controller.NirPipelineController" title="Link to this definition"><span>#</span></a></dt>
+<dd><p>Snapshot NIR crop and RGB-derived hand mask, build pipeline kwargs, emit worker jobs.</p>
+<p>Owns the debounced single-shot <code class="docutils literal notranslate"><span class="pre">QTimer</span></code> (220 ms) used before emitting a processed
+NIR preview request. The <code class="docutils literal notranslate"><span class="pre">app</span></code> argument is the main camera GUI widget (<code class="docutils literal notranslate"><span class="pre">CameraApp</span></code>).</p>
+<dl class="py method">
+<dt class="sig sig-object py" id="nir_pipeline_controller.NirPipelineController.__init__">
+<span class="sig-name descname"><span class="pre">__init__</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">app</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><span class="pre">None</span></span></span><a class="headerlink" href="#nir_pipeline_controller.NirPipelineController.__init__" title="Link to this definition"><span>#</span></a></dt>
+<dd><dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><p><strong>app</strong> – Main camera application instance <a class="reference internal" href="camera_app.html#camera_app.CameraApp" title="camera_app.CameraApp"><code class="xref py py-class docutils literal notranslate"><span class="pre">camera_app.CameraApp</span></code></a>.</p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="nir_pipeline_controller.NirPipelineController.emit_nir_pipeline_job">
+<span class="sig-name descname"><span class="pre">emit_nir_pipeline_job</span></span><span class="sig-paren">(</span><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><span class="pre">None</span></span></span><a class="headerlink" href="#nir_pipeline_controller.NirPipelineController.emit_nir_pipeline_job" title="Link to this definition"><span>#</span></a></dt>
+<dd><p>If not busy, snapshot inputs and emit <code class="docutils literal notranslate"><span class="pre">_request_nir_pipeline</span></code> to the worker.</p>
+<p>If a job is already running, sets <code class="docutils literal notranslate"><span class="pre">_nir_rerun_pending</span></code> instead of stacking jobs.</p>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="nir_pipeline_controller.NirPipelineController.nir_pipeline_kwargs">
+<span class="sig-name descname"><span class="pre">nir_pipeline_kwargs</span></span><span class="sig-paren">(</span><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><span class="pre">dict</span></span></span><a class="headerlink" href="#nir_pipeline_controller.NirPipelineController.nir_pipeline_kwargs" title="Link to this definition"><span>#</span></a></dt>
+<dd><p>Collect NIR processing parameters from GUI spin boxes.</p>
+<p>Keys match <a class="reference internal" href="processing_pipeline.html#processing_pipeline.process_images" title="processing_pipeline.process_images"><code class="xref py py-func docutils literal notranslate"><span class="pre">processing_pipeline.process_images()</span></code></a> keyword arguments.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Returns<span class="colon">:</span></dt>
+<dd class="field-odd"><p>Keyword arguments for the vein pipeline worker.</p>
+</dd>
+<dt class="field-even">Return type<span class="colon">:</span></dt>
+<dd class="field-even"><p>dict</p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="nir_pipeline_controller.NirPipelineController.on_nir_preview_error">
+<span class="sig-name descname"><span class="pre">on_nir_preview_error</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">msg</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">str</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><span class="pre">None</span></span></span><a class="headerlink" href="#nir_pipeline_controller.NirPipelineController.on_nir_preview_error" title="Link to this definition"><span>#</span></a></dt>
+<dd><p>Handle worker failure: log, clear busy/debug state, notify projector.</p>
+<p>May trigger a pending rerun like <a class="reference internal" href="#nir_pipeline_controller.NirPipelineController.on_nir_preview_ready" title="nir_pipeline_controller.NirPipelineController.on_nir_preview_ready"><code class="xref py py-meth docutils literal notranslate"><span class="pre">on_nir_preview_ready()</span></code></a>.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><p><strong>msg</strong> (<em>str</em>) – Error description from the worker.</p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="nir_pipeline_controller.NirPipelineController.on_nir_preview_ready">
+<span class="sig-name descname"><span class="pre">on_nir_preview_ready</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">vis</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">ndarray</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><span class="pre">None</span></span></span><a class="headerlink" href="#nir_pipeline_controller.NirPipelineController.on_nir_preview_ready" title="Link to this definition"><span>#</span></a></dt>
+<dd><p>Handle a finished processed NIR frame: clear busy state, update UI, projector.</p>
+<p>Clears <code class="docutils literal notranslate"><span class="pre">_nir_rerun_pending</span></code> and runs another job if a rerun was requested
+while the worker was busy.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><p><strong>vis</strong> (<em>numpy.ndarray</em>) – Processed visualization (RGB or BGR as used by the app label).</p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="nir_pipeline_controller.NirPipelineController.refresh_nir_preview">
+<span class="sig-name descname"><span class="pre">refresh_nir_preview</span></span><span class="sig-paren">(</span><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><span class="pre">None</span></span></span><a class="headerlink" href="#nir_pipeline_controller.NirPipelineController.refresh_nir_preview" title="Link to this definition"><span>#</span></a></dt>
+<dd><p>Refresh the raw NIR label and schedule a debounced processed preview.</p>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="nir_pipeline_controller.NirPipelineController.rgb_hand_mask_for_nir_preprocess">
+<span class="sig-name descname"><span class="pre">rgb_hand_mask_for_nir_preprocess</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">nir_hw</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">tuple</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">rgb_frame</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="keyword-only-separator o"><abbr title="Keyword-only parameters separator (PEP 3102)"><span class="pre">*</span></abbr></span></em>, <em class="sig-param"><span class="n"><span class="pre">freeze_rgb</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">bool</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">False</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><span class="pre">ndarray</span></span></span><a class="headerlink" href="#nir_pipeline_controller.NirPipelineController.rgb_hand_mask_for_nir_preprocess" title="Link to this definition"><span>#</span></a></dt>
+<dd><p>Build a hand mask in <strong>crop-1 RGB space</strong>, sized to the NIR crop <code class="docutils literal notranslate"><span class="pre">(H,</span> <span class="pre">W)</span></code>.</p>
+<p>Segments the visible camera frame against the stored empty-scene background,
+crops with <code class="docutils literal notranslate"><span class="pre">crop1</span></code>, and returns a contiguous <code class="docutils literal notranslate"><span class="pre">uint8</span></code> mask. If RGB or
+background is missing or shapes disagree, returns an all-255 mask (no masking).</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><ul class="simple">
+<li><p><strong>nir_hw</strong> (<em>tuple</em>) – Target <code class="docutils literal notranslate"><span class="pre">(height,</span> <span class="pre">width)</span></code> for the returned mask (NIR crop size).</p></li>
+<li><p><strong>rgb_frame</strong> (<em>numpy.ndarray</em><em> or </em><em>None</em><em>, </em><em>optional</em>) – Optional RGB frame; if <code class="docutils literal notranslate"><span class="pre">None</span></code> and <code class="docutils literal notranslate"><span class="pre">freeze_rgb=False</span></code>,
+the app’s last RGB frame is used.</p></li>
+<li><p><strong>freeze_rgb</strong> (<em>bool</em><em>, </em><em>optional</em>) – If true, <code class="docutils literal notranslate"><span class="pre">rgb_frame</span></code> must be supplied (frozen snapshot).</p></li>
+</ul>
+</dd>
+<dt class="field-even">Returns<span class="colon">:</span></dt>
+<dd class="field-even"><p>Single-channel <code class="docutils literal notranslate"><span class="pre">uint8</span></code> mask, shape <code class="docutils literal notranslate"><span class="pre">(h,</span> <span class="pre">w)</span></code> matching <code class="docutils literal notranslate"><span class="pre">nir_hw</span></code>.</p>
+</dd>
+<dt class="field-odd">Return type<span class="colon">:</span></dt>
+<dd class="field-odd"><p>numpy.ndarray</p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="nir_pipeline_controller.NirPipelineController.schedule_processed_nir_preview">
+<span class="sig-name descname"><span class="pre">schedule_processed_nir_preview</span></span><span class="sig-paren">(</span><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><span class="pre">None</span></span></span><a class="headerlink" href="#nir_pipeline_controller.NirPipelineController.schedule_processed_nir_preview" title="Link to this definition"><span>#</span></a></dt>
+<dd><p>Debounce a processed NIR preview (no-op if projector overlay is on or no NIR).</p>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="nir_pipeline_controller.NirPipelineController.snapshot_nir_pipeline_inputs">
+<span class="sig-name descname"><span class="pre">snapshot_nir_pipeline_inputs</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="keyword-only-separator o"><abbr title="Keyword-only parameters separator (PEP 3102)"><span class="pre">*</span></abbr></span></em>, <em class="sig-param"><span class="n"><span class="pre">allow_suppressed</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">bool</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">False</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">nir_full_frame</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">ndarray</span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">None</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">rgb_full_frame</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">ndarray</span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">None</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><span class="pre">tuple</span><span class="p"><span class="pre">[</span></span><span class="pre">ndarray</span><span class="p"><span class="pre">,</span></span><span class="w"> </span><span class="pre">ndarray</span><span class="p"><span class="pre">,</span></span><span class="w"> </span><span class="pre">dict</span><span class="p"><span class="pre">]</span></span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">None</span></span></span><a class="headerlink" href="#nir_pipeline_controller.NirPipelineController.snapshot_nir_pipeline_inputs" title="Link to this definition"><span>#</span></a></dt>
+<dd><p>Crop NIR with <code class="docutils literal notranslate"><span class="pre">crop2</span></code>, compute RGB hand mask, return inputs for the worker.</p>
+<p>Updates <code class="docutils literal notranslate"><span class="pre">app._latest_nir_hand_mask_cropped</span></code> on success. May return <code class="docutils literal notranslate"><span class="pre">None</span></code>
+during init, on empty crop, hand-mask failure, or when the projector is
+waiting for foreground (unless <code class="docutils literal notranslate"><span class="pre">allow_suppressed</span></code>).</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><ul class="simple">
+<li><p><strong>allow_suppressed</strong> (<em>bool</em><em>, </em><em>optional</em>) – If true, skip the “initialization not done” gate and
+allow running while the projector ROI is suppressed.</p></li>
+<li><p><strong>nir_full_frame</strong> (<em>numpy.ndarray</em><em> or </em><em>None</em><em>, </em><em>optional</em>) – Full NIR frame; default is the app’s last NIR frame.</p></li>
+<li><p><strong>rgb_full_frame</strong> (<em>numpy.ndarray</em><em> or </em><em>None</em><em>, </em><em>optional</em>) – Full RGB frame; default is the app’s last RGB frame.</p></li>
+</ul>
+</dd>
+<dt class="field-even">Returns<span class="colon">:</span></dt>
+<dd class="field-even"><p><code class="docutils literal notranslate"><span class="pre">(nir_crop_u8,</span> <span class="pre">mask,</span> <span class="pre">kwargs)</span></code> with 2D <code class="docutils literal notranslate"><span class="pre">uint8</span></code> NIR crop and mask,
+or <code class="docutils literal notranslate"><span class="pre">None</span></code> if inputs are unavailable or suppressed.</p>
+</dd>
+<dt class="field-odd">Return type<span class="colon">:</span></dt>
+<dd class="field-odd"><p>tuple[numpy.ndarray, numpy.ndarray, dict] or None</p>
+</dd>
+</dl>
+</dd></dl>
+
+</dd></dl>
+
+</section>
+
+    </div></div><aside id="right-sidebar" class="hidden text-sm xl:block">
+  <div class="sticky top-16 -mt-10 max-h-[calc(100vh-5rem)] h-full overflow-y-auto pt-6 space-y-2"><p class="font-medium">On this page</p>
+    <ul>
+<li><a class="reference internal" href="#nir_pipeline_controller.NirPipelineController"><code class="docutils literal notranslate"><span class="pre">NirPipelineController</span></code></a><ul>
+<li><a class="reference internal" href="#nir_pipeline_controller.NirPipelineController.__init__"><code class="docutils literal notranslate"><span class="pre">NirPipelineController.__init__()</span></code></a></li>
+<li><a class="reference internal" href="#nir_pipeline_controller.NirPipelineController.emit_nir_pipeline_job"><code class="docutils literal notranslate"><span class="pre">NirPipelineController.emit_nir_pipeline_job()</span></code></a></li>
+<li><a class="reference internal" href="#nir_pipeline_controller.NirPipelineController.nir_pipeline_kwargs"><code class="docutils literal notranslate"><span class="pre">NirPipelineController.nir_pipeline_kwargs()</span></code></a></li>
+<li><a class="reference internal" href="#nir_pipeline_controller.NirPipelineController.on_nir_preview_error"><code class="docutils literal notranslate"><span class="pre">NirPipelineController.on_nir_preview_error()</span></code></a></li>
+<li><a class="reference internal" href="#nir_pipeline_controller.NirPipelineController.on_nir_preview_ready"><code class="docutils literal notranslate"><span class="pre">NirPipelineController.on_nir_preview_ready()</span></code></a></li>
+<li><a class="reference internal" href="#nir_pipeline_controller.NirPipelineController.refresh_nir_preview"><code class="docutils literal notranslate"><span class="pre">NirPipelineController.refresh_nir_preview()</span></code></a></li>
+<li><a class="reference internal" href="#nir_pipeline_controller.NirPipelineController.rgb_hand_mask_for_nir_preprocess"><code class="docutils literal notranslate"><span class="pre">NirPipelineController.rgb_hand_mask_for_nir_preprocess()</span></code></a></li>
+<li><a class="reference internal" href="#nir_pipeline_controller.NirPipelineController.schedule_processed_nir_preview"><code class="docutils literal notranslate"><span class="pre">NirPipelineController.schedule_processed_nir_preview()</span></code></a></li>
+<li><a class="reference internal" href="#nir_pipeline_controller.NirPipelineController.snapshot_nir_pipeline_inputs"><code class="docutils literal notranslate"><span class="pre">NirPipelineController.snapshot_nir_pipeline_inputs()</span></code></a></li>
+</ul>
+</li>
+</ul>
+</div>
+</aside>
+          </main>
+        </div>
+      </div><footer class="py-6 border-t border-border md:py-0">
+    <div class="container flex flex-col items-center justify-between gap-4 md:h-24 md:flex-row">
+      <div class="flex flex-col items-center gap-4 px-8 md:flex-row md:gap-2 md:px-0">
+        <p class="text-sm leading-loose text-center text-muted-foreground md:text-left">© 2026, Eva Pohlen, Marco Spengler&nbsp;Built with <a class="font-medium underline underline-offset-4"
+    href="https://www.sphinx-doc.org"
+    rel="noreferrer">Sphinx 9.1.0</a></p>
+</div>
+</div>
+</footer>
+    </div>
+    
+    <script src="_static/documentation_options.js?v=f2a433a1"></script>
+    <script src="_static/doctools.js?v=fd6eb6e6"></script>
+    <script src="_static/sphinx_highlight.js?v=6ffebe34"></script>
+    <script defer="defer" src="_static/theme.js?v=d6a9845b"></script>
+    
+</body>
+
+</html>
