@@ -27,15 +27,30 @@
 
 ### 1.3 Aufbauanleitung
 
-1. Setzen Sie den Beamer in die dafür vorgesehene Halterung wie oben abgebildet und fixieren Sie ihn mit den mitgelieferten Schrauben.
-2. Setzen Sie die Infrarotkamera in die Halterung auf der Seite
+1. Setzen Sie den Beamer in die dafür vorgesehene Halterung wie oben abgebildet und fixieren Sie ihn mit den
+   mitgelieferten Schrauben.
+2. Setzen Sie die Infrarotkamera in die Halterung auf der Seite, wo sich die Lampe des Beamers befindet, ein und
+   fixieren sie diese mit den dazugehörigen Schrauben.
+3. Setzen Sie die RGB-Kamera in die Halterung auf der Seite, wo sich die Lüftung des Beamers befindet, ein und fixieren
+   sie diese mit den dazugehörigen Schrauben.
+4. Befestigen Sie die Infrarotlampe an dem verstellbaren Scharnier.
+5. Schieben Sie die Halterung von Wålter seitlich in die Schiene des Metallrahmens ein.
+6. Bauen Sie den Metallrahmen zusammen. Dieser besteht aus zwei Seitenteilen und einem Kopfteil mit Schiene.
+7. Hängen Sie Wålter an die Halterung im Rahmen. Dafür einfach die trapezförmige Lücke auf der Unterseite von Wålter
+   von oben auf die trapezförmige Halterung schieben und danach festschrauben.
+8. Verkabeln Sie die Geräte:
+    - Infrarotlampe: Anschluss an Steckdose
+    - Kameras: Industrial Type Mikro-USB (Kamera) zu USB 3.0 (Ihr Computer), die Verbindung dient sowohl der
+      Datenübertragung als auch der Stromversorgung. Damit die Verbindung möglichst stabil ist empfehlen wir, USB 3.0
+      Anschlüsse zu verwenden und die Stecker an Kameraseite festzuschrauben.
+    - Beamer: Anschluss an Steckdose, HDMI Kabel zu Ihrem Computer
 
-
+![Kameras und Beamer](save_dir/hardware_pictures/Walter%20top%20view.png "Hardware Setup")
 ---
 
 ## 2. Installation und Start der Software
 
-Dieses Produkt befindet sich noch in Entwicklung, deshalb existert zu diesem Zeitpunkt keine ausführbare
+Dieses Produkt befindet sich noch in Entwicklung, deshalb existiert zu diesem Zeitpunkt keine ausführbare
 Installationsdatei oder Software. In einer Python-Umgebung die Datei `main.py` im Ordner `src` ausführen. Auf dem
 Rechner müssen die **IDS-SDK-Bibliotheken** erreichbar sein. Im Code sind dafür feste Pfade unter Windows
 hinterlegt — bei abweichender Installation ggf. anpassen oder Umgebung wie vom Lieferanten dokumentiert einrichten.
