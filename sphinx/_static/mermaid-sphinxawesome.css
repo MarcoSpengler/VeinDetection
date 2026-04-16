@@ -1,0 +1,16 @@
+html.dark .mermaid-container {
+  border: 1px solid
+    color-mix(in srgb, var(--foreground, #e5e7eb) 12%, transparent);
+  border-radius: 0.5rem;
+  padding: 0.75rem;
+  background: color-mix(
+    in srgb,
+    var(--background, #030711) 92%,
+    var(--foreground, #fff) 8%
+  );
+}
+
+/* Light-on-light SVG on a dark page → invert for readable text and edges */
+html.dark .mermaid svg {
+  filter: invert(1) hue-rotate(180deg) saturate(1.05);
+}
