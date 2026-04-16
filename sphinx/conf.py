@@ -20,6 +20,9 @@ extensions = [
     'sphinx.ext.autodoc',
 ]
 
+# Import PyQt-based modules during autodoc without a working Qt runtime (e.g. headless CI).
+autodoc_mock_imports = ['PyQt5']
+
 templates_path = ['_templates']
 exclude_patterns = ['_build', 'Thumbs.db', '.DS_Store']
 
