@@ -85,6 +85,8 @@ poetry run prospector --strictness high -F
 
 ## Sphinx documentation (API / technical docs)
 
+A statically prebuilt HTML copy of the documentation can be found at **`sphinx-html/`** (open **`index.html`**).
+
 | What | Where |
 |------|--------|
 | **Source files** | **`sphinx/`** (`index.rst`, module `.rst` files, `conf.py`) |

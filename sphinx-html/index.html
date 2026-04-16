@@ -1,0 +1,390 @@
+<!DOCTYPE html>
+
+<html :class="{ 'dark' : darkMode === true }" data-content_root="./" lang="en" x-data="{ darkMode: $persist(window.matchMedia('(prefers-color-scheme: dark)').matches), activeSection: ''}">
+<head>
+<script>
+    (function () {
+      // Set initial color scheme
+      if ((localStorage.getItem("_x_darkMode") === "true") || (window.matchMedia("(prefers-color-scheme: dark)").matches)) {
+        document.documentElement.classList.add("dark");
+      }
+
+      // Watch for media preference changes
+      window.matchMedia("(prefers-color-scheme: dark)").addEventListener("change", (event) => {
+        localStorage.setItem("_x_darkMode", event.matches);
+        document.documentElement.classList.toggle("dark", event.matches);
+      });
+    })();
+  </script>
+<meta content="width=device-width, initial-scale=1.0" name="viewport"/>
+<meta charset="utf-8"/>
+<meta content="#ffffff" media="(prefers-color-scheme: light)" name="theme-color"/>
+<meta content="#030711" media="(prefers-color-scheme: dark)" name="theme-color"/>
+<meta content="width=device-width, initial-scale=1" name="viewport"/>
+<title>Concept Hack 2026: Vein Segmentation | ConceptHacK: Vein Segmentation</title>
+<meta content="Concept Hack 2026: Vein Segmentation | ConceptHacK: Vein Segmentation" property="og:title"/>
+<meta content="Concept Hack 2026: Vein Segmentation | ConceptHacK: Vein Segmentation" name="twitter:title"/>
+<link href="_static/pygments.css?v=e72c8e07" rel="stylesheet" type="text/css"/>
+<link href="_static/theme.css?v=979577e3" rel="stylesheet" type="text/css"/>
+<link href="_static/mermaid-sphinxawesome.css?v=7d74ee63" rel="stylesheet" type="text/css"/>
+<link href="search.html" rel="search" title="Search"/>
+<link href="genindex.html" rel="index" title="Index"/>
+<link href="class_diagram.html" rel="next" title="Class diagram"/>
+</head>
+<body :class="{ 'overflow-hidden': showSidebar }" class="min-h-screen font-sans antialiased bg-background text-foreground" x-data="{ showSidebar: false, showScrollTop: false }">
+<div @click.self="showSidebar = false" class="fixed inset-0 z-50 overflow-hidden bg-background/80 backdrop-blur-sm md:hidden" x-cloak="" x-show="showSidebar"></div><div class="relative flex flex-col min-h-screen" id="page"><a class="absolute top-0 left-0 z-[100] block bg-background p-4 text-xl transition -translate-x-full opacity-0 focus:translate-x-0 focus:opacity-100" href="#content">
+      Skip to content
+    </a><header class="sticky top-0 z-40 w-full border-b shadow-xs border-border bg-background/90 backdrop-blur"><div class="container flex items-center h-14">
+<div class="hidden mr-4 md:flex">
+<a class="flex items-center mr-6" href="#">
+<img alt="Logo" class="mr-2 dark:invert" height="24" src="_static/logo.jpg" width="24"/><span class="hidden font-bold sm:inline-block text-clip whitespace-nowrap">ConceptHacK: Vein Segmentation</span>
+</a></div><button @click="showSidebar = true" class="inline-flex items-center justify-center h-10 px-0 py-2 mr-2 text-base font-medium transition-colors rounded-md hover:text-accent-foreground hover:bg-transparent md:hidden" type="button">
+<svg aria-hidden="true" fill="currentColor" height="24" viewbox="0 96 960 960" width="24" xmlns="http://www.w3.org/2000/svg">
+<path d="M152.587 825.087q-19.152 0-32.326-13.174t-13.174-32.326q0-19.152 13.174-32.326t32.326-13.174h440q19.152 0 32.326 13.174t13.174 32.326q0 19.152-13.174 32.326t-32.326 13.174h-440Zm0-203.587q-19.152 0-32.326-13.174T107.087 576q0-19.152 13.174-32.326t32.326-13.174h320q19.152 0 32.326 13.174T518.087 576q0 19.152-13.174 32.326T472.587 621.5h-320Zm0-203.587q-19.152 0-32.326-13.174t-13.174-32.326q0-19.152 13.174-32.326t32.326-13.174h440q19.152 0 32.326 13.174t13.174 32.326q0 19.152-13.174 32.326t-32.326 13.174h-440ZM708.913 576l112.174 112.174q12.674 12.674 12.674 31.826t-12.674 31.826Q808.413 764.5 789.261 764.5t-31.826-12.674l-144-144Q600 594.391 600 576t13.435-31.826l144-144q12.674-12.674 31.826-12.674t31.826 12.674q12.674 12.674 12.674 31.826t-12.674 31.826L708.913 576Z"></path>
+</svg>
+<span class="sr-only">Toggle navigation menu</span>
+</button>
+<div class="flex items-center justify-between flex-1 gap-2 sm:gap-4 md:justify-end">
+<div class="flex-1 w-full md:w-auto md:flex-none"><form @keydown.k.window.meta="$refs.search.focus()" action="search.html" class="relative flex items-center group" id="searchbox" method="get">
+<input aria-label="Search the docs" class="inline-flex items-center font-medium transition-colors bg-transparent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 ring-offset-background border border-input hover:bg-accent focus:bg-accent hover:text-accent-foreground focus:text-accent-foreground hover:placeholder-accent-foreground py-2 px-4 relative h-9 w-full justify-start rounded-[0.5rem] text-sm text-muted-foreground sm:pr-12 md:w-40 lg:w-64" id="search-input" name="q" placeholder="Search ..." type="search" x-ref="search"/>
+<kbd class="pointer-events-none absolute right-1.5 top-2 hidden h-5 select-none text-muted-foreground items-center gap-1 rounded border border-border bg-muted px-1.5 font-mono text-[10px] font-medium opacity-100 sm:flex group-hover:bg-accent group-hover:text-accent-foreground">
+<span class="text-xs">⌘</span>
+    K
+  </kbd>
+</form>
+</div>
+<nav class="flex items-center gap-1">
+<button @click="darkMode = !darkMode" class="relative inline-flex items-center justify-center px-0 text-sm font-medium transition-colors rounded-md hover:bg-accent hover:text-accent-foreground h-9 w-9" title="Toggle color scheme" type="button">
+<svg class="absolute transition-all scale-100 rotate-0 dark:-rotate-90 dark:scale-0" fill="currentColor" height="16" viewbox="0 96 960 960" width="16" xmlns="http://www.w3.org/2000/svg">
+<path d="M480 685q45.456 0 77.228-31.772Q589 621.456 589 576q0-45.456-31.772-77.228Q525.456 467 480 467q-45.456 0-77.228 31.772Q371 530.544 371 576q0 45.456 31.772 77.228Q434.544 685 480 685Zm0 91q-83 0-141.5-58.5T280 576q0-83 58.5-141.5T480 376q83 0 141.5 58.5T680 576q0 83-58.5 141.5T480 776ZM80 621.5q-19.152 0-32.326-13.174T34.5 576q0-19.152 13.174-32.326T80 530.5h80q19.152 0 32.326 13.174T205.5 576q0 19.152-13.174 32.326T160 621.5H80Zm720 0q-19.152 0-32.326-13.174T754.5 576q0-19.152 13.174-32.326T800 530.5h80q19.152 0 32.326 13.174T925.5 576q0 19.152-13.174 32.326T880 621.5h-80Zm-320-320q-19.152 0-32.326-13.174T434.5 256v-80q0-19.152 13.174-32.326T480 130.5q19.152 0 32.326 13.174T525.5 176v80q0 19.152-13.174 32.326T480 301.5Zm0 720q-19.152 0-32.326-13.17Q434.5 995.152 434.5 976v-80q0-19.152 13.174-32.326T480 850.5q19.152 0 32.326 13.174T525.5 896v80q0 19.152-13.174 32.33-13.174 13.17-32.326 13.17ZM222.174 382.065l-43-42Q165.5 327.391 166 308.239t13.174-33.065q13.435-13.674 32.587-13.674t32.065 13.674l42.239 43q12.674 13.435 12.555 31.706-.12 18.272-12.555 31.946-12.674 13.674-31.445 13.413-18.772-.261-32.446-13.174Zm494 494.761-42.239-43q-12.674-13.435-12.674-32.087t12.674-31.565Q686.609 756.5 705.38 757q18.772.5 32.446 13.174l43 41.761Q794.5 824.609 794 843.761t-13.174 33.065Q767.391 890.5 748.239 890.5t-32.065-13.674Zm-42-494.761Q660.5 369.391 661 350.62q.5-18.772 13.174-32.446l41.761-43Q728.609 261.5 747.761 262t33.065 13.174q13.674 13.435 13.674 32.587t-13.674 32.065l-43 42.239q-13.435 12.674-31.706 12.555-18.272-.12-31.946-12.555Zm-495 494.761Q165.5 863.391 165.5 844.239t13.674-32.065l43-42.239q13.435-12.674 32.087-12.674t31.565 12.674Q299.5 782.609 299 801.38q-.5 18.772-13.174 32.446l-41.761 43Q231.391 890.5 212.239 890t-33.065-13.174ZM480 576Z"></path>
+</svg>
+<svg class="absolute transition-all scale-0 rotate-90 dark:rotate-0 dark:scale-100" fill="currentColor" height="16" viewbox="0 96 960 960" width="16" xmlns="http://www.w3.org/2000/svg">
+<path d="M480 936q-151 0-255.5-104.5T120 576q0-138 90-239.5T440 218q25-3 39 18t-1 44q-17 26-25.5 55t-8.5 61q0 90 63 153t153 63q31 0 61.5-9t54.5-25q21-14 43-1.5t19 39.5q-14 138-117.5 229T480 936Zm0-80q88 0 158-48.5T740 681q-20 5-40 8t-40 3q-123 0-209.5-86.5T364 396q0-20 3-40t8-40q-78 32-126.5 102T200 576q0 116 82 198t198 82Zm-10-270Z"></path>
+</svg>
+</button>
+</nav>
+</div>
+</div>
+</header>
+<div class="flex-1"><div class="container md:grid md:grid-cols-[220px_minmax(0,1fr)] md:gap-6 lg:grid-cols-[240px_minmax(0,1fr)] lg:gap-10"><aside :aria-hidden="!showSidebar" :class="{ 'translate-x-0': showSidebar }" class="fixed inset-y-0 left-0 md:top-14 z-50 md:z-30 bg-background md:bg-transparent transition-all duration-100 -translate-x-full md:translate-x-0 ml-0 p-6 md:p-0 md:-ml-2 md:h-[calc(100vh-3.5rem)] w-5/6 md:w-full overflow-y-auto border-r border-border md:sticky" id="left-sidebar">
+<a class="justify-start text-sm md:!hidden bg-background" href="#">
+<img alt="Logo" class="mr-2 dark:invert" height="16" src="_static/logo.jpg" width="16"/><span class="font-bold text-clip whitespace-nowrap">ConceptHacK: Vein Segmentation</span>
+</a>
+<div class="relative overflow-hidden md:overflow-auto my-4 md:my-0">
+<div class="overflow-y-auto h-full w-full relative pr-6">
+<h3><a href="#">Table of Contents</a></h3>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="class_diagram.html">Class diagram</a></li>
+</ul>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="processing_pipeline.html">Processing Pipeline</a></li>
+<li class="toctree-l1"><a class="reference internal" href="hand_segmentation.html">Hand Segmentation</a></li>
+<li class="toctree-l1"><a class="reference internal" href="camera_calibration.html">Camera Calibration</a></li>
+<li class="toctree-l1"><a class="reference internal" href="projector_overlap_calibration.html">Projector Overlap Calibration</a></li>
+<li class="toctree-l1"><a class="reference internal" href="segmentation_worker.html">Segmentation Worker</a></li>
+<li class="toctree-l1"><a class="reference internal" href="camera_worker.html">Camera Worker</a></li>
+<li class="toctree-l1"><a class="reference internal" href="initialization_controller.html">Initialization Controller</a></li>
+<li class="toctree-l1"><a class="reference internal" href="nir_pipeline_controller.html">NIR pipeline controller</a></li>
+<li class="toctree-l1"><a class="reference internal" href="projector_controller.html">Projector Controller</a></li>
+<li class="toctree-l1"><a class="reference internal" href="projector_window.html">Projector Window</a></li>
+<li class="toctree-l1"><a class="reference internal" href="gui_persistent_config.html">GUI persistent configuration</a></li>
+<li class="toctree-l1"><a class="reference internal" href="camera_app.html">Camera App</a></li>
+</ul>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="projector_overlap_calibration_test.html">Projector Overlap Calibration Test</a></li>
+</ul>
+</div>
+</div>
+<button @click="showSidebar = false" class="absolute md:hidden right-4 top-4 rounded-sm opacity-70 transition-opacity hover:opacity-100" type="button">
+<svg class="h-4 w-4" fill="currentColor" height="24" stroke="none" viewbox="0 96 960 960" width="24" xmlns="http://www.w3.org/2000/svg">
+<path d="M480 632 284 828q-11 11-28 11t-28-11q-11-11-11-28t11-28l196-196-196-196q-11-11-11-28t11-28q11-11 28-11t28 11l196 196 196-196q11-11 28-11t28 11q11 11 11 28t-11 28L536 576l196 196q11 11 11 28t-11 28q-11 11-28 11t-28-11L480 632Z"></path>
+</svg>
+</button>
+</aside>
+<main class="relative py-6 lg:gap-10 lg:py-8 xl:grid xl:grid-cols-[1fr_300px]">
+<div class="w-full min-w-0 mx-auto">
+<div id="content" role="main">
+<section id="concept-hack-2026-vein-segmentation">
+<h1>Concept Hack 2026: Vein Segmentation<a class="headerlink" href="#concept-hack-2026-vein-segmentation" title="Link to this heading"><span>#</span></a></h1>
+<p>This documentation covers the Python code written by Eva Pohlen and Marco Spengler for the lecture
+“ConceptHack: Development of Methods for Medical Data Analysis”, held in Sion, Switzerland, 23rd to 27th of March, 2026,
+by the chair for Diagnostische Sensorik, University of Augsburg.</p>
+<p>This program is designed to recognize veins using a specific setup of two cameras, one RGB and one NIR, and project the
+veins live onto the subject’s skin via an integrated projector.</p>
+<p>Vein enhancement and segmentation processes can be found in <a class="reference internal" href="processing_pipeline.html"><span class="doc">Processing Pipeline</span></a>. RGB hand / region-of-interest
+masking (background subtraction against an empty scene) is implemented in <a class="reference internal" href="hand_segmentation.html"><span class="doc">Hand Segmentation</span></a> and wired through the
+GUI; it is not vein detection. All other documented modules cover the interface, runtime orchestration, cameras,
+projector, and calibration.</p>
+<section id="class-diagram">
+<h2>Class Diagram<a class="headerlink" href="#class-diagram" title="Link to this heading" x-intersect.margin.0%.0%.-70%.0%="activeSection = '#class-diagram'"><span>#</span></a></h2>
+<div class="toctree-wrapper compound">
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="class_diagram.html">Class diagram</a></li>
+</ul>
+</div>
+</section>
+<section id="code-documentation">
+<h2>Code Documentation<a class="headerlink" href="#code-documentation" title="Link to this heading" x-intersect.margin.0%.0%.-70%.0%="activeSection = '#code-documentation'"><span>#</span></a></h2>
+<div class="toctree-wrapper compound">
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="processing_pipeline.html">Processing Pipeline</a><ul>
+<li class="toctree-l2"><a class="reference internal" href="processing_pipeline.html#processing_pipeline.process_images"><code class="docutils literal notranslate"><span class="pre">process_images()</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="processing_pipeline.html#processing_pipeline.preprocess_nir"><code class="docutils literal notranslate"><span class="pre">preprocess_nir()</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="processing_pipeline.html#processing_pipeline.refine_binary_vein_mask"><code class="docutils literal notranslate"><span class="pre">refine_binary_vein_mask()</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="processing_pipeline.html#processing_pipeline.inpaint_hair"><code class="docutils literal notranslate"><span class="pre">inpaint_hair()</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="processing_pipeline.html#processing_pipeline.generate_hair_mask"><code class="docutils literal notranslate"><span class="pre">generate_hair_mask()</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="processing_pipeline.html#processing_pipeline.apply_mask"><code class="docutils literal notranslate"><span class="pre">apply_mask()</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="processing_pipeline.html#processing_pipeline.apply_clahe"><code class="docutils literal notranslate"><span class="pre">apply_clahe()</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="processing_pipeline.html#processing_pipeline.apply_gauss"><code class="docutils literal notranslate"><span class="pre">apply_gauss()</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="processing_pipeline.html#processing_pipeline.apply_morph_close"><code class="docutils literal notranslate"><span class="pre">apply_morph_close()</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="processing_pipeline.html#processing_pipeline.apply_2dfilter"><code class="docutils literal notranslate"><span class="pre">apply_2dfilter()</span></code></a></li>
+</ul>
+</li>
+<li class="toctree-l1"><a class="reference internal" href="hand_segmentation.html">Hand Segmentation</a><ul>
+<li class="toctree-l2"><a class="reference internal" href="hand_segmentation.html#hand_segmentation.HandSegmentationResult"><code class="docutils literal notranslate"><span class="pre">HandSegmentationResult</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="hand_segmentation.html#hand_segmentation.segment_hand_from_background"><code class="docutils literal notranslate"><span class="pre">segment_hand_from_background()</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="hand_segmentation.html#hand_segmentation.blend_overlay_rgb"><code class="docutils literal notranslate"><span class="pre">blend_overlay_rgb()</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="hand_segmentation.html#hand_segmentation.mask_preview_rgb"><code class="docutils literal notranslate"><span class="pre">mask_preview_rgb()</span></code></a></li>
+</ul>
+</li>
+<li class="toctree-l1"><a class="reference internal" href="camera_calibration.html">Camera Calibration</a><ul>
+<li class="toctree-l2"><a class="reference internal" href="camera_calibration.html#camera_calibration.CropRect"><code class="docutils literal notranslate"><span class="pre">CropRect</span></code></a><ul>
+<li class="toctree-l3"><a class="reference internal" href="camera_calibration.html#camera_calibration.CropRect.from_dict"><code class="docutils literal notranslate"><span class="pre">CropRect.from_dict()</span></code></a></li>
+</ul>
+</li>
+<li class="toctree-l2"><a class="reference internal" href="camera_calibration.html#camera_calibration.apply_crop"><code class="docutils literal notranslate"><span class="pre">apply_crop()</span></code></a></li>
+</ul>
+</li>
+<li class="toctree-l1"><a class="reference internal" href="projector_overlap_calibration.html">Projector Overlap Calibration</a><ul>
+<li class="toctree-l2"><a class="reference internal" href="projector_overlap_calibration.html#projector_overlap_calibration.CharucoLayout"><code class="docutils literal notranslate"><span class="pre">CharucoLayout</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="projector_overlap_calibration.html#projector_overlap_calibration.OverlapCalibrationResult"><code class="docutils literal notranslate"><span class="pre">OverlapCalibrationResult</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="projector_overlap_calibration.html#projector_overlap_calibration.build_charuco_board_image"><code class="docutils literal notranslate"><span class="pre">build_charuco_board_image()</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="projector_overlap_calibration.html#projector_overlap_calibration.build_projector_corner_map"><code class="docutils literal notranslate"><span class="pre">build_projector_corner_map()</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="projector_overlap_calibration.html#projector_overlap_calibration.compute_overlap_calibration"><code class="docutils literal notranslate"><span class="pre">compute_overlap_calibration()</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="projector_overlap_calibration.html#projector_overlap_calibration.homography_to_list"><code class="docutils literal notranslate"><span class="pre">homography_to_list()</span></code></a></li>
+</ul>
+</li>
+<li class="toctree-l1"><a class="reference internal" href="segmentation_worker.html">Segmentation Worker</a><ul>
+<li class="toctree-l2"><a class="reference internal" href="segmentation_worker.html#segmentation_worker.HandSegmentationWorker"><code class="docutils literal notranslate"><span class="pre">HandSegmentationWorker</span></code></a><ul>
+<li class="toctree-l3"><a class="reference internal" href="segmentation_worker.html#segmentation_worker.HandSegmentationWorker.__init__"><code class="docutils literal notranslate"><span class="pre">HandSegmentationWorker.__init__()</span></code></a></li>
+<li class="toctree-l3"><a class="reference internal" href="segmentation_worker.html#segmentation_worker.HandSegmentationWorker.error_occurred"><code class="docutils literal notranslate"><span class="pre">HandSegmentationWorker.error_occurred</span></code></a></li>
+<li class="toctree-l3"><a class="reference internal" href="segmentation_worker.html#segmentation_worker.HandSegmentationWorker.projector_preview_ready"><code class="docutils literal notranslate"><span class="pre">HandSegmentationWorker.projector_preview_ready</span></code></a></li>
+<li class="toctree-l3"><a class="reference internal" href="segmentation_worker.html#segmentation_worker.HandSegmentationWorker.publish_rgb"><code class="docutils literal notranslate"><span class="pre">HandSegmentationWorker.publish_rgb()</span></code></a></li>
+<li class="toctree-l3"><a class="reference internal" href="segmentation_worker.html#segmentation_worker.HandSegmentationWorker.rgb_preview_ready"><code class="docutils literal notranslate"><span class="pre">HandSegmentationWorker.rgb_preview_ready</span></code></a></li>
+<li class="toctree-l3"><a class="reference internal" href="segmentation_worker.html#segmentation_worker.HandSegmentationWorker.set_background"><code class="docutils literal notranslate"><span class="pre">HandSegmentationWorker.set_background()</span></code></a></li>
+<li class="toctree-l3"><a class="reference internal" href="segmentation_worker.html#segmentation_worker.HandSegmentationWorker.start"><code class="docutils literal notranslate"><span class="pre">HandSegmentationWorker.start()</span></code></a></li>
+<li class="toctree-l3"><a class="reference internal" href="segmentation_worker.html#segmentation_worker.HandSegmentationWorker.stop"><code class="docutils literal notranslate"><span class="pre">HandSegmentationWorker.stop()</span></code></a></li>
+</ul>
+</li>
+</ul>
+</li>
+<li class="toctree-l1"><a class="reference internal" href="camera_worker.html">Camera Worker</a><ul>
+<li class="toctree-l2"><a class="reference internal" href="camera_worker.html#camera_worker._crop_for_record"><code class="docutils literal notranslate"><span class="pre">_crop_for_record()</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="camera_worker.html#camera_worker._bytes_to_frame"><code class="docutils literal notranslate"><span class="pre">_bytes_to_frame()</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="camera_worker.html#camera_worker._rotate_frame_180"><code class="docutils literal notranslate"><span class="pre">_rotate_frame_180()</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="camera_worker.html#camera_worker.CameraWorker"><code class="docutils literal notranslate"><span class="pre">CameraWorker</span></code></a><ul>
+<li class="toctree-l3"><a class="reference internal" href="camera_worker.html#camera_worker.CameraWorker.error_occurred"><code class="docutils literal notranslate"><span class="pre">CameraWorker.error_occurred</span></code></a></li>
+<li class="toctree-l3"><a class="reference internal" href="camera_worker.html#camera_worker.CameraWorker.frame_captured"><code class="docutils literal notranslate"><span class="pre">CameraWorker.frame_captured</span></code></a></li>
+<li class="toctree-l3"><a class="reference internal" href="camera_worker.html#camera_worker.CameraWorker.set_file_path"><code class="docutils literal notranslate"><span class="pre">CameraWorker.set_file_path()</span></code></a></li>
+<li class="toctree-l3"><a class="reference internal" href="camera_worker.html#camera_worker.CameraWorker.set_record_crop"><code class="docutils literal notranslate"><span class="pre">CameraWorker.set_record_crop()</span></code></a></li>
+<li class="toctree-l3"><a class="reference internal" href="camera_worker.html#camera_worker.CameraWorker.shutdown"><code class="docutils literal notranslate"><span class="pre">CameraWorker.shutdown()</span></code></a></li>
+<li class="toctree-l3"><a class="reference internal" href="camera_worker.html#camera_worker.CameraWorker.start_live"><code class="docutils literal notranslate"><span class="pre">CameraWorker.start_live()</span></code></a></li>
+<li class="toctree-l3"><a class="reference internal" href="camera_worker.html#camera_worker.CameraWorker.stop_live"><code class="docutils literal notranslate"><span class="pre">CameraWorker.stop_live()</span></code></a></li>
+<li class="toctree-l3"><a class="reference internal" href="camera_worker.html#camera_worker.CameraWorker.stop_record"><code class="docutils literal notranslate"><span class="pre">CameraWorker.stop_record()</span></code></a></li>
+<li class="toctree-l3"><a class="reference internal" href="camera_worker.html#camera_worker.CameraWorker.wait"><code class="docutils literal notranslate"><span class="pre">CameraWorker.wait()</span></code></a></li>
+</ul>
+</li>
+</ul>
+</li>
+<li class="toctree-l1"><a class="reference internal" href="initialization_controller.html">Initialization Controller</a><ul>
+<li class="toctree-l2"><a class="reference internal" href="initialization_controller.html#initialization_controller.InitializationController"><code class="docutils literal notranslate"><span class="pre">InitializationController</span></code></a><ul>
+<li class="toctree-l3"><a class="reference internal" href="initialization_controller.html#initialization_controller.InitializationController.__init__"><code class="docutils literal notranslate"><span class="pre">InitializationController.__init__()</span></code></a></li>
+<li class="toctree-l3"><a class="reference internal" href="initialization_controller.html#initialization_controller.InitializationController.run_boot_countdown_step"><code class="docutils literal notranslate"><span class="pre">InitializationController.run_boot_countdown_step()</span></code></a></li>
+<li class="toctree-l3"><a class="reference internal" href="initialization_controller.html#initialization_controller.InitializationController.show_projector_countdown"><code class="docutils literal notranslate"><span class="pre">InitializationController.show_projector_countdown()</span></code></a></li>
+<li class="toctree-l3"><a class="reference internal" href="initialization_controller.html#initialization_controller.InitializationController.start_boot_initialization"><code class="docutils literal notranslate"><span class="pre">InitializationController.start_boot_initialization()</span></code></a></li>
+</ul>
+</li>
+</ul>
+</li>
+<li class="toctree-l1"><a class="reference internal" href="nir_pipeline_controller.html">NIR pipeline controller</a><ul>
+<li class="toctree-l2"><a class="reference internal" href="nir_pipeline_controller.html#nir_pipeline_controller.NirPipelineController"><code class="docutils literal notranslate"><span class="pre">NirPipelineController</span></code></a><ul>
+<li class="toctree-l3"><a class="reference internal" href="nir_pipeline_controller.html#nir_pipeline_controller.NirPipelineController.__init__"><code class="docutils literal notranslate"><span class="pre">NirPipelineController.__init__()</span></code></a></li>
+<li class="toctree-l3"><a class="reference internal" href="nir_pipeline_controller.html#nir_pipeline_controller.NirPipelineController.emit_nir_pipeline_job"><code class="docutils literal notranslate"><span class="pre">NirPipelineController.emit_nir_pipeline_job()</span></code></a></li>
+<li class="toctree-l3"><a class="reference internal" href="nir_pipeline_controller.html#nir_pipeline_controller.NirPipelineController.nir_pipeline_kwargs"><code class="docutils literal notranslate"><span class="pre">NirPipelineController.nir_pipeline_kwargs()</span></code></a></li>
+<li class="toctree-l3"><a class="reference internal" href="nir_pipeline_controller.html#nir_pipeline_controller.NirPipelineController.on_nir_preview_error"><code class="docutils literal notranslate"><span class="pre">NirPipelineController.on_nir_preview_error()</span></code></a></li>
+<li class="toctree-l3"><a class="reference internal" href="nir_pipeline_controller.html#nir_pipeline_controller.NirPipelineController.on_nir_preview_ready"><code class="docutils literal notranslate"><span class="pre">NirPipelineController.on_nir_preview_ready()</span></code></a></li>
+<li class="toctree-l3"><a class="reference internal" href="nir_pipeline_controller.html#nir_pipeline_controller.NirPipelineController.refresh_nir_preview"><code class="docutils literal notranslate"><span class="pre">NirPipelineController.refresh_nir_preview()</span></code></a></li>
+<li class="toctree-l3"><a class="reference internal" href="nir_pipeline_controller.html#nir_pipeline_controller.NirPipelineController.rgb_hand_mask_for_nir_preprocess"><code class="docutils literal notranslate"><span class="pre">NirPipelineController.rgb_hand_mask_for_nir_preprocess()</span></code></a></li>
+<li class="toctree-l3"><a class="reference internal" href="nir_pipeline_controller.html#nir_pipeline_controller.NirPipelineController.schedule_processed_nir_preview"><code class="docutils literal notranslate"><span class="pre">NirPipelineController.schedule_processed_nir_preview()</span></code></a></li>
+<li class="toctree-l3"><a class="reference internal" href="nir_pipeline_controller.html#nir_pipeline_controller.NirPipelineController.snapshot_nir_pipeline_inputs"><code class="docutils literal notranslate"><span class="pre">NirPipelineController.snapshot_nir_pipeline_inputs()</span></code></a></li>
+</ul>
+</li>
+</ul>
+</li>
+<li class="toctree-l1"><a class="reference internal" href="projector_controller.html">Projector Controller</a><ul>
+<li class="toctree-l2"><a class="reference internal" href="projector_controller.html#projector_controller.ProjectorController"><code class="docutils literal notranslate"><span class="pre">ProjectorController</span></code></a><ul>
+<li class="toctree-l3"><a class="reference internal" href="projector_controller.html#projector_controller.ProjectorController.__init__"><code class="docutils literal notranslate"><span class="pre">ProjectorController.__init__()</span></code></a></li>
+<li class="toctree-l3"><a class="reference internal" href="projector_controller.html#projector_controller.ProjectorController.apply_projector_preview"><code class="docutils literal notranslate"><span class="pre">ProjectorController.apply_projector_preview()</span></code></a></li>
+<li class="toctree-l3"><a class="reference internal" href="projector_controller.html#projector_controller.ProjectorController.ensure_projector_cycle_running"><code class="docutils literal notranslate"><span class="pre">ProjectorController.ensure_projector_cycle_running()</span></code></a></li>
+<li class="toctree-l3"><a class="reference internal" href="projector_controller.html#projector_controller.ProjectorController.finish_projector_white_phase"><code class="docutils literal notranslate"><span class="pre">ProjectorController.finish_projector_white_phase()</span></code></a></li>
+<li class="toctree-l3"><a class="reference internal" href="projector_controller.html#projector_controller.ProjectorController.on_nir_frame"><code class="docutils literal notranslate"><span class="pre">ProjectorController.on_nir_frame()</span></code></a></li>
+<li class="toctree-l3"><a class="reference internal" href="projector_controller.html#projector_controller.ProjectorController.on_nir_mask_ready"><code class="docutils literal notranslate"><span class="pre">ProjectorController.on_nir_mask_ready()</span></code></a></li>
+<li class="toctree-l3"><a class="reference internal" href="projector_controller.html#projector_controller.ProjectorController.on_nir_pipeline_done"><code class="docutils literal notranslate"><span class="pre">ProjectorController.on_nir_pipeline_done()</span></code></a></li>
+<li class="toctree-l3"><a class="reference internal" href="projector_controller.html#projector_controller.ProjectorController.on_projector_toggled"><code class="docutils literal notranslate"><span class="pre">ProjectorController.on_projector_toggled()</span></code></a></li>
+<li class="toctree-l3"><a class="reference internal" href="projector_controller.html#projector_controller.ProjectorController.on_projector_window_closed"><code class="docutils literal notranslate"><span class="pre">ProjectorController.on_projector_window_closed()</span></code></a></li>
+<li class="toctree-l3"><a class="reference internal" href="projector_controller.html#projector_controller.ProjectorController.on_rgb_frame"><code class="docutils literal notranslate"><span class="pre">ProjectorController.on_rgb_frame()</span></code></a></li>
+<li class="toctree-l3"><a class="reference internal" href="projector_controller.html#projector_controller.ProjectorController.schedule_next_projector_white_phase"><code class="docutils literal notranslate"><span class="pre">ProjectorController.schedule_next_projector_white_phase()</span></code></a></li>
+<li class="toctree-l3"><a class="reference internal" href="projector_controller.html#projector_controller.ProjectorController.show_projector_white_roi"><code class="docutils literal notranslate"><span class="pre">ProjectorController.show_projector_white_roi()</span></code></a></li>
+<li class="toctree-l3"><a class="reference internal" href="projector_controller.html#projector_controller.ProjectorController.start_projector_white_phase"><code class="docutils literal notranslate"><span class="pre">ProjectorController.start_projector_white_phase()</span></code></a></li>
+</ul>
+</li>
+</ul>
+</li>
+<li class="toctree-l1"><a class="reference internal" href="projector_window.html">Projector Window</a><ul>
+<li class="toctree-l2"><a class="reference internal" href="projector_window.html#projector_window.ProjectorOverlayWindow"><code class="docutils literal notranslate"><span class="pre">ProjectorOverlayWindow</span></code></a><ul>
+<li class="toctree-l3"><a class="reference internal" href="projector_window.html#projector_window.ProjectorOverlayWindow.__init__"><code class="docutils literal notranslate"><span class="pre">ProjectorOverlayWindow.__init__()</span></code></a></li>
+<li class="toctree-l3"><a class="reference internal" href="projector_window.html#projector_window.ProjectorOverlayWindow.closeEvent"><code class="docutils literal notranslate"><span class="pre">ProjectorOverlayWindow.closeEvent()</span></code></a></li>
+<li class="toctree-l3"><a class="reference internal" href="projector_window.html#projector_window.ProjectorOverlayWindow.enter_charuco_mode"><code class="docutils literal notranslate"><span class="pre">ProjectorOverlayWindow.enter_charuco_mode()</span></code></a></li>
+<li class="toctree-l3"><a class="reference internal" href="projector_window.html#projector_window.ProjectorOverlayWindow.leave_charuco_mode"><code class="docutils literal notranslate"><span class="pre">ProjectorOverlayWindow.leave_charuco_mode()</span></code></a></li>
+<li class="toctree-l3"><a class="reference internal" href="projector_window.html#projector_window.ProjectorOverlayWindow.resizeEvent"><code class="docutils literal notranslate"><span class="pre">ProjectorOverlayWindow.resizeEvent()</span></code></a></li>
+<li class="toctree-l3"><a class="reference internal" href="projector_window.html#projector_window.ProjectorOverlayWindow.set_image_rgb"><code class="docutils literal notranslate"><span class="pre">ProjectorOverlayWindow.set_image_rgb()</span></code></a></li>
+<li class="toctree-l3"><a class="reference internal" href="projector_window.html#projector_window.ProjectorOverlayWindow.set_left_margin_px"><code class="docutils literal notranslate"><span class="pre">ProjectorOverlayWindow.set_left_margin_px()</span></code></a></li>
+<li class="toctree-l3"><a class="reference internal" href="projector_window.html#projector_window.ProjectorOverlayWindow.set_vein_mask_title"><code class="docutils literal notranslate"><span class="pre">ProjectorOverlayWindow.set_vein_mask_title()</span></code></a></li>
+<li class="toctree-l3"><a class="reference internal" href="projector_window.html#projector_window.ProjectorOverlayWindow.show_fullscreen_on_screen"><code class="docutils literal notranslate"><span class="pre">ProjectorOverlayWindow.show_fullscreen_on_screen()</span></code></a></li>
+</ul>
+</li>
+<li class="toctree-l2"><a class="reference internal" href="projector_window.html#projector_window.build_white_roi_frame"><code class="docutils literal notranslate"><span class="pre">build_white_roi_frame()</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="projector_window.html#projector_window.build_countdown_frame"><code class="docutils literal notranslate"><span class="pre">build_countdown_frame()</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="projector_window.html#projector_window.build_projector_banner_frame"><code class="docutils literal notranslate"><span class="pre">build_projector_banner_frame()</span></code></a></li>
+</ul>
+</li>
+<li class="toctree-l1"><a class="reference internal" href="gui_persistent_config.html">GUI persistent configuration</a><ul>
+<li class="toctree-l2"><a class="reference internal" href="gui_persistent_config.html#gui_persistent_config.CONFIG_PATH"><code class="docutils literal notranslate"><span class="pre">CONFIG_PATH</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="gui_persistent_config.html#gui_persistent_config.DEFAULT_GUI_CONFIG"><code class="docutils literal notranslate"><span class="pre">DEFAULT_GUI_CONFIG</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="gui_persistent_config.html#gui_persistent_config.config_file_path"><code class="docutils literal notranslate"><span class="pre">config_file_path()</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="gui_persistent_config.html#gui_persistent_config.load_gui_config"><code class="docutils literal notranslate"><span class="pre">load_gui_config()</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="gui_persistent_config.html#gui_persistent_config.save_gui_config"><code class="docutils literal notranslate"><span class="pre">save_gui_config()</span></code></a></li>
+</ul>
+</li>
+<li class="toctree-l1"><a class="reference internal" href="camera_app.html">Camera App</a><ul>
+<li class="toctree-l2"><a class="reference internal" href="camera_app.html#camera_app.CameraApp"><code class="docutils literal notranslate"><span class="pre">CameraApp</span></code></a><ul>
+<li class="toctree-l3"><a class="reference internal" href="camera_app.html#camera_app.CameraApp.__init__"><code class="docutils literal notranslate"><span class="pre">CameraApp.__init__()</span></code></a></li>
+<li class="toctree-l3"><a class="reference internal" href="camera_app.html#camera_app.CameraApp._apply_projector_preview"><code class="docutils literal notranslate"><span class="pre">CameraApp._apply_projector_preview()</span></code></a></li>
+<li class="toctree-l3"><a class="reference internal" href="camera_app.html#camera_app.CameraApp._apply_record_format"><code class="docutils literal notranslate"><span class="pre">CameraApp._apply_record_format()</span></code></a></li>
+<li class="toctree-l3"><a class="reference internal" href="camera_app.html#camera_app.CameraApp._apply_rgb_preview"><code class="docutils literal notranslate"><span class="pre">CameraApp._apply_rgb_preview()</span></code></a></li>
+<li class="toctree-l3"><a class="reference internal" href="camera_app.html#camera_app.CameraApp._average_frame_stack"><code class="docutils literal notranslate"><span class="pre">CameraApp._average_frame_stack()</span></code></a></li>
+<li class="toctree-l3"><a class="reference internal" href="camera_app.html#camera_app.CameraApp._begin_background_frame_collection"><code class="docutils literal notranslate"><span class="pre">CameraApp._begin_background_frame_collection()</span></code></a></li>
+<li class="toctree-l3"><a class="reference internal" href="camera_app.html#camera_app.CameraApp._capture_background"><code class="docutils literal notranslate"><span class="pre">CameraApp._capture_background()</span></code></a></li>
+<li class="toctree-l3"><a class="reference internal" href="camera_app.html#camera_app.CameraApp._charuco_phase_compute_and_restore"><code class="docutils literal notranslate"><span class="pre">CameraApp._charuco_phase_compute_and_restore()</span></code></a></li>
+<li class="toctree-l3"><a class="reference internal" href="camera_app.html#camera_app.CameraApp._charuco_phase_place_pattern"><code class="docutils literal notranslate"><span class="pre">CameraApp._charuco_phase_place_pattern()</span></code></a></li>
+<li class="toctree-l3"><a class="reference internal" href="camera_app.html#camera_app.CameraApp._charuco_phase_show_board"><code class="docutils literal notranslate"><span class="pre">CameraApp._charuco_phase_show_board()</span></code></a></li>
+<li class="toctree-l3"><a class="reference internal" href="camera_app.html#camera_app.CameraApp._crop_nir_frame"><code class="docutils literal notranslate"><span class="pre">CameraApp._crop_nir_frame()</span></code></a></li>
+<li class="toctree-l3"><a class="reference internal" href="camera_app.html#camera_app.CameraApp._debug_save_cycle_inputs"><code class="docutils literal notranslate"><span class="pre">CameraApp._debug_save_cycle_inputs()</span></code></a></li>
+<li class="toctree-l3"><a class="reference internal" href="camera_app.html#camera_app.CameraApp._debug_save_cycle_vein_mask"><code class="docutils literal notranslate"><span class="pre">CameraApp._debug_save_cycle_vein_mask()</span></code></a></li>
+<li class="toctree-l3"><a class="reference internal" href="camera_app.html#camera_app.CameraApp._ensure_projector_on_and_sync_flow"><code class="docutils literal notranslate"><span class="pre">CameraApp._ensure_projector_on_and_sync_flow()</span></code></a></li>
+<li class="toctree-l3"><a class="reference internal" href="camera_app.html#camera_app.CameraApp._finalize_background_capture"><code class="docutils literal notranslate"><span class="pre">CameraApp._finalize_background_capture()</span></code></a></li>
+<li class="toctree-l3"><a class="reference internal" href="camera_app.html#camera_app.CameraApp._force_finalize_background_capture"><code class="docutils literal notranslate"><span class="pre">CameraApp._force_finalize_background_capture()</span></code></a></li>
+<li class="toctree-l3"><a class="reference internal" href="camera_app.html#camera_app.CameraApp._gui_config_dict"><code class="docutils literal notranslate"><span class="pre">CameraApp._gui_config_dict()</span></code></a></li>
+<li class="toctree-l3"><a class="reference internal" href="camera_app.html#camera_app.CameraApp._has_overlap_registration"><code class="docutils literal notranslate"><span class="pre">CameraApp._has_overlap_registration()</span></code></a></li>
+<li class="toctree-l3"><a class="reference internal" href="camera_app.html#camera_app.CameraApp._hide_internal_tuning_widgets"><code class="docutils literal notranslate"><span class="pre">CameraApp._hide_internal_tuning_widgets()</span></code></a></li>
+<li class="toctree-l3"><a class="reference internal" href="camera_app.html#camera_app.CameraApp._link_slider_spin_int"><code class="docutils literal notranslate"><span class="pre">CameraApp._link_slider_spin_int()</span></code></a></li>
+<li class="toctree-l3"><a class="reference internal" href="camera_app.html#camera_app.CameraApp._make_crop_panel"><code class="docutils literal notranslate"><span class="pre">CameraApp._make_crop_panel()</span></code></a></li>
+<li class="toctree-l3"><a class="reference internal" href="camera_app.html#camera_app.CameraApp._on_charuco_overlap_clicked"><code class="docutils literal notranslate"><span class="pre">CameraApp._on_charuco_overlap_clicked()</span></code></a></li>
+<li class="toctree-l3"><a class="reference internal" href="camera_app.html#camera_app.CameraApp._on_initialize_clicked"><code class="docutils literal notranslate"><span class="pre">CameraApp._on_initialize_clicked()</span></code></a></li>
+<li class="toctree-l3"><a class="reference internal" href="camera_app.html#camera_app.CameraApp._on_nir_preview_error"><code class="docutils literal notranslate"><span class="pre">CameraApp._on_nir_preview_error()</span></code></a></li>
+<li class="toctree-l3"><a class="reference internal" href="camera_app.html#camera_app.CameraApp._on_nir_preview_ready"><code class="docutils literal notranslate"><span class="pre">CameraApp._on_nir_preview_ready()</span></code></a></li>
+<li class="toctree-l3"><a class="reference internal" href="camera_app.html#camera_app.CameraApp._on_nir_vein_mask_ready"><code class="docutils literal notranslate"><span class="pre">CameraApp._on_nir_vein_mask_ready()</span></code></a></li>
+<li class="toctree-l3"><a class="reference internal" href="camera_app.html#camera_app.CameraApp._on_projector_toggled"><code class="docutils literal notranslate"><span class="pre">CameraApp._on_projector_toggled()</span></code></a></li>
+<li class="toctree-l3"><a class="reference internal" href="camera_app.html#camera_app.CameraApp._on_projector_window_closed"><code class="docutils literal notranslate"><span class="pre">CameraApp._on_projector_window_closed()</span></code></a></li>
+<li class="toctree-l3"><a class="reference internal" href="camera_app.html#camera_app.CameraApp._on_record_format_changed"><code class="docutils literal notranslate"><span class="pre">CameraApp._on_record_format_changed()</span></code></a></li>
+<li class="toctree-l3"><a class="reference internal" href="camera_app.html#camera_app.CameraApp._on_seg_error"><code class="docutils literal notranslate"><span class="pre">CameraApp._on_seg_error()</span></code></a></li>
+<li class="toctree-l3"><a class="reference internal" href="camera_app.html#camera_app.CameraApp._on_seg_params_changed"><code class="docutils literal notranslate"><span class="pre">CameraApp._on_seg_params_changed()</span></code></a></li>
+<li class="toctree-l3"><a class="reference internal" href="camera_app.html#camera_app.CameraApp._persist_gui_settings"><code class="docutils literal notranslate"><span class="pre">CameraApp._persist_gui_settings()</span></code></a></li>
+<li class="toctree-l3"><a class="reference internal" href="camera_app.html#camera_app.CameraApp._project_vein_mask_to_projector_rgb"><code class="docutils literal notranslate"><span class="pre">CameraApp._project_vein_mask_to_projector_rgb()</span></code></a></li>
+<li class="toctree-l3"><a class="reference internal" href="camera_app.html#camera_app.CameraApp._refit_nir_proc_preview_box"><code class="docutils literal notranslate"><span class="pre">CameraApp._refit_nir_proc_preview_box()</span></code></a></li>
+<li class="toctree-l3"><a class="reference internal" href="camera_app.html#camera_app.CameraApp._refresh_bg_status"><code class="docutils literal notranslate"><span class="pre">CameraApp._refresh_bg_status()</span></code></a></li>
+<li class="toctree-l3"><a class="reference internal" href="camera_app.html#camera_app.CameraApp._refresh_nir_preview"><code class="docutils literal notranslate"><span class="pre">CameraApp._refresh_nir_preview()</span></code></a></li>
+<li class="toctree-l3"><a class="reference internal" href="camera_app.html#camera_app.CameraApp._refresh_projector_startup_banner"><code class="docutils literal notranslate"><span class="pre">CameraApp._refresh_projector_startup_banner()</span></code></a></li>
+<li class="toctree-l3"><a class="reference internal" href="camera_app.html#camera_app.CameraApp._request_nir_pipeline"><code class="docutils literal notranslate"><span class="pre">CameraApp._request_nir_pipeline</span></code></a></li>
+<li class="toctree-l3"><a class="reference internal" href="camera_app.html#camera_app.CameraApp._schedule_processed_nir_preview"><code class="docutils literal notranslate"><span class="pre">CameraApp._schedule_processed_nir_preview()</span></code></a></li>
+<li class="toctree-l3"><a class="reference internal" href="camera_app.html#camera_app.CameraApp._segmentation_meta_rgb"><code class="docutils literal notranslate"><span class="pre">CameraApp._segmentation_meta_rgb()</span></code></a></li>
+<li class="toctree-l3"><a class="reference internal" href="camera_app.html#camera_app.CameraApp._set_label_nir"><code class="docutils literal notranslate"><span class="pre">CameraApp._set_label_nir()</span></code></a></li>
+<li class="toctree-l3"><a class="reference internal" href="camera_app.html#camera_app.CameraApp._set_label_rgb"><code class="docutils literal notranslate"><span class="pre">CameraApp._set_label_rgb()</span></code></a></li>
+<li class="toctree-l3"><a class="reference internal" href="camera_app.html#camera_app.CameraApp._show_projector_white_roi"><code class="docutils literal notranslate"><span class="pre">CameraApp._show_projector_white_roi()</span></code></a></li>
+<li class="toctree-l3"><a class="reference internal" href="camera_app.html#camera_app.CameraApp._snapshot_nir_pipeline_inputs"><code class="docutils literal notranslate"><span class="pre">CameraApp._snapshot_nir_pipeline_inputs()</span></code></a></li>
+<li class="toctree-l3"><a class="reference internal" href="camera_app.html#camera_app.CameraApp._sync_crop_ui_from_dict"><code class="docutils literal notranslate"><span class="pre">CameraApp._sync_crop_ui_from_dict()</span></code></a></li>
+<li class="toctree-l3"><a class="reference internal" href="camera_app.html#camera_app.CameraApp._try_finalize_background_capture"><code class="docutils literal notranslate"><span class="pre">CameraApp._try_finalize_background_capture()</span></code></a></li>
+<li class="toctree-l3"><a class="reference internal" href="camera_app.html#camera_app.CameraApp._update_main_flow_ui"><code class="docutils literal notranslate"><span class="pre">CameraApp._update_main_flow_ui()</span></code></a></li>
+<li class="toctree-l3"><a class="reference internal" href="camera_app.html#camera_app.CameraApp._update_nir_label"><code class="docutils literal notranslate"><span class="pre">CameraApp._update_nir_label()</span></code></a></li>
+<li class="toctree-l3"><a class="reference internal" href="camera_app.html#camera_app.CameraApp._update_nir_proc_panel_visibility"><code class="docutils literal notranslate"><span class="pre">CameraApp._update_nir_proc_panel_visibility()</span></code></a></li>
+<li class="toctree-l3"><a class="reference internal" href="camera_app.html#camera_app.CameraApp._update_nir_raw_preview"><code class="docutils literal notranslate"><span class="pre">CameraApp._update_nir_raw_preview()</span></code></a></li>
+<li class="toctree-l3"><a class="reference internal" href="camera_app.html#camera_app.CameraApp._update_vein_projection_button_visibility"><code class="docutils literal notranslate"><span class="pre">CameraApp._update_vein_projection_button_visibility()</span></code></a></li>
+<li class="toctree-l3"><a class="reference internal" href="camera_app.html#camera_app.CameraApp.closeEvent"><code class="docutils literal notranslate"><span class="pre">CameraApp.closeEvent()</span></code></a></li>
+<li class="toctree-l3"><a class="reference internal" href="camera_app.html#camera_app.CameraApp.show_error"><code class="docutils literal notranslate"><span class="pre">CameraApp.show_error()</span></code></a></li>
+<li class="toctree-l3"><a class="reference internal" href="camera_app.html#camera_app.CameraApp.start_stream"><code class="docutils literal notranslate"><span class="pre">CameraApp.start_stream()</span></code></a></li>
+<li class="toctree-l3"><a class="reference internal" href="camera_app.html#camera_app.CameraApp.sync_vein_projection_button_label"><code class="docutils literal notranslate"><span class="pre">CameraApp.sync_vein_projection_button_label()</span></code></a></li>
+<li class="toctree-l3"><a class="reference internal" href="camera_app.html#camera_app.CameraApp.update_image1"><code class="docutils literal notranslate"><span class="pre">CameraApp.update_image1()</span></code></a></li>
+<li class="toctree-l3"><a class="reference internal" href="camera_app.html#camera_app.CameraApp.update_image2"><code class="docutils literal notranslate"><span class="pre">CameraApp.update_image2()</span></code></a></li>
+</ul>
+</li>
+<li class="toctree-l2"><a class="reference internal" href="camera_app.html#camera_app.NirPipelineWorker"><code class="docutils literal notranslate"><span class="pre">NirPipelineWorker</span></code></a><ul>
+<li class="toctree-l3"><a class="reference internal" href="camera_app.html#camera_app.NirPipelineWorker.error_occurred"><code class="docutils literal notranslate"><span class="pre">NirPipelineWorker.error_occurred</span></code></a></li>
+<li class="toctree-l3"><a class="reference internal" href="camera_app.html#camera_app.NirPipelineWorker.preview_ready"><code class="docutils literal notranslate"><span class="pre">NirPipelineWorker.preview_ready</span></code></a></li>
+<li class="toctree-l3"><a class="reference internal" href="camera_app.html#camera_app.NirPipelineWorker.run"><code class="docutils literal notranslate"><span class="pre">NirPipelineWorker.run()</span></code></a></li>
+<li class="toctree-l3"><a class="reference internal" href="camera_app.html#camera_app.NirPipelineWorker.vein_mask_ready"><code class="docutils literal notranslate"><span class="pre">NirPipelineWorker.vein_mask_ready</span></code></a></li>
+</ul>
+</li>
+<li class="toctree-l2"><a class="reference internal" href="camera_app.html#camera_app._nir_preview_with_mask_overlay"><code class="docutils literal notranslate"><span class="pre">_nir_preview_with_mask_overlay()</span></code></a></li>
+</ul>
+</li>
+</ul>
+</div>
+</section>
+<section id="unit-tests">
+<h2>Unit Tests<a class="headerlink" href="#unit-tests" title="Link to this heading" x-intersect.margin.0%.0%.-70%.0%="activeSection = '#unit-tests'"><span>#</span></a></h2>
+<div class="toctree-wrapper compound">
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="projector_overlap_calibration_test.html">Projector Overlap Calibration Test</a><ul>
+<li class="toctree-l2"><a class="reference internal" href="projector_overlap_calibration_test.html#test_projector_overlap_calibration.TestProjectorOverlapCalibration"><code class="docutils literal notranslate"><span class="pre">TestProjectorOverlapCalibration</span></code></a><ul>
+<li class="toctree-l3"><a class="reference internal" href="projector_overlap_calibration_test.html#test_projector_overlap_calibration.TestProjectorOverlapCalibration.test_compute_overlap_calibration_raises_when_charuco_missing_in_camera_frames"><code class="docutils literal notranslate"><span class="pre">TestProjectorOverlapCalibration.test_compute_overlap_calibration_raises_when_charuco_missing_in_camera_frames()</span></code></a></li>
+<li class="toctree-l3"><a class="reference internal" href="projector_overlap_calibration_test.html#test_projector_overlap_calibration.TestProjectorOverlapCalibration.test_compute_overlap_calibration_raises_when_homography_fails"><code class="docutils literal notranslate"><span class="pre">TestProjectorOverlapCalibration.test_compute_overlap_calibration_raises_when_homography_fails()</span></code></a></li>
+<li class="toctree-l3"><a class="reference internal" href="projector_overlap_calibration_test.html#test_projector_overlap_calibration.TestProjectorOverlapCalibration.test_compute_overlap_calibration_raises_when_projector_map_too_small"><code class="docutils literal notranslate"><span class="pre">TestProjectorOverlapCalibration.test_compute_overlap_calibration_raises_when_projector_map_too_small()</span></code></a></li>
+<li class="toctree-l3"><a class="reference internal" href="projector_overlap_calibration_test.html#test_projector_overlap_calibration.TestProjectorOverlapCalibration.test_compute_overlap_calibration_raises_with_too_few_mutual_points"><code class="docutils literal notranslate"><span class="pre">TestProjectorOverlapCalibration.test_compute_overlap_calibration_raises_with_too_few_mutual_points()</span></code></a></li>
+<li class="toctree-l3"><a class="reference internal" href="projector_overlap_calibration_test.html#test_projector_overlap_calibration.TestProjectorOverlapCalibration.test_compute_overlap_calibration_success"><code class="docutils literal notranslate"><span class="pre">TestProjectorOverlapCalibration.test_compute_overlap_calibration_success()</span></code></a></li>
+<li class="toctree-l3"><a class="reference internal" href="projector_overlap_calibration_test.html#test_projector_overlap_calibration.TestProjectorOverlapCalibration.test_normalize_charuco_output_accepts_flat_shapes"><code class="docutils literal notranslate"><span class="pre">TestProjectorOverlapCalibration.test_normalize_charuco_output_accepts_flat_shapes()</span></code></a></li>
+<li class="toctree-l3"><a class="reference internal" href="projector_overlap_calibration_test.html#test_projector_overlap_calibration.TestProjectorOverlapCalibration.test_normalize_charuco_output_rejects_too_few_points"><code class="docutils literal notranslate"><span class="pre">TestProjectorOverlapCalibration.test_normalize_charuco_output_rejects_too_few_points()</span></code></a></li>
+<li class="toctree-l3"><a class="reference internal" href="projector_overlap_calibration_test.html#test_projector_overlap_calibration.TestProjectorOverlapCalibration.test_quad_axis_aligned_crop_clamps_to_frame"><code class="docutils literal notranslate"><span class="pre">TestProjectorOverlapCalibration.test_quad_axis_aligned_crop_clamps_to_frame()</span></code></a></li>
+<li class="toctree-l3"><a class="reference internal" href="projector_overlap_calibration_test.html#test_projector_overlap_calibration.TestProjectorOverlapCalibration.test_quad_axis_aligned_crop_returns_full_frame_on_degenerate_quad"><code class="docutils literal notranslate"><span class="pre">TestProjectorOverlapCalibration.test_quad_axis_aligned_crop_returns_full_frame_on_degenerate_quad()</span></code></a></li>
+</ul>
+</li>
+</ul>
+</li>
+</ul>
+</div>
+</section>
+</section>
+</div></div><aside class="hidden text-sm xl:block" id="right-sidebar">
+<div class="sticky top-16 -mt-10 max-h-[calc(100vh-5rem)] h-full overflow-y-auto pt-6 space-y-2"><p class="font-medium">On this page</p>
+<ul>
+<li><a :data-current="activeSection === '#class-diagram'" class="reference internal" href="#class-diagram">Class Diagram</a></li>
+<li><a :data-current="activeSection === '#code-documentation'" class="reference internal" href="#code-documentation">Code Documentation</a></li>
+<li><a :data-current="activeSection === '#unit-tests'" class="reference internal" href="#unit-tests">Unit Tests</a></li>
+</ul>
+</div>
+</aside>
+</main>
+</div>
+</div><footer class="py-6 border-t border-border md:py-0">
+<div class="container flex flex-col items-center justify-between gap-4 md:h-24 md:flex-row">
+<div class="flex flex-col items-center gap-4 px-8 md:flex-row md:gap-2 md:px-0">
+<p class="text-sm leading-loose text-center text-muted-foreground md:text-left">© 2026, Eva Pohlen, Marco Spengler Built with <a class="font-medium underline underline-offset-4" href="https://www.sphinx-doc.org" rel="noreferrer">Sphinx 9.1.0</a></p>
+</div>
+</div>
+</footer>
+</div>
+<script src="_static/documentation_options.js?v=f2a433a1"></script>
+<script src="_static/doctools.js?v=fd6eb6e6"></script>
+<script src="_static/sphinx_highlight.js?v=6ffebe34"></script>
+<script defer="defer" src="_static/theme.js?v=d6a9845b"></script>
+</body>
+</html>

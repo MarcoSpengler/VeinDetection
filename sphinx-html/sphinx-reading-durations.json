@@ -1,0 +1,17 @@
+{
+    "camera_app": 0.774,
+    "camera_calibration": 0.018,
+    "camera_worker": 0.022,
+    "class_diagram": 0.002,
+    "gui_persistent_config": 0.022,
+    "hand_segmentation": 0.024,
+    "index": 0.002,
+    "initialization_controller": 0.01,
+    "nir_pipeline_controller": 0.025,
+    "processing_pipeline": 0.071,
+    "projector_controller": 0.019,
+    "projector_overlap_calibration": 0.036,
+    "projector_overlap_calibration_test": 0.07,
+    "projector_window": 0.035,
+    "segmentation_worker": 0.018
+}
