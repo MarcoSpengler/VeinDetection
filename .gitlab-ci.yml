@@ -1,0 +1,24 @@
+# GitLab Pages: serve Sphinx HTML 
+
+stages:
+  - deploy
+
+pages:
+  stage: deploy
+  image: python:3.11-slim
+  variables:
+    POETRY_HOME: "$CI_PROJECT_DIR/.poetry"
+    POETRY_CACHE_DIR: "$CI_PROJECT_DIR/.cache/pypoetry"
+  before_script:
+    - apt-get update -qq && apt-get install -y --no-install-recommends curl ca-certificates
+    - curl -sSL https://install.python-poetry.org | python3 -
+    - export PATH="$POETRY_HOME/bin:$PATH"
+    - poetry install --with docs --no-interaction --no-ansi
+  script:
+    - export PATH="$POETRY_HOME/bin:$PATH"
+    - poetry run sphinx-build -b html sphinx public
+  artifacts:
+    paths:
+      - public
+  rules:
+    - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
