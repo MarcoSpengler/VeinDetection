@@ -1,118 +1,116 @@
-# ConceptHack „Development of Methods for Medical Data Analysis“ (WS 2025/26) — Vein Detection
+# ConceptHack “Development of Methods for Medical Data Analysis” (WS 2025/26) - Topic: Vein Detection
 
-Dieses Repository enthält das Ergebnis des einwöchigen Hackathons vom **22.–28.03.2026** in **Sion, CH** (ConceptHack)
+This repository contains the outcome of the one-week hackathon from **22–28 March 2026** in **Sion, CH** (ConceptHack).
 
-**Team:** Marco Spengler und Eva Pohlen  
-
-
----
-
-## Repository & Branches
-
-| Branch | Zweck |
-|--------|--------|
-| **`main`** | **Empfohlene Version zum Ausführen** der Anwendung (stabiler Stand für den Betrieb). |
-| **`prospector`** | Enthält alle Anpassungen für den Linter **Prospector**. Diese Änderungen würden die Performance beeinträchtigen und konnten nicht vollständig auf der Hardware getestet werden, daher liegen sie auf einem separaten Branch. |
-
-Für normale Nutzung und Weiterentwicklung: **`main` auschecken**.
+**Team:** Marco Spengler and Eva Pohlen  
 
 ---
 
-## Projektstruktur
+## Repository & branches
 
-| Bereich | Pfad / Hinweis |
-|---------|----------------|
-| **Einstiegspunkt der App** | `src/main.py` |
-| **GUI & Anwendungslogik** | `src/camera_app.py`, Fenster/Projektor u. a. in `src/projector_window.py`, `src/projector_controller.py` |
-| **Kamera & Verarbeitung** | `src/camera_worker.py`, `src/processing_pipeline.py`, `src/hand_segmentation.py`, `src/segmentation_worker.py` |
-| **Kalibrierung** | `src/camera_calibration.py`, `src/projector_overlap_calibration.py` |
-| **C++-Kamera-Schnittstelle** | `src/cam_wrapper.cpp`, geladenes Modul `src/mycam.pyd` |
-| **Unit-Tests** | Ordner `tests/` (z. B. `tests/test_projector_overlap_calibration.py`) |
-| **API-Dokumentation (Sphinx)** | Quellen unter `sphinx/` (RST-Dateien, `conf.py`, `Makefile`) |
-| **Weitere Projektunterlagen** | `documents/` (Sprintpläne, Vorbereitung, o. Ä.) |
-| **Benutzerhinweise (DE)** | `USER_GUIDE_DE.md`, `INSTALLATION_GUIDE_DE.md` |
+| Branch | Purpose |
+|--------|---------|
+| **`main`** | **Recommended version for running** the application (stable baseline for operation). |
+| **`prospector`** | Contains all adjustments for the **Prospector** linter. These changes would affect performance and could not be fully tested on the hardware, so they live on a separate branch. |
+
+For normal use and further development: **check out `main`**.
 
 ---
 
-## Voraussetzungen
+## Project layout
 
-- **Python** 3.11+ (siehe `pyproject.toml`)
-- **[Poetry](https://python-poetry.org/)** zur Verwaltung der Abhängigkeiten und zum Starten der Anwendung
-- Für **Kamera-Hardware**: IDS-SDK muss auf dem System erreichbar sein (Details siehe `INSTALLATION_GUIDE_DE.md`)
+| Area | Path / note |
+|------|-------------|
+| **Application entry point** | `src/main.py` |
+| **GUI & application logic** | `src/camera_app.py`, window/projector code in `src/projector_window.py`, `src/projector_controller.py` |
+| **Camera & processing** | `src/camera_worker.py`, `src/processing_pipeline.py`, `src/hand_segmentation.py`, `src/segmentation_worker.py` |
+| **Calibration** | `src/camera_calibration.py`, `src/projector_overlap_calibration.py` |
+| **C++ camera interface** | `src/cam_wrapper.cpp`, loaded module `src/mycam.pyd` |
+| **Unit tests** | `tests/` (e.g. `tests/test_projector_overlap_calibration.py`) |
+| **API documentation (Sphinx)** | Sources under `sphinx/` (RST files, `conf.py`, `Makefile`) |
+| **Additional project material** | `documents/` (sprint plans, preparation, etc.) |
+| **User guides (German)** | `USER_GUIDE_DE.md`, `INSTALLATION_GUIDE_DE.md` |
 
 ---
 
-## Befehle: Installation, Tests, Prospector, Start
+## Prerequisites
 
-Alle folgenden Befehle werden **im Projektroot** (Ordner mit `pyproject.toml`) ausgeführt, sofern nicht anders angegeben.
+- **Python** 3.11+ (see `pyproject.toml`)
+- **[Poetry](https://python-poetry.org/)** for dependency management and running the application
+- For **camera hardware**: the IDS SDK must be available on the system (see `INSTALLATION_GUIDE_DE.md`)
 
-### Abhängigkeiten installieren (Poetry)
+---
+
+## Commands: install, tests, Prospector, run
+
+All commands below are run **from the project root** (the directory containing `pyproject.toml`) unless stated otherwise.
+
+### Install dependencies (Poetry)
 
 ```bash
 poetry install
 ```
 
-### Anwendung starten
+### Run the application
 
 ```bash
 poetry run python src/main.py
 ```
 
-Das ist der vorgesehene Weg, das **gesamte Programm** über die Poetry-Umgebung zu starten.
+This is the intended way to start the **full program** via the Poetry environment.
 
 ---
 
-### Unit-Tests ausführen
+### Run unit tests
 
-Die Tests nutzen das Standardmodul **`unittest`**. Alle Tests im Paket `tests` ausführen:
+Tests use the standard **`unittest`** module. Run all tests in the `tests` package:
 
 ```bash
 poetry run python -m unittest discover -s tests -p "test_*.py" -v
 ```
 
-
-
 ---
 
-### Prospector (Linter)
+### Prospector (linter)
 
-Prospector ist in den Projektabhängigkeiten vorgesehen. Ein üblicher Aufruf mit strengen Einstellungen:
+Prospector is included in the project dependencies. A typical strict invocation:
 
 ```bash
 poetry run prospector --strictness high -F
 ```
 
-**Hinweis zu Prospector:** Die für **`prospector`** nötigen Anpassungen sind absichtlich **nicht** vollständig in `main` gemerged, da sie nicht vollständig auf der Hardware getestet werden konnten und Code/Dokumentation ungünstig verzerren können. Auf dem Branch **`prospector`** befindet sich eine vollständige und funktionsfähige Version, die keine Linter Violations hat.
+**Note on Prospector:** Changes required for **`prospector`** are intentionally **not** fully merged into `main`, because they could not be fully validated on hardware and can skew code and documentation. Branch **`prospector`** holds a complete, lint-clean version.
 
 ---
 
-## Sphinx-Dokumentation (API / technische Doku)
+## Sphinx documentation (API / technical docs)
 
-| Was | Wo |
-|-----|-----|
-| **Quelldateien** | Verzeichnis **`sphinx/`** (`index.rst`, Modul-`.rst`-Dateien, `conf.py`) |
-| **HTML-Build (Ausgabe)** | Nach dem Build: **`sphinx/_build/html/`** — dort **`index.html`** im Browser öffnen |
+| What | Where |
+|------|--------|
+| **Source files** | **`sphinx/`** (`index.rst`, module `.rst` files, `conf.py`) |
+| **Built HTML** | After building: **`sphinx/_build/html/`** — open **`index.html`** in your browser |
 
-### Dokumentation bauen
-
-Im Ordner **`sphinx/`** (Sphinx muss installiert sein, z. B. `pip install sphinx` in derselben Umgebung, falls noch nicht vorhanden):
+Sphinx and the HTML theme (this project uses **sphinxawesome**) are in the Poetry **`docs`** group. From the repository root, install that group once if needed:
 
 ```bash
-cd sphinx
-make html
+poetry install --with docs
 ```
 
-Ohne `make`, mit `sphinx-build` direkt:
+**Build the documentation (Poetry):**
 
 ```bash
-cd sphinx
-sphinx-build -M html . _build
+poetry run make -C sphinx html
 ```
 
-Ergebnis: statische HTML-Seiten unter `sphinx/_build/html/`.
+The generated pages are under **`sphinx/_build/html`**; open **`index.html`** in a browser.
 
----
+Without `make`, using `sphinx-build` directly (also via Poetry so the theme resolves):
 
-## Kurzüberblick Architektur
+```bash
+poetry run sphinx-build -M html sphinx sphinx/_build
+```
 
-Die Anwendung trennt grob: **GUI** (`camera_app` und zugehörige Fenster) ↔ **Worker** (Kamera, Segmentierung) ↔ **native Kamera-Schnittstelle** (`mycam.pyd`). Details zu einzelnen Modulen stehen in der Sphinx-Doku unter `sphinx/` und in den genannten Quelldateien unter `src/`.
+Output: static HTML under `sphinx/_build/html/`.
+
+
+
