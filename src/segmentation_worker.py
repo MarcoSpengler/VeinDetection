@@ -3,9 +3,12 @@ Hand segmentation + RGB preview / projector off the GUI thread.
 
 Mask is computed only from the current RGB frame and the stored background.
 NIR is displayed separately in the GUI (no RGB mask overlay on NIR for now).
-"""
 
-# TODO: write docstrings
+The GUI thread feeds frames via :py:meth:`HandSegmentationWorker.publish_rgb` and
+background via :py:meth:`HandSegmentationWorker.set_background`. A short-interval
+:class:`PyQt5.QtCore.QTimer` runs :py:meth:`HandSegmentationWorker._on_tick` on the
+worker’s thread to process the latest buffered frame.
+"""
 
 from __future__ import annotations
 
@@ -20,10 +23,24 @@ from hand_segmentation import blend_overlay_rgb, mask_preview_rgb, segment_hand_
 
 class HandSegmentationWorker(QObject):
     """
-    Runs OpenCV segmentation for RGB preview + projector.
+    Run hand segmentation for RGB preview and optional projector output off the GUI thread.
 
-    Call publish_rgb / set_background from the GUI thread only;
-    they use a mutex and replace the latest buffer (no Qt queued events per frame).
+    Call :py:meth:`publish_rgb` and :py:meth:`set_background` from the **GUI thread** only.
+    They guard shared state with a mutex and replace the latest buffer (no queued
+    delivery per frame).
+
+    **Signals**
+
+    ``rgb_preview_ready`` (:class:`PyQt5.QtCore.pyqtSignal`)
+        Emits the RGB preview image to display (cropped, optionally with mask overlay),
+        ``dtype`` ``uint8``, shape ``(H, W, 3)``.
+
+    ``projector_preview_ready`` (:class:`PyQt5.QtCore.pyqtSignal`)
+        Emits a single-channel mask image for projection when ``projector`` is enabled
+        in metadata (see :py:meth:`_process_rgb`).
+
+    ``error_occurred`` (:class:`PyQt5.QtCore.pyqtSignal`)
+        Emits a human-readable error string if processing raises.
     """
 
     rgb_preview_ready = pyqtSignal(np.ndarray)
@@ -32,7 +49,8 @@ class HandSegmentationWorker(QObject):
 
     def __init__(self, parent=None) -> None:
         """
-        :param parent: Optional Qt parent object.
+        :param parent: Optional Qt parent ``QObject``.
+        :type parent: PyQt5.QtCore.QObject or None
         """
         super().__init__(parent)
         self._timer = QTimer(self)
@@ -49,12 +67,16 @@ class HandSegmentationWorker(QObject):
 
     @pyqtSlot()
     def start(self) -> None:
-        """Start periodic worker ticks."""
+        """
+        Start the internal :class:`PyQt5.QtCore.QTimer` (15 ms) that drives processing.
+        """
         self._timer.start()
 
     @pyqtSlot()
     def stop(self) -> None:
-        """Stop worker ticks and clear latest buffered RGB frame."""
+        """
+        Stop the timer and clear the latest RGB buffer and metadata under the mutex.
+        """
         self._timer.stop()
         with QMutexLocker(self._lock):
             self._latest_rgb = None
@@ -62,19 +84,43 @@ class HandSegmentationWorker(QObject):
             self._rgb_dirty = False
 
     def publish_rgb(self, frame: np.ndarray, meta: Dict[str, Any]) -> None:
-        """Publish latest RGB frame and metadata (replace-buffer strategy)."""
+        """
+        Store the newest RGB frame and per-frame metadata for the next timer tick.
+
+        Replaces any previous pending frame. Must be called from the GUI thread.
+
+        ``meta`` typically includes ``crop1`` (dict for :py:class:`camera_calibration.CropRect`),
+        ``overlay`` (bool), ``projector`` (bool), and ``diff_threshold`` (int).
+
+        :param frame: Full RGB image, shape ``(H, W, 3)``, ``uint8``.
+        :type frame: numpy.ndarray
+
+        :param meta: Controls crop, overlay, projector, and segmentation threshold.
+        :type meta: dict[str, Any]
+        """
         with QMutexLocker(self._lock):
             self._latest_rgb = np.ascontiguousarray(frame).copy()
             self._meta_rgb = dict(meta)
             self._rgb_dirty = True
 
     def set_background(self, bg_rgb: np.ndarray) -> None:
-        """Set background frame used for RGB absdiff segmentation."""
+        """
+        Set the empty-scene background used by :py:func:`hand_segmentation.segment_hand_from_background`.
+
+        Must match the live frame size when ``publish_rgb`` runs. Call from the GUI thread.
+
+        :param bg_rgb: Background RGB image, same shape as incoming frames.
+        :type bg_rgb: numpy.ndarray
+        """
         with QMutexLocker(self._lock):
             self._bg_rgb = np.ascontiguousarray(bg_rgb).copy()
 
     def _on_tick(self) -> None:
-        """Process newest pending RGB buffer, if any."""
+        """
+        Timer callback: if a new RGB buffer was published, run :py:meth:`_process_rgb`.
+
+        Swallows processing errors and emits ``error_occurred`` instead.
+        """
         meta_rgb: Optional[Dict[str, Any]] = None
         rgb: Optional[np.ndarray] = None
         with QMutexLocker(self._lock):
@@ -90,9 +136,22 @@ class HandSegmentationWorker(QObject):
                 self.error_occurred.emit(f"segmentation RGB: {e}")
 
     def _process_rgb(self, frame: np.ndarray, meta: Dict[str, Any]) -> None:
-        """Run segmentation/crop/overlay path for one RGB frame.
+        """
+        Segment the hand, crop with ``crop1``, optionally blend overlay, emit previews.
 
-        Emits ``rgb_preview_ready`` and optionally ``projector_preview_ready``.
+        If ``meta["overlay"]`` is true and a mask exists, blends via
+        :py:func:`hand_segmentation.blend_overlay_rgb`. If ``meta["projector"]`` is true
+        and a mask exists, emits ``projector_preview_ready`` with
+        :py:func:`hand_segmentation.mask_preview_rgb`.
+
+        Always emits ``rgb_preview_ready`` when the cropped output is non-empty.
+
+        :param frame: Full RGB frame (same coordinate space as ``set_background``).
+        :type frame: numpy.ndarray
+
+        :param meta: Must supply ``crop1`` dict keys as for the GUI; optional ``overlay``,
+            ``projector``, ``diff_threshold``.
+        :type meta: dict[str, Any]
         """
         crop1 = meta.get("crop1") or {}
         crop_rect = CropRect.from_dict(crop1)

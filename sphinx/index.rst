@@ -8,11 +8,12 @@ This documentation covers the Python code written by Eva Pohlen and Marco Spengl
 "ConceptHack: Development of Methods for Medical Data Analysis", held in Sion, Switzerland, 23rd to 27th of March, 2026,
 by the chair for Diagnostische Sensorik, University of Augsburg.
 
-This program is designed to recognize veins using a specific setup of two cameras, one RBG and one NIR, and project the
-veins live onto the subject's skin via an integrated projector.
+This program is designed to recognize veins using a specific setup of two cameras, one RGB and one NIR, and project the veins live onto the subject's skin via an integrated projector.
 
-The vein detection logic can be found in :doc:`processing_pipeline` and :doc:`hand_segmentation`, while all other
-files concern GUI, runtime routines, and camera control elements.
+NIR vein enhancement and segmentation live in :doc:`processing_pipeline`. RGB hand / region-of-interest masking
+(background subtraction against an empty scene) is implemented in :doc:`hand_segmentation` and wired through the GUI;
+it is not vein detection. All other documented modules cover the interface, runtime orchestration, cameras, projector,
+and calibration.
 
 
 Class Diagram

@@ -4,9 +4,14 @@ ChArUco-based overlap calibration: projector ↔ RGB (Cam1) ↔ NIR (Cam2).
 Projects a synthetic board at native projector resolution, detects corners in
 both camera frames, estimates homographies, then derives axis-aligned crops
 with a common aspect ratio that covers the mutual projector ROI.
-"""
 
-# TODO: write docstrings
+Main entry points:
+
+* :py:func:`build_charuco_board_image` — render the pattern for display.
+* :py:func:`compute_overlap_calibration` — estimate homographies and GUI crops
+  from full-frame RGB/NIR captures.
+* :py:func:`homography_to_list` — serialize a 3×3 matrix for JSON storage.
+"""
 
 from __future__ import annotations
 
@@ -20,7 +25,24 @@ import cv2 as cv
 
 @dataclass
 class CharucoLayout:
-    """OpenCV ChArUco board geometry parameters."""
+    """
+    OpenCV ChArUco board geometry (see :py:func:`_make_board`).
+
+    :ivar squares_x: Number of chessboard squares along the horizontal axis.
+    :vartype squares_x: int
+
+    :ivar squares_y: Number of chessboard squares along the vertical axis.
+    :vartype squares_y: int
+
+    :ivar square_length: Chessboard square side length in arbitrary consistent units.
+    :vartype square_length: float
+
+    :ivar marker_length: ArUco marker side length (same unit as ``square_length``).
+    :vartype marker_length: float
+
+    :ivar dictionary_id: OpenCV ArUco predefined dictionary id (e.g. ``cv.aruco.DICT_5X5_100``).
+    :vartype dictionary_id: int
+    """
 
     squares_x: int = 16
     squares_y: int = 12
@@ -31,27 +53,55 @@ class CharucoLayout:
 
 @dataclass
 class OverlapCalibrationResult:
-    """Computed projector-to-camera overlap calibration outputs."""
+    """
+    Outputs of :py:func:`compute_overlap_calibration` (homographies, crops, metrics).
 
-    #: Number of corner IDs that were jointly detected in projector/RGB/NIR.
+    :ivar mutual_corner_count: Number of ChArUco corner ids jointly visible in
+        projector synthesis, RGB, and NIR.
+    :vartype mutual_corner_count: int
+
+    :ivar proj_to_rgb_H: 3×3 homography mapping projector pixels ``(x, y, 1)`` to RGB camera pixels.
+    :vartype proj_to_rgb_H: numpy.ndarray
+
+    :ivar proj_to_nir_H: 3×3 homography mapping projector pixels ``(x, y, 1)`` to NIR camera pixels.
+    :vartype proj_to_nir_H: numpy.ndarray
+
+    :ivar crop1: Axis-aligned GUI crop for the RGB full frame (``left``, ``right``, ``top``, ``bottom``).
+    :vartype crop1: dict[str, int]
+
+    :ivar crop2: Axis-aligned GUI crop for the NIR full frame (same keys as ``crop1``).
+    :vartype crop2: dict[str, int]
+
+    :ivar proj_roi_xywh: Axis-aligned projector ROI ``(x, y, width, height)`` used as the mutual overlap.
+    :vartype proj_roi_xywh: tuple[int, int, int, int]
+
+    :ivar reproj_rms_rgb: RMS reprojection error in pixels for ``proj_to_rgb_H``.
+    :vartype reproj_rms_rgb: float
+
+    :ivar reproj_rms_nir: RMS reprojection error in pixels for ``proj_to_nir_H``.
+    :vartype reproj_rms_nir: float
+    """
+
     mutual_corner_count: int
-    #: 3x3 homography mapping projector pixel ``(x, y, 1)`` to RGB camera pixel.
     proj_to_rgb_H: np.ndarray
-    #: 3x3 homography mapping projector pixel ``(x, y, 1)`` to NIR camera pixel.
     proj_to_nir_H: np.ndarray
-    #: Axis-aligned GUI crop dict for RGB full frame.
     crop1: Dict[str, int]
-    #: Axis-aligned GUI crop dict for NIR full frame.
     crop2: Dict[str, int]
-    #: Projector ROI ``(x, y, w, h)`` used as common overlap area.
     proj_roi_xywh: Tuple[int, int, int, int]
-    #: RMS reprojection error (pixels) for projector->RGB homography.
     reproj_rms_rgb: float
-    #: RMS reprojection error (pixels) for projector->NIR homography.
     reproj_rms_nir: float
 
 
 def _make_board(layout: CharucoLayout) -> Tuple[cv.aruco.CharucoBoard, cv.aruco.Dictionary]:
+    """
+    Build an OpenCV :class:`cv2.aruco.CharucoBoard` and its marker dictionary.
+
+    :param layout: Board geometry and ArUco dictionary id.
+    :type layout: CharucoLayout
+
+    :returns: ``(board, dictionary)`` for detection and rendering.
+    :rtype: tuple
+    """
     dictionary = cv.aruco.getPredefinedDictionary(layout.dictionary_id)
     board = cv.aruco.CharucoBoard(
         (layout.squares_x, layout.squares_y),
@@ -70,7 +120,20 @@ def build_charuco_board_image(
     """
     Render a ChArUco pattern sized exactly to the projector framebuffer (BGR).
 
-    OpenCV `generateImage` expects outSize = (width, height).
+    OpenCV ``generateImage`` expects ``outSize = (width, height)``.
+
+    :param projector_width: Projector horizontal resolution in pixels.
+    :type projector_width: int
+
+    :param projector_height: Projector vertical resolution in pixels.
+    :type projector_height: int
+
+    :param layout: Board definition; default is a new :class:`CharucoLayout`.
+    :type layout: CharucoLayout or None
+
+    :returns: ``(image_bgr, board, dictionary)`` — image is ``uint8`` BGR, same
+        size as the projector; ``board`` and ``dictionary`` match :py:func:`_make_board`.
+    :rtype: tuple[numpy.ndarray, cv2.aruco.CharucoBoard, cv2.aruco.Dictionary]
     """
     layout = layout or CharucoLayout()
     board, dictionary = _make_board(layout)
@@ -86,6 +149,15 @@ def build_charuco_board_image(
 
 
 def _gray_u8(img: np.ndarray) -> np.ndarray:
+    """
+    Convert an image to single-channel ``uint8`` gray for ChArUco detection.
+
+    :param img: Grayscale ``(H, W)`` or BGR ``(H, W, 3)`` image.
+    :type img: numpy.ndarray
+
+    :returns: Grayscale ``uint8`` array, shape ``(H, W)``.
+    :rtype: numpy.ndarray
+    """
     if img.ndim == 2:
         return img
     # Prefer caller passing gray; if 3-channel, assume BGR (OpenCV) unless small heuristic fails
@@ -96,7 +168,18 @@ def _normalize_charuco_output(
     charuco_corners,
     charuco_ids,
 ) -> Tuple[Optional[np.ndarray], Optional[np.ndarray]]:
-    """Ensure corners Nx1x2 float32, ids (N,1) int32 — matches legacy OpenCV layout."""
+    """
+    Normalize ChArUco detector output to ``Nx1x2`` float32 corners and ``(N, 1)`` int32 ids.
+
+    :param charuco_corners: Raw corner array from OpenCV, or ``None``.
+    :type charuco_corners: numpy.ndarray or None
+
+    :param charuco_ids: Raw id array from OpenCV, or ``None``.
+    :type charuco_ids: numpy.ndarray or None
+
+    :returns: ``(corners, ids)`` or ``(None, None)`` if input is empty or invalid.
+    :rtype: tuple[numpy.ndarray or None, numpy.ndarray or None]
+    """
     if charuco_corners is None or charuco_ids is None:
         return None, None
     cc = np.asarray(charuco_corners, dtype=np.float32)
@@ -121,7 +204,22 @@ def _detect_charuco(
     board: cv.aruco.CharucoBoard,
     dictionary: cv.aruco.Dictionary,
 ) -> Tuple[Optional[np.ndarray], Optional[np.ndarray]]:
-    """Return (charucoCorners Nx1x2 float32, charucoIds Nx1 int) or (None, None)."""
+    """
+    Detect ChArUco corners in a grayscale image (CharucoDetector, or legacy API).
+
+    :param gray: Grayscale image, shape ``(H, W)``, ``uint8``.
+    :type gray: numpy.ndarray
+
+    :param board: Board instance matching the projected pattern.
+    :type board: cv2.aruco.CharucoBoard
+
+    :param dictionary: ArUco dictionary used when creating ``board``.
+    :type dictionary: cv2.aruco.Dictionary
+
+    :returns: ``(charuco_corners, charuco_ids)`` with shapes ``(N, 1, 2)`` and ``(N, 1)``,
+        or ``(None, None)`` if detection fails.
+    :rtype: tuple[numpy.ndarray or None, numpy.ndarray or None]
+    """
     if gray.size == 0:
         return None, None
     gray = _gray_u8(gray)
@@ -169,8 +267,22 @@ def build_projector_corner_map(
     dictionary: cv.aruco.Dictionary,
 ) -> Dict[int, np.ndarray]:
     """
-    For each detected ChArUco corner on the synthetic full-screen board, map
-    corner id → (u, v) in projector / pattern pixel coordinates.
+    Map each detected ChArUco corner id to ``(u, v)`` projector pixel coordinates.
+
+    Runs detection on the same BGR image that is shown on the projector (native resolution).
+
+    :param board_bgr: Rendered pattern image (BGR), same size as the projector framebuffer.
+    :type board_bgr: numpy.ndarray
+
+    :param board: ChArUco board definition used to generate ``board_bgr``.
+    :type board: cv2.aruco.CharucoBoard
+
+    :param dictionary: ArUco dictionary paired with ``board``.
+    :type dictionary: cv2.aruco.Dictionary
+
+    :returns: Mapping ``corner_id ->`` array ``[u, v]`` (float64) in projector pixels.
+        Empty if no corners are found.
+    :rtype: dict[int, numpy.ndarray]
     """
     gray = cv.cvtColor(board_bgr, cv.COLOR_BGR2GRAY)
     cc, ci = _detect_charuco(gray, board, dictionary)
@@ -184,7 +296,21 @@ def build_projector_corner_map(
 
 
 def _rms_reproj(H: np.ndarray, src: np.ndarray, dst: np.ndarray) -> float:
-    """src, dst: (N,2)."""
+    """
+    Root-mean-square reprojection error for a 3×3 homography ``H``.
+
+    :param H: 3×3 homography mapping homogeneous ``src`` to ``dst`` space.
+    :type H: numpy.ndarray
+
+    :param src: Source points, shape ``(N, 2)``.
+    :type src: numpy.ndarray
+
+    :param dst: Destination points, shape ``(N, 2)``.
+    :type dst: numpy.ndarray
+
+    :returns: RMS error in the same units as pixel coordinates (typically pixels).
+    :rtype: float
+    """
     if src.shape[0] == 0:
         return 0.0
     ones = np.ones((src.shape[0], 1), dtype=np.float64)
@@ -196,7 +322,27 @@ def _rms_reproj(H: np.ndarray, src: np.ndarray, dst: np.ndarray) -> float:
 
 
 def _bbox_aspect_expand(x0: float, y0: float, x1: float, y1: float, aspect_wh: float):
-    """Expand integer bbox (x0,y0)-(x1,y1) to match width/height == aspect_wh."""
+    """
+    Expand an axis-aligned box so that ``width / height`` equals ``aspect_wh``.
+
+    :param x0: Left edge of the bounding box.
+    :type x0: float
+
+    :param y0: Top edge of the bounding box.
+    :type y0: float
+
+    :param x1: Right edge of the bounding box.
+    :type x1: float
+
+    :param y1: Bottom edge of the bounding box.
+    :type y1: float
+
+    :param aspect_wh: Desired width divided by height.
+    :type aspect_wh: float
+
+    :returns: ``(nx0, ny0, nx1, ny1)`` integer-rounded corners of the expanded box.
+    :rtype: tuple[int, int, int, int]
+    """
     w = x1 - x0
     h = y1 - y0
     if w <= 0 or h <= 0:
@@ -224,8 +370,25 @@ def _quad_axis_aligned_crop(
     aspect_wh: float,
 ) -> Dict[str, int]:
     """
-    quad_xy: (4,2) corners in pixel coords. Returns GUI crop dict
-    left, right, top, bottom (pixels stripped from each side).
+    Build a GUI crop dict from a quadrilateral projected into a camera image.
+
+    The quad is bounded, expanded to ``aspect_wh``, clamped to the frame, and converted
+    to ``left`` / ``right`` / ``top`` / ``bottom`` strip counts (see :py:class:`camera_calibration.CropRect`).
+
+    :param quad_xy: Four corners in pixel coordinates, shape ``(4, 2)``.
+    :type quad_xy: numpy.ndarray
+
+    :param frame_w: Full frame width in pixels.
+    :type frame_w: int
+
+    :param frame_h: Full frame height in pixels.
+    :type frame_h: int
+
+    :param aspect_wh: Target width/height ratio for the crop bounding box.
+    :type aspect_wh: float
+
+    :returns: Dict with keys ``left``, ``right``, ``top``, ``bottom`` (non-negative integers).
+    :rtype: dict[str, int]
     """
     xmin = float(np.clip(np.min(quad_xy[:, 0]), 0, frame_w - 1))
     xmax = float(np.clip(np.max(quad_xy[:, 0]), 0, frame_w - 1))
@@ -281,10 +444,35 @@ def compute_overlap_calibration(
     margin_px: int = 8,
 ) -> OverlapCalibrationResult:
     """
-    Use the same board definition as shown on the projector (native WxH).
+    Estimate projector→RGB and projector→NIR homographies from one capture pair.
 
-    Frames must be the uncropped full-sensor images as used elsewhere in the app
-    (already rotated if the worker applies rotate_180).
+    Uses the same ChArUco board as :py:func:`build_charuco_board_image` at native
+    ``projector_width`` × ``projector_height``. Correspondences require corners visible
+    in the synthetic projector map, the RGB frame, and the NIR frame.
+
+    :param rgb_frame: Full RGB (Cam1) image, shape ``(H, W)`` or ``(H, W, 3)`` (RGB order).
+    :type rgb_frame: numpy.ndarray
+
+    :param nir_frame: Full NIR (Cam2) image, same shape conventions as ``rgb_frame``.
+    :type nir_frame: numpy.ndarray
+
+    :param projector_width: Projector resolution width (must match the displayed pattern).
+    :type projector_width: int
+
+    :param projector_height: Projector resolution height.
+    :type projector_height: int
+
+    :param layout: Board geometry; default is a new :class:`CharucoLayout`.
+    :type layout: CharucoLayout or None
+
+    :param margin_px: Extra pixels padded around the mutual projector corner bbox when forming the ROI.
+    :type margin_px: int
+
+    :returns: Homographies, per-camera GUI crops, projector ROI, and reprojection RMS values.
+    :rtype: OverlapCalibrationResult
+
+    :raises RuntimeError: Too few corners detected on the synthetic board, in either camera,
+        or insufficient mutual correspondences; or homography estimation failed.
     """
     layout = layout or CharucoLayout()
     board_bgr, board, dictionary = build_charuco_board_image(
@@ -385,5 +573,13 @@ def compute_overlap_calibration(
 
 
 def homography_to_list(H: np.ndarray) -> List[List[float]]:
-    """Convert a 3x3 homography matrix to nested Python float lists."""
+    """
+    Convert a 3×3 homography to nested Python floats (e.g. for JSON in ``overlap_homographies``).
+
+    :param H: Homography matrix, shape ``(3, 3)`` or flattenable to nine elements.
+    :type H: numpy.ndarray
+
+    :returns: ``3`` lists of ``3`` floats each (row-major).
+    :rtype: list[list[float]]
+    """
     return H.reshape(3, 3).astype(float).tolist()

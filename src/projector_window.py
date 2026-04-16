@@ -1,8 +1,12 @@
 """
 Projector overlay window and helper frame builders.
 
-Contains a fullscreen QWidget used as projector output and utility functions to
-build white-ROI and countdown RGB frames.
+Provides :class:`ProjectorOverlayWindow`, a fullscreen widget for mask / ChArUco /
+banner output, and pure NumPy helpers that render RGB ``uint8`` frames for the
+projector (:py:func:`build_white_roi_frame`, :py:func:`build_countdown_frame`,
+:py:func:`build_projector_banner_frame`).
+
+:py:func:`_numpy_to_qimage` is shared with the main GUI for pixmap conversion.
 """
 from __future__ import annotations
 
@@ -10,12 +14,16 @@ import numpy as np
 import cv2 as cv
 from PyQt5 import QtWidgets, QtGui, QtCore
 
-# TODO: fix docstrings and delete deprecated functions
-
 
 def _numpy_to_qimage(frame: np.ndarray) -> QtGui.QImage:
     """
-    Convert a NumPy grayscale/RGB frame to a detached ``QImage``.
+    Convert a NumPy image to a **copied** :class:`PyQt5.QtGui.QImage` (safe lifetime).
+
+    :param frame: Grayscale ``(H, W)`` ``uint8`` or RGB ``(H, W, 3)`` ``uint8``.
+    :type frame: numpy.ndarray
+
+    :returns: Detached ``QImage`` in ``Format_Grayscale8`` or ``Format_RGB888``.
+    :rtype: PyQt5.QtGui.QImage
     """
     a = np.ascontiguousarray(frame)
     h, w = a.shape[:2]
@@ -28,10 +36,22 @@ def _numpy_to_qimage(frame: np.ndarray) -> QtGui.QImage:
 
 class ProjectorOverlayWindow(QtWidgets.QWidget):
     """
-    Dedicated top-level projector window for mask/countdown display.
+    Top-level fullscreen window showing projector output (hand mask, vein mask, ChArUco, banners).
+
+    :py:class:`projector_controller.ProjectorController` sets ``_owner`` to the main
+    :py:class:`camera_app.CameraApp` so :py:meth:`resizeEvent` can refresh the startup
+    banner and :py:meth:`closeEvent` can notify the app when the window closes.
+
+    .. note::
+
+        :py:meth:`set_left_margin_px` is a compatibility stub: margins are always zero;
+        call sites may still pass a margin for historical API reasons.
     """
 
     def __init__(self) -> None:
+        """
+        Build an undecorated black window with a centered, scaled ``QLabel`` pixmap.
+        """
         super().__init__(None)
         self._owner = None
         self.setWindowFlags(QtCore.Qt.Window | QtCore.Qt.WindowCloseButtonHint | QtCore.Qt.WindowMinMaxButtonsHint)
@@ -54,7 +74,10 @@ class ProjectorOverlayWindow(QtWidgets.QWidget):
 
     def resizeEvent(self, event) -> None:
         """
-        When the owner is in startup-banner mode, rebuild the banner to match the new size.
+        If the owner app is showing the projector startup banner, rebuild it for the new size.
+
+        :param event: Qt resize event.
+        :type event: PyQt5.QtGui.QResizeEvent
         """
         super().resizeEvent(event)
         owner = self._owner
@@ -63,11 +86,11 @@ class ProjectorOverlayWindow(QtWidgets.QWidget):
 
     def set_left_margin_px(self, px: int) -> None:
         """
-        Set left margin for projected content.
+        Compatibility hook for a former left-margin layout; **always applies zero margins**.
 
-        Currently forced to zero; kept for API compatibility.
+        Callers (e.g. :py:meth:`leave_charuco_mode`) may still pass ``px``; it is ignored.
 
-        :param px: left margin in pixels.
+        :param px: Ignored; reserved for API compatibility.
         :type px: int
         """
         _ = px
@@ -75,15 +98,15 @@ class ProjectorOverlayWindow(QtWidgets.QWidget):
 
     def set_vein_mask_title(self) -> None:
         """
-        Set window title for normal vein-mask operation.
+        Set the window title for live NIR vein-mask projection (post-calibration).
         """
         self.setWindowTitle("Projektor: Venen-Maske (NIR, ChArUco-gemappt)")
 
     def show_fullscreen_on_screen(self, screen_index: int) -> None:
         """
-        Move the window to the selected screen and show fullscreen.
+        Move the window to ``screen_index``, apply zero margins, and show fullscreen.
 
-        :param screen_index: Index in ``QGuiApplication.screens()``.
+        :param screen_index: Index into :meth:`PyQt5.QtGui.QGuiApplication.screens` (clamped).
         :type screen_index: int
         """
         screens = QtGui.QGuiApplication.screens()
@@ -97,10 +120,12 @@ class ProjectorOverlayWindow(QtWidgets.QWidget):
 
     def set_image_rgb(self, rgb: np.ndarray) -> None:
         """
-        Display an RGB frame unless ChArUco mode is active.
+        Show a live RGB frame on the label (hand mask, vein mask, etc.).
 
-        :param rgb: RGB frame.
-        :type rgb: np.ndarray
+        No-op if ``rgb`` is empty or :py:meth:`enter_charuco_mode` has locked ChArUco display.
+
+        :param rgb: RGB image ``uint8``, shape ``(H, W, 3)``.
+        :type rgb: numpy.ndarray
         """
         if rgb.size == 0 or self._charuco_active:
             return
@@ -108,10 +133,10 @@ class ProjectorOverlayWindow(QtWidgets.QWidget):
 
     def enter_charuco_mode(self, rgb: np.ndarray) -> None:
         """
-        Lock the display into ChArUco mode and show calibration frame.
+        Lock the projector into ChArUco calibration display; further :py:meth:`set_image_rgb` calls are ignored.
 
-        :param rgb: RGB frame.
-        :type rgb: np.ndarray
+        :param rgb: Full-screen ChArUco pattern, RGB ``uint8``.
+        :type rgb: numpy.ndarray
         """
         if rgb.size == 0:
             return
@@ -122,7 +147,10 @@ class ProjectorOverlayWindow(QtWidgets.QWidget):
 
     def leave_charuco_mode(self, left_margin_px: int) -> None:
         """
-        Leave ChArUco mode and clear the current pixmap.
+        Exit ChArUco mode, clear the pixmap, and reapply margins via :py:meth:`set_left_margin_px`.
+
+        :param left_margin_px: Passed to :py:meth:`set_left_margin_px` (currently no visual effect).
+        :type left_margin_px: int
         """
         self._charuco_active = False
         self._label.clear()
@@ -130,10 +158,10 @@ class ProjectorOverlayWindow(QtWidgets.QWidget):
 
     def closeEvent(self, event) -> None:
         """
-        Notify owner callback before accepting close event.
+        Clear ``_owner`` and notify the owning :py:class:`camera_app.CameraApp` that the window closed.
 
-        :param event: Closing event.
-        :type event: QtCore.QEvent
+        :param event: Window close event.
+        :type event: PyQt5.QtGui.QCloseEvent
         """
         owner = self._owner
         self._owner = None
@@ -144,12 +172,20 @@ class ProjectorOverlayWindow(QtWidgets.QWidget):
 
 def build_white_roi_frame(width: int, height: int, roi_xywh=None) -> np.ndarray:
     """
-    Build black frame with white ROI rectangle; fallback to full white.
+    Build a black RGB frame with a white axis-aligned rectangle (projector alignment aid).
 
-    :param width: Output width in pixels.
-    :param height: Output height in pixels.
-    :param roi_xywh: Optional ``(x, y, w, h)`` ROI tuple/list.
-    :returns: RGB ``uint8`` image.
+    If ``roi_xywh`` is missing or invalid, returns a **solid white** full frame.
+
+    :param width: Output width in pixels (at least ``1``).
+    :type width: int
+
+    :param height: Output height in pixels (at least ``1``).
+    :type height: int
+
+    :param roi_xywh: Optional ROI ``(x, y, width, height)`` in projector pixels, or ``None``.
+    :type roi_xywh: tuple[int, int, int, int] | list[int] | None
+
+    :returns: RGB ``uint8`` array, shape ``(height, width, 3)``.
     :rtype: numpy.ndarray
     """
     h = max(1, int(height))
@@ -171,12 +207,26 @@ def build_white_roi_frame(width: int, height: int, roi_xywh=None) -> np.ndarray:
 
 def build_countdown_frame(width: int, height: int, value: int, warning_text: str) -> np.ndarray:
     """
-    Build RGB countdown image with warning text for projector initialization.
+    Build a black RGB frame with a warning line and a large centered countdown digit.
 
-    Warning line is scaled to fit the frame, centered horizontally, and placed
-    in the upper third. The digit uses the existing large centered style.
-    Use ASCII-only text: OpenCV Hershey fonts do not render Unicode (e.g. em dash)
-    reliably and may show ``?`` placeholders.
+    Used during boot initialization (:py:mod:`initialization_controller`). The warning line
+    is scaled to fit the width, centered, and placed in the upper third; the digit is centered
+    vertically in the lower portion.
+
+    :param width: Frame width in pixels (at least ``1``).
+    :type width: int
+
+    :param height: Frame height in pixels (at least ``1``).
+    :type height: int
+
+    :param value: Non-negative integer shown as the countdown digit (``str`` conversion).
+    :type value: int
+
+    :param warning_text: Single-line warning string (ASCII recommended).
+    :type warning_text: str
+
+    :returns: RGB ``uint8`` array, shape ``(height, width, 3)``.
+    :rtype: numpy.ndarray
     """
     h = max(1, int(height))
     w = max(1, int(width))
@@ -238,7 +288,25 @@ def build_projector_banner_frame(
     secondary: str | None = None,
 ) -> np.ndarray:
     """
-    Full-window black frame with large centered white text for startup / operator prompts.
+    Full-window black RGB frame with centered OpenCV text (startup / operator messages).
+
+    ``primary`` is drawn large; ``secondary``, if given, is smaller and placed below.
+    Font scales are chosen so lines fit the frame width.
+
+    :param width: Frame width in pixels (at least ``1``).
+    :type width: int
+
+    :param height: Frame height in pixels (at least ``1``).
+    :type height: int
+
+    :param primary: Main message (ASCII recommended for Hershey fonts).
+    :type primary: str
+
+    :param secondary: Optional second line; ``None`` for a single-line banner.
+    :type secondary: str or None
+
+    :returns: RGB ``uint8`` array, shape ``(height, width, 3)``.
+    :rtype: numpy.ndarray
     """
     h = max(1, int(height))
     w = max(1, int(width))
