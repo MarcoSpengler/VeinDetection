@@ -30,11 +30,18 @@ _CAM2_START_LIVE_DELAY_MS = 1000
 _CAM_OPEN_SETTLE_S = 0.4
 _CAM_OPEN_STAGGER_S = 0.5
 
-#TODO: docstrings für eigene funktionen
 
 def _nir_preview_with_mask_overlay(nir_gray: np.ndarray, mask01: np.ndarray) -> np.ndarray:
     """
-    RGB uint8 preview for QLabel (runs in pipeline thread or GUI).
+    Build an RGB uint8 preview with a semi-transparent vein mask overlay.
+
+    :param nir_gray: Single-channel NIR image ``(H, W)`` or ``(H, W, 1)``, typically uint8.
+    :type nir_gray: numpy.ndarray
+    :param mask01: Vein mask with values in ``[0, 1]``, same height/width as ``nir_gray``.
+    :type mask01: numpy.ndarray
+
+    :returns: RGB uint8 array ``(H, W, 3)`` suitable for QLabel pixmap display.
+    :rtype: numpy.ndarray
     """
     g = np.ascontiguousarray(nir_gray, dtype=np.uint8)
     if g.ndim == 3:
@@ -46,7 +53,10 @@ def _nir_preview_with_mask_overlay(nir_gray: np.ndarray, mask01: np.ndarray) -> 
 
 class NirPipelineWorker(QtCore.QObject):
     """
-    Runs ``process_images`` off the GUI thread (Frangi / filters can take seconds).
+    Run :py:func:`processing_pipeline.process_images` off the GUI thread (Frangi / filters can take seconds).
+
+    PyQt signals: ``preview_ready`` (RGB preview ``numpy.ndarray``), ``vein_mask_ready`` (float32 mask),
+    ``error_occurred`` (error string on exceptions).
     """
 
     preview_ready = QtCore.pyqtSignal(np.ndarray)
@@ -55,6 +65,16 @@ class NirPipelineWorker(QtCore.QObject):
 
     @QtCore.pyqtSlot(np.ndarray, np.ndarray, object)
     def run(self, nir_u8: np.ndarray, mask: np.ndarray, kwargs: dict):
+        """
+        Compute the vein mask and RGB preview, then emit signals.
+
+        :param nir_u8: NIR image as uint8.
+        :type nir_u8: numpy.ndarray
+        :param mask: Mask passed to :py:func:`processing_pipeline.process_images`.
+        :type mask: numpy.ndarray
+        :param kwargs: Additional keyword arguments for :py:func:`processing_pipeline.process_images`.
+        :type kwargs: dict
+        """
         try:
             vein_mask = process_images(nir_u8, mask, **kwargs)
             vis = _nir_preview_with_mask_overlay(nir_u8, vein_mask)
@@ -68,9 +88,10 @@ class CameraApp(QtWidgets.QWidget):
     """
     Main GUI for controlling and displaying two cameras.
 
-    Heavy NIR vein processing runs in :py:class:`NirPipelineWorker` so the GUI thread stays responsive.
+    Heavy NIR vein processing runs in :py:class:`camera_app.NirPipelineWorker` so the GUI thread stays responsive.
 
     Responsibilities:
+
     - Construct the graphical user interface
     - Start/stop live camera streaming
     - Display incoming frames
@@ -84,12 +105,10 @@ class CameraApp(QtWidgets.QWidget):
         """
         Initialize the GUI with an existing camera manager.
 
-        Parameters
-        ----------
-        cam_manager : object
-            Camera manager responsible for handling connected cameras.
-        parent : QWidget, optional
-            Optional Qt parent widget.
+        :param cam_manager: Camera manager responsible for handling connected cameras.
+        :type cam_manager: object
+        :param parent: Optional Qt parent widget.
+        :type parent: PyQt5.QtWidgets.QWidget or None, optional
         """
         super().__init__(parent)
 
@@ -731,7 +750,11 @@ class CameraApp(QtWidgets.QWidget):
         QtCore.QTimer.singleShot(900, self._ensure_projector_on_and_sync_flow)
 
     def sync_vein_projection_button_label(self) -> None:
-        """Label = nächste Aktion: Projektion an → „aus“ klicken zum Ausschalten, aus → „an“."""
+        """
+        Set the vein-projection toggle label to the next user action (on vs. off).
+
+        When projection is on, the button reads “aus” (turn off); when off, “an” (turn on).
+        """
         if not self.projector_overlay_button.isVisible():
             return
         if self.projector_overlay_button.isChecked():
@@ -740,7 +763,12 @@ class CameraApp(QtWidgets.QWidget):
             self.projector_overlay_button.setText("Venenprojektion an")
 
     def _update_vein_projection_button_visibility(self) -> None:
-        """Toggle nur, wenn Registrierung + Referenzbild + Live laufen (nicht während Init)."""
+        """
+        Show or hide the vein-projection toggle based on calibration and capture state.
+
+        The control is visible only when overlap registration exists, a reference background
+        is stored, live streaming is on, and boot initialization is not running.
+        """
         ready = (
             self._has_overlap_registration()
             and self._bg_rgb is not None
@@ -755,7 +783,11 @@ class CameraApp(QtWidgets.QWidget):
         self.sync_vein_projection_button_label()
 
     def _refit_nir_proc_preview_box(self) -> None:
-        """Match outer frame to stacked RGB + NIR preview height; letterbox image inside with padding."""
+        """
+        Size the processed-NIR preview frame to match the stacked RGB + NIR column height.
+
+        Applies inner padding so the pixmap stays inside the styled frame.
+        """
         pad = int(self._nir_proc_pad)
         box_w, box_h = self._preview_w, self._preview_stack_h
         inner_w = max(1, box_w - 2 * pad)
@@ -767,7 +799,11 @@ class CameraApp(QtWidgets.QWidget):
         self.label_nir_proc.setFixedSize(inner_w, inner_h)
 
     def _update_nir_proc_panel_visibility(self) -> None:
-        """Show processed NIR preview only after boot initialization (reference capture) is done."""
+        """
+        Show or hide the processed-NIR preview panel.
+
+        The panel is shown only after boot initialization (reference capture) has completed.
+        """
         show = self._initialization_done
         self.caption_nir_proc.setVisible(show)
         self._nir_proc_box.setVisible(show)
@@ -778,7 +814,11 @@ class CameraApp(QtWidgets.QWidget):
             self._refit_nir_proc_preview_box()
 
     def _hide_internal_tuning_widgets(self) -> None:
-        """Keep JSON-driven controls in memory for pipeline/save; no visible UI for them."""
+        """
+        Hide widgets that remain in the object tree for config and pipeline use only.
+
+        Recording format, overlay, and background-difference controls stay functional but are not shown.
+        """
         for w in (
             self.record_format_combo,
             self.hand_overlay_check,
@@ -788,6 +828,12 @@ class CameraApp(QtWidgets.QWidget):
             w.hide()
 
     def _has_overlap_registration(self) -> bool:
+        """
+        Return whether a valid projector-to-NIR homography is stored in GUI config.
+
+        :returns: ``True`` if ``proj_to_nir`` is present and can be reshaped to 3×3 float64.
+        :rtype: bool
+        """
         ov = self._overlap_homographies
         if not isinstance(ov, dict):
             return False
@@ -801,6 +847,11 @@ class CameraApp(QtWidgets.QWidget):
         return True
 
     def _refresh_projector_startup_banner(self) -> None:
+        """
+        Update the projector fullscreen image with setup/alignment banners when applicable.
+
+        Clears the banner and resumes the normal cycle once overlap exists and a background is stored.
+        """
         if not self._projector_startup_banner_active or self._projector_window is None:
             return
         w = max(1, int(self._projector_window.width()))
@@ -823,6 +874,11 @@ class CameraApp(QtWidgets.QWidget):
         self._projector_window.set_image_rgb(rgb)
 
     def _update_main_flow_ui(self) -> None:
+        """
+        Synchronize initialize-button text, projector banner state, and related panels.
+
+        Updates background hint text, vein-projection visibility, and processed-NIR visibility.
+        """
         has_reg = self._has_overlap_registration()
         self.initialize_button.setVisible(has_reg)
         if has_reg:
@@ -840,6 +896,9 @@ class CameraApp(QtWidgets.QWidget):
         self._update_nir_proc_panel_visibility()
 
     def _ensure_projector_on_and_sync_flow(self) -> None:
+        """
+        One-shot startup hook: refresh flow UI, ensure projection toggle is on, refresh banner if needed.
+        """
         self._update_main_flow_ui()
         if not self.projector_overlay_button.isChecked():
             self.projector_overlay_button.setChecked(True)
@@ -849,6 +908,11 @@ class CameraApp(QtWidgets.QWidget):
             self._refresh_projector_startup_banner()
 
     def _on_initialize_clicked(self):
+        """
+        Start boot initialization: ensure live stream and projector overlay, then countdown capture.
+
+        No-op if initialization is already running or overlap registration is missing.
+        """
         if self._initialization_in_progress:
             return
         if not self._has_overlap_registration():
@@ -864,10 +928,8 @@ class CameraApp(QtWidgets.QWidget):
         """
         Write current GUI state to disk.
 
-        Returns
-        -------
-        (ok, err_msg) : (bool, str)
-            err_msg is empty on success.
+        :returns: ``(ok, err_msg)``; ``err_msg`` is empty on success.
+        :rtype: tuple[bool, str]
         """
         try:
             data = self._gui_config_dict()
@@ -880,6 +942,12 @@ class CameraApp(QtWidgets.QWidget):
         return False, f"Konnte Datei nicht schreiben (siehe Konsole).\n{config_file_path()}"
 
     def _gui_config_dict(self) -> dict:
+        """
+        Assemble the full GUI/camera configuration dict for persistence.
+
+        :returns: Keys match :py:func:`gui_persistent_config.save_gui_config` / ``gui_config.json`` schema.
+        :rtype: dict
+        """
         geo = self.geometry()
         return {
             "crop1": {k: int(v) for k, v in self._crop1.items()},
@@ -929,7 +997,16 @@ class CameraApp(QtWidgets.QWidget):
         self._apply_record_format()
 
     def _link_slider_spin_int(self, slider, spinbox, on_val):
-        """Keep slider and spinbox in sync; call on_val(v) when either changes."""
+        """
+        Bidirectionally sync a ``QSlider`` and ``QSpinBox`` and invoke ``on_val`` on change.
+
+        :param slider: Horizontal crop slider.
+        :type slider: PyQt5.QtWidgets.QSlider
+        :param spinbox: Paired integer spin box.
+        :type spinbox: PyQt5.QtWidgets.QSpinBox
+        :param on_val: Called as ``on_val(int_value)`` when either control changes.
+        :type on_val: callable
+        """
 
         def from_slider(v):
             spinbox.blockSignals(True)
@@ -951,11 +1028,14 @@ class CameraApp(QtWidgets.QWidget):
         Build a panel with 4 slider+spinbox rows (left, right, top, bottom) in px.
         Keys match the displayed image edges.
 
-        Returns
-        -------
-        layout : QHBoxLayout
-        controls : dict
-            side -> {"slider": QSlider, "spin": QSpinBox}
+        :param title: Group box title (e.g. camera label).
+        :type title: str
+        :param crop_dict: In/out dict with keys ``left``, ``right``, ``top``, ``bottom`` (pixels).
+        :type crop_dict: dict
+
+        :returns: ``(layout, controls)`` where ``controls`` maps each side to
+            ``{"slider": QSlider, "spin": QSpinBox}``.
+        :rtype: tuple
         """
         group = QtWidgets.QGroupBox(title)
         group.setStyleSheet("QGroupBox { font-weight: bold; }")
@@ -992,7 +1072,14 @@ class CameraApp(QtWidgets.QWidget):
         return out, controls
 
     def _sync_crop_ui_from_dict(self, crop_dict: dict, controls: dict):
-        """Push crop_dict values into slider/spin widgets (GUI thread)."""
+        """
+        Apply ``crop_dict`` edge values to the paired slider/spin controls (GUI thread).
+
+        :param crop_dict: Keys ``left``, ``right``, ``top``, ``bottom`` with pixel counts.
+        :type crop_dict: dict
+        :param controls: Same keys mapping to ``{"slider": QSlider, "spin": QSpinBox}``.
+        :type controls: dict
+        """
         for side, w in controls.items():
             v = int(max(0, crop_dict.get(side, 0)))
             cap = max(self._crop_max, v)
@@ -1007,7 +1094,14 @@ class CameraApp(QtWidgets.QWidget):
             w["spin"].blockSignals(False)
 
     def _segmentation_meta_rgb(self) -> dict:
-        """Small dict only — background lives on HandSegmentationWorker (set_background)."""
+        """
+        Build metadata for RGB hand segmentation (crop, diff threshold, overlay flag).
+
+        Background images are held on :py:class:`segmentation_worker.HandSegmentationWorker` via ``set_background``.
+
+        :returns: Keys include ``crop1``, ``diff_threshold``, ``overlay``, and ``projector`` (disabled here).
+        :rtype: dict
+        """
         return {
             "crop1": {k: int(v) for k, v in self._crop1.items()},
             "diff_threshold": int(self.bg_diff_spin.value()),
@@ -1017,7 +1111,11 @@ class CameraApp(QtWidgets.QWidget):
         }
 
     def _on_seg_params_changed(self, *_args):
-        """Re-run RGB segmentation or NIR raw preview when params / crops change."""
+        """
+        Re-run RGB segmentation and refresh NIR previews when parameters or crops change.
+
+        Updates record crops on both camera workers and republishes the last RGB frame when available.
+        """
         self.cam_thread1.set_record_crop(self._crop1)
         self.cam_thread2.set_record_crop(self._crop2)
         if self._last_frame_rgb is not None:
@@ -1030,14 +1128,32 @@ class CameraApp(QtWidgets.QWidget):
             self._schedule_processed_nir_preview()
 
     def _apply_rgb_preview(self, rgb: np.ndarray):
+        """
+        Slot: show RGB preview from the hand-segmentation worker on the main RGB label.
+
+        :param rgb: RGB uint8 image (non-empty).
+        :type rgb: numpy.ndarray
+        """
         if rgb.size == 0:
             return
         self._set_label_rgb(self.label_rgb, rgb)
 
     def _apply_projector_preview(self, rgb: np.ndarray):
+        """
+        Slot: forward projector preview RGB to :py:class:`projector_controller.ProjectorController`.
+
+        :param rgb: RGB frame for the projector preview path.
+        :type rgb: numpy.ndarray
+        """
         self._projector_controller.apply_projector_preview(rgb)
 
     def _on_seg_error(self, msg: str):
+        """
+        Log a hand-segmentation worker error to the console.
+
+        :param msg: Error message from the worker.
+        :type msg: str
+        """
         print(f"[SEG] {msg}")
 
     # ------------------------------------------------------------------
@@ -1060,7 +1176,12 @@ class CameraApp(QtWidgets.QWidget):
     # Image display
     # ------------------------------------------------------------------
     def update_image1(self, frame: np.ndarray):
-        """Update GUI image for camera 1 (RGB); frame is already 180°-corrected in the worker."""
+        """
+        Slot: update camera 1 (RGB) preview and forward frames to segmentation and projector logic.
+
+        :param frame: RGB frame; orientation is already corrected in the camera worker.
+        :type frame: numpy.ndarray
+        """
         self._last_frame_rgb = np.ascontiguousarray(frame)
         self._projector_controller.on_rgb_frame(self._last_frame_rgb)
         if self._bg_capture_pending:
@@ -1071,7 +1192,12 @@ class CameraApp(QtWidgets.QWidget):
             self._update_nir_label()
 
     def update_image2(self, frame: np.ndarray):
-        """Update GUI image for camera 2 (NIR); raw crop updates live; mask preview is Einzelbild-only."""
+        """
+        Slot: update camera 2 (NIR) preview and forward frames to projector logic.
+
+        :param frame: NIR frame from the worker.
+        :type frame: numpy.ndarray
+        """
         self._last_frame_nir = np.ascontiguousarray(frame)
         self._projector_controller.on_nir_frame(self._last_frame_nir)
         if self._bg_capture_pending:
@@ -1086,6 +1212,19 @@ class CameraApp(QtWidgets.QWidget):
         nir_full_frame: np.ndarray = None,
         rgb_full_frame: np.ndarray = None,
     ):
+        """
+        Delegate to :py:meth:`nir_pipeline_controller.NirPipelineController.snapshot_nir_pipeline_inputs`.
+
+        :param allow_suppressed: If true, skip the "initialization not done" gate (see controller).
+        :type allow_suppressed: bool, optional
+        :param nir_full_frame: Full NIR frame; default is the app's last NIR frame.
+        :type nir_full_frame: numpy.ndarray or None, optional
+        :param rgb_full_frame: Full RGB frame; default is the app's last RGB frame.
+        :type rgb_full_frame: numpy.ndarray or None, optional
+
+        :returns: Same as the controller method (``(nir_crop_u8, mask, kwargs)`` or ``None``).
+        :rtype: tuple or None
+        """
         return self._nir_controller.snapshot_nir_pipeline_inputs(
             allow_suppressed=allow_suppressed,
             nir_full_frame=nir_full_frame,
@@ -1093,17 +1232,44 @@ class CameraApp(QtWidgets.QWidget):
         )
 
     def _on_nir_preview_ready(self, vis: np.ndarray):
+        """
+        Slot: forward processed-NIR preview to :py:class:`nir_pipeline_controller.NirPipelineController`.
+
+        :param vis: Processed visualization for the processed-NIR label.
+        :type vis: numpy.ndarray
+        """
         self._nir_controller.on_nir_preview_ready(vis)
 
     def _on_nir_preview_error(self, msg: str):
+        """
+        Slot: forward NIR pipeline errors to :py:class:`nir_pipeline_controller.NirPipelineController`.
+
+        :param msg: Error description from :py:class:`camera_app.NirPipelineWorker`.
+        :type msg: str
+        """
         self._nir_controller.on_nir_preview_error(msg)
 
     def _on_nir_vein_mask_ready(self, vein_mask: np.ndarray):
-        """Project the NIR crop mask into projector pixel coordinates."""
+        """
+        Slot: optionally dump debug images, then forward the vein mask to the projector pipeline.
+
+        :param vein_mask: Vein mask from :py:class:`camera_app.NirPipelineWorker` (float32, pipeline output layout).
+        :type vein_mask: numpy.ndarray
+        """
         self._debug_save_cycle_vein_mask(vein_mask)
         self._projector_controller.on_nir_mask_ready(vein_mask)
 
     def _debug_save_cycle_inputs(self, idx: int, rgb_full_frame: np.ndarray, nir_u8: np.ndarray):
+        """
+        Write RGB and NIR inputs for a projector cycle to ``_debug_cycle_dump_dir`` when enabled.
+
+        :param idx: Cycle index used in filenames.
+        :type idx: int
+        :param rgb_full_frame: Full RGB frame or empty.
+        :type rgb_full_frame: numpy.ndarray
+        :param nir_u8: Full NIR frame or empty.
+        :type nir_u8: numpy.ndarray
+        """
         if not self._debug_cycle_dump_enabled:
             return
         try:
@@ -1123,6 +1289,14 @@ class CameraApp(QtWidgets.QWidget):
             print(f"[DEBUG cycle save inputs] {e}")
 
     def _debug_save_cycle_vein_mask(self, vein_mask: np.ndarray):
+        """
+        Write the vein mask for the active debug cycle index to disk when dumping is enabled.
+
+        Clears ``_debug_active_idx`` after a write attempt.
+
+        :param vein_mask: Vein mask to save as ``veins_{idx}.png``.
+        :type vein_mask: numpy.ndarray
+        """
         if not self._debug_cycle_dump_enabled:
             return
         idx = self._debug_active_idx
@@ -1138,6 +1312,17 @@ class CameraApp(QtWidgets.QWidget):
             self._debug_active_idx = None
 
     def _project_vein_mask_to_projector_rgb(self, vein_mask: np.ndarray):
+        """
+        Warp the cropped NIR vein mask into projector pixel space and build an RGB overlay image.
+
+        Combines overlap homographies, optional NIR undistortion, ROI masking, and hand/vein coloring.
+
+        :param vein_mask: Vein mask on the **cropped** NIR image, values in ``[0, 1]``.
+        :type vein_mask: numpy.ndarray
+
+        :returns: RGB uint8 ``(H, W, 3)`` projector-sized image, or ``None`` on failure or invalid geometry.
+        :rtype: numpy.ndarray or None
+        """
         ov = self._overlap_homographies
         try:
             proj_w = proj_h = 0
@@ -1259,9 +1444,13 @@ class CameraApp(QtWidgets.QWidget):
             return None
 
     def _show_projector_white_roi(self):
+        """Show the white ROI phase on the projector (delegates to the projector controller)."""
         self._projector_controller.show_projector_white_roi()
 
     def _update_nir_raw_preview(self):
+        """
+        Refresh the raw NIR label using the last frame and Cam2 crop; refits the proc box when initialized.
+        """
         if self._last_frame_nir is None:
             return
         c = self._crop2
@@ -1274,10 +1463,15 @@ class CameraApp(QtWidgets.QWidget):
         self._set_label_nir(self.label_nir_raw, cropped)
 
     def _schedule_processed_nir_preview(self):
+        """Request a debounced processed-NIR preview via :class:`~nir_pipeline_controller.NirPipelineController`."""
         self._nir_controller.schedule_processed_nir_preview()
 
     def _update_nir_label(self):
-        """Live raw NIR; processed preview debounced when the projector cycle is not driving the pipeline."""
+        """
+        Update raw NIR preview; schedule processed preview when not driven solely by the projector cycle.
+
+        When the startup banner is active or projection overlay is off, processed preview is scheduled here.
+        """
         self._update_nir_raw_preview()
         # Same gate as NirPipelineController.schedule_processed_nir_preview (inverted).
         if not self.projector_overlay_button.isChecked() or getattr(
@@ -1286,9 +1480,15 @@ class CameraApp(QtWidgets.QWidget):
             self._schedule_processed_nir_preview()
 
     def _refresh_nir_preview(self):
+        """Re-run the processed-NIR preview after a parameter change (NIR tuning spins)."""
         self._nir_controller.refresh_nir_preview()
 
     def _capture_background(self):
+        """
+        Begin reference (background) capture: white ROI, stop cycle timer, schedule frame collection.
+
+        Waits for frames if streams are not ready yet.
+        """
         if self._last_frame_rgb is None and self._last_frame_nir is None:
             if self._initialization_in_progress:
                 self.bg_status_label.setText("Warte auf Kamerabilder …")
@@ -1312,6 +1512,11 @@ class CameraApp(QtWidgets.QWidget):
         QtCore.QTimer.singleShot(self._bg_capture_delay_ms, self._begin_background_frame_collection)
 
     def _begin_background_frame_collection(self):
+        """
+        Arm background capture: show white ROI and collect a short frame stack for averaging.
+
+        Schedules a forced finalize if streams are slow.
+        """
         self._bg_capture_pending = True
         self._bg_capture_rgb_frames = []
         self._bg_capture_nir_frames = []
@@ -1323,6 +1528,7 @@ class CameraApp(QtWidgets.QWidget):
         )
 
     def _try_finalize_background_capture(self):
+        """Finalize background capture once enough RGB/NIR frames have been buffered."""
         if not self._bg_capture_pending:
             return
         have_rgb = self._last_frame_rgb is None or (
@@ -1335,10 +1541,20 @@ class CameraApp(QtWidgets.QWidget):
             self._finalize_background_capture()
 
     def _force_finalize_background_capture(self):
+        """Force-finalize background capture (fallback when frame targets are not met in time)."""
         if self._bg_capture_pending:
             self._finalize_background_capture()
 
     def _average_frame_stack(self, frames):
+        """
+        Average a list of uint8 frames per channel and return a clipped uint8 image.
+
+        :param frames: List of same-shaped frames (may be empty).
+        :type frames: list
+
+        :returns: Mean image as uint8, or ``None`` if ``frames`` is empty.
+        :rtype: numpy.ndarray or None
+        """
         if not frames:
             return None
         stack = np.stack(frames, axis=0).astype(np.float32)
@@ -1346,6 +1562,11 @@ class CameraApp(QtWidgets.QWidget):
         return np.ascontiguousarray(np.clip(avg, 0, 255).astype(np.uint8))
 
     def _finalize_background_capture(self):
+        """
+        Compute averaged RGB/NIR backgrounds, push RGB background to segmentation, refresh UI.
+
+        Ends initialization when applicable and restarts the projector cycle as needed.
+        """
         self._bg_capture_pending = False
         self._suppress_projector_until_foreground = False
         if self._last_frame_rgb is not None:
@@ -1376,6 +1597,11 @@ class CameraApp(QtWidgets.QWidget):
             self._show_projector_white_roi()
 
     def _refresh_bg_status(self):
+        """
+        Update the hint bar text for overlap registration and reference capture (when idle).
+
+        Hides the hint bar when RGB/NIR backgrounds exist.
+        """
         if self._initialization_in_progress:
             return
         parts = []
@@ -1406,7 +1632,14 @@ class CameraApp(QtWidgets.QWidget):
 
     @staticmethod
     def _set_label_rgb(label: QtWidgets.QLabel, rgb: np.ndarray):
-        """Display an already-cropped RGB uint8 image scaled to the label."""
+        """
+        Scale and show a cropped RGB uint8 image on a QLabel.
+
+        :param label: Target label widget.
+        :type label: PyQt5.QtWidgets.QLabel
+        :param rgb: Non-empty RGB uint8 array ``(H, W, 3)``.
+        :type rgb: numpy.ndarray
+        """
         if rgb.size == 0:
             return
         pix = QtGui.QPixmap.fromImage(_numpy_to_qimage(rgb))
@@ -1419,7 +1652,17 @@ class CameraApp(QtWidgets.QWidget):
 
     @staticmethod
     def _crop_nir_frame(frame: np.ndarray, crop=(0, 0, 0, 0)) -> np.ndarray:
-        """Apply Cam2 crop (left, right, top, bottom) to a full-sensor NIR frame."""
+        """
+        Apply Cam2 edge crop ``(left, right, top, bottom)`` to a full-sensor NIR frame.
+
+        :param frame: Full-sensor NIR frame.
+        :type frame: numpy.ndarray
+        :param crop: Pixels to remove from each side ``(left, right, top, bottom)``.
+        :type crop: tuple
+
+        :returns: Cropped view or a contiguous copy of ``frame`` if no crop applies.
+        :rtype: numpy.ndarray
+        """
         left, right, top, bottom = crop
         if frame.size == 0:
             return frame
@@ -1439,7 +1682,14 @@ class CameraApp(QtWidgets.QWidget):
 
     @staticmethod
     def _set_label_nir(label: QtWidgets.QLabel, frame: np.ndarray):
-        """Display NIR (already cropped or full frame), grayscale → RGB for QLabel."""
+        """
+        Scale and show an NIR image on a QLabel (grayscale replicated to RGB when 2-D).
+
+        :param label: Target label widget.
+        :type label: PyQt5.QtWidgets.QLabel
+        :param frame: Non-empty uint8 image, shape ``(H, W)`` or ``(H, W, C)``.
+        :type frame: numpy.ndarray
+        """
         if frame.size == 0:
             return
         if frame.ndim == 2:
@@ -1458,6 +1708,9 @@ class CameraApp(QtWidgets.QWidget):
         label.setPixmap(pix)
 
     def _on_charuco_overlap_clicked(self):
+        """
+        Start ChArUco overlap calibration: require live stream, ensure projector overlay, run phases.
+        """
         if not self._live_on:
             self.show_error(
                 "Die Kameras sind noch nicht bereit. Bitte kurz warten, bis die Live-Bilder laufen."
@@ -1468,6 +1721,7 @@ class CameraApp(QtWidgets.QWidget):
         QtCore.QTimer.singleShot(400, self._charuco_phase_place_pattern)
 
     def _charuco_phase_place_pattern(self):
+        """Clear projector left margin and schedule the board display phase."""
         w = self._projector_window
         if w is None:
             self.show_error("Die Projektionsanzeige konnte nicht geöffnet werden.")
@@ -1476,6 +1730,9 @@ class CameraApp(QtWidgets.QWidget):
         QtCore.QTimer.singleShot(250, self._charuco_phase_show_board)
 
     def _charuco_phase_show_board(self):
+        """
+        Render the ChArUco board at projector resolution, enter Charuco mode, prompt user, then compute.
+        """
         w = self._projector_window
         if w is None:
             return
@@ -1496,6 +1753,11 @@ class CameraApp(QtWidgets.QWidget):
         self._charuco_phase_compute_and_restore()
 
     def _charuco_phase_compute_and_restore(self):
+        """
+        Run :py:func:`projector_overlap_calibration.compute_overlap_calibration`, update crops/homographies, persist.
+
+        Restores projector window state and main-flow UI in ``finally``.
+        """
         pw, ph = self._charuco_proj_wh
         win = self._projector_window
         try:
@@ -1544,17 +1806,29 @@ class CameraApp(QtWidgets.QWidget):
                 self._refresh_projector_startup_banner()
 
     def _on_projector_toggled(self, checked: bool):
+        """
+        Slot: forward projector toggle to the controller and refresh the button label.
+
+        :param checked: Whether vein projection overlay is enabled.
+        :type checked: bool
+        """
         self._projector_controller.on_projector_toggled(checked)
         self.sync_vein_projection_button_label()
 
     def _on_projector_window_closed(self):
+        """Slot: notify the projector controller that the projector window was closed."""
         self._projector_controller.on_projector_window_closed()
 
     # ------------------------------------------------------------------
     # Error handling
     # ------------------------------------------------------------------
     def show_error(self, msg):
-        """Display an error message dialog."""
+        """
+        Show a modal error dialog.
+
+        :param msg: Message text for the user.
+        :type msg: str
+        """
         QtWidgets.QMessageBox.critical(self, "Fehler", msg)
 
     # ------------------------------------------------------------------
@@ -1564,6 +1838,9 @@ class CameraApp(QtWidgets.QWidget):
         """
         Ensure proper shutdown of camera threads and the camera manager
         when the application window is closed.
+
+        :param event: Qt close event for this widget.
+        :type event: PyQt5.QtGui.QCloseEvent
         """
         try:
             self._app_closing = True
