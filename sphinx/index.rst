@@ -1,5 +1,5 @@
 .. Vein Segmentation Documentation master file, created by
-   sphinx-quickstart on Thu Mar 26 13:06:15 2026.
+sphinx-quickstart on Thu Mar 26 13:06:15 2026.
 
 Concept Hack 2026: Vein Segmentation
 ================================================
@@ -8,12 +8,13 @@ This documentation covers the Python code written by Eva Pohlen and Marco Spengl
 "ConceptHack: Development of Methods for Medical Data Analysis", held in Sion, Switzerland, 23rd to 27th of March, 2026,
 by the chair for Diagnostische Sensorik, University of Augsburg.
 
-This program is designed to recognize veins using a specific setup of two cameras, one RGB and one NIR, and project the veins live onto the subject's skin via an integrated projector.
+This program is designed to recognize veins using a specific setup of two cameras, one RGB and one NIR, and project the
+veins live onto the subject's skin via an integrated projector.
 
-NIR vein enhancement and segmentation live in :doc:`processing_pipeline`. RGB hand / region-of-interest masking
-(background subtraction against an empty scene) is implemented in :doc:`hand_segmentation` and wired through the GUI;
-it is not vein detection. All other documented modules cover the interface, runtime orchestration, cameras, projector,
-and calibration.
+Vein enhancement and segmentation processes can be found in :doc:`processing_pipeline`. RGB hand / region-of-interest
+masking (background subtraction against an empty scene) is implemented in :doc:`hand_segmentation` and wired through the
+GUI; it is not vein detection. All other documented modules cover the interface, runtime orchestration, cameras,
+projector, and calibration.
 
 
 Class Diagram
