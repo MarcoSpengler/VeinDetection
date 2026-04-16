@@ -24,8 +24,6 @@ CONFIG_PATH = _PROJECT_ROOT / "camera_gui.json"
 #: Common typo / legacy name — used only if :data:`CONFIG_PATH` is missing.
 CONFIG_PATH_TYPO = _PROJECT_ROOT / "camera_guy.json"
 
-# TODO: remove deprecated config parameters (e.g Sato)
-
 DEFAULT_GUI_CONFIG = {
     "crop1": {"left": 0, "right": 649, "top": 175, "bottom": 195},
     "crop2": {"left": 475, "right": 194, "top": 649, "bottom": 481},
@@ -41,11 +39,6 @@ DEFAULT_GUI_CONFIG = {
     "nir_second_gauss_std": 5.0,
     "nir_frangi_sigma_min": 4,
     "nir_frangi_sigma_max": 4,
-    "nir_meijering_sigma_1": 1,
-    "nir_meijering_sigma_2": 2,
-    "nir_sato_sigma_1": 1,
-    "nir_sato_sigma_2": 2,
-    "nir_scale_step": 1.0,
     "nir_filter_alpha": 1.0,
     "nir_filter_beta": 1.0,
     "nir_filter_gamma": 0.8,
@@ -57,8 +50,6 @@ DEFAULT_GUI_CONFIG = {
     "nir_vein_min_area": 0,
     "nir_gauss_std": 5.0,
     "nir_morph_close": 5,
-    # 0 Frangi, 1 Meijering, 2 Sato, 3 F×M×S, 4 M×S — passed to process_images(mask_type=…)
-    "nir_mask_type": 0,
     "show_crop_panel": False,
     "window_geometry": None,
     "cam1": {
@@ -322,8 +313,8 @@ def load_gui_config() -> dict:
     is invalid JSON or unreadable, prints a short message and still returns
     defaults (possibly partially merged if parsing started).
 
-    Migrates legacy ``nir_mask_overlay`` string values to ``nir_mask_type``
-    integers when ``nir_mask_type`` is absent.
+    Very old configs may only define ``nir_mask_overlay`` (string). That value is
+    mapped onto ``nir_mask_type`` (int) for compatibility; the app does not use it.
 
     :returns: Configuration dict for the camera GUI.
     :rtype: dict
