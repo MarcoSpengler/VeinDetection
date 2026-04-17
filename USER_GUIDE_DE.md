@@ -161,14 +161,11 @@ Folgen Sie den Anweisungen auf dem Projektor.
 4. **Projektion Ausrichten**
    Folgen Sie den Anweisungen auf dem Bildschirm:
     - Sie werden aufgefordert, das Kalibrierblatt auf die Fläche zu legen. Die Bildregistrierung erfolgt mithilfe eines
-      schwarzen Musters, welches am besten auf einem weißen Hintergrund erkennbar ist. Daher sollte für diesen Schritt
-      die Projektionsfläche von einem weißen Blatt Paper bedeckt werden. Beachten Sie außerdem, dass der Beamer für eine
-      bestimmte Höhe eingestellt wird. Benutzen Sie zur Kalibrierung am besten eine Unterlage, die möglichst genau der
-      Dicke des Unterarms / der Hand entspricht.
-    - Mit **OK** bestätigen Sie, dass die Kalibrierunterlage in position ist. Warten Sie ab, bis das Program eine
+      Musters, welches am besten auf einem weißen Hintergrund erkennbar ist. Daher sollte für diesen Schritt
+      die Projektionsfläche von einem weißen Blatt Paper bedeckt werden. Um beste Ergebnisse zu erzielen sollte das Blatt sich möglichst genau auf der Höhe des Unterarms / der Hand befinden, hierfür eignet sich zum Beispiel ein Buch.
+    - Mit **OK** bestätigen Sie, dass die Kalibrierunterlage in Position ist. Warten Sie ab, bis das Program eine
       weitere Rückmeldung gibt.
-    - Es erscheint eine Meldung mit Anzahl gemeinsamer Punkte und Fehlergrößen (RMS) in Pixeln — bei sehr schlechten
-      Werten Registrierung wiederholen.
+    - Es erscheint eine Meldung mit dem Ergebnis der Bildregistrierung (Anzahl gemeinsam erkannter Punkte), bei einer Fehlermeldung sicherstellen das sich das Kalibrierblatt vollständig im Bild befindet und die Bildregistrierung erneut starten.
 
     ![Bildregistrierung](save_dir/hardware_pictures/Walter%20in-operation%20registration.jpg)
 
