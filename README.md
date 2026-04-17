@@ -20,7 +20,9 @@ For normal use and further development: **check out `main`**.
 ## Documentation
 
 - **User guides (German):** [Installation](INSTALLATION_GUIDE_DE.md),  [User guide](USER_GUIDE_DE.md)
-- **Technical documentation (Sphinx):** Sources live under **`sphinx/`**. A statically prebuilt HTML bundle is in **`sphinx-html/`** (open **`index.html locally in a browser`**). To rebuild from source, see **Sphinx documentation** below.
+- **Technical documentation (Sphinx):** Sources live under **`sphinx/`**. A statically prebuilt HTML bundle is in **`sphinx-html/`** (open **`index.html`** locally in a browser). To rebuild from source, see **Sphinx documentation** below.
+- **Initial planning (German, pre-hackathon, outdated):** [Doku_Venenvisualisierung.pdf](documents/pdfs/Doku_Venenvisualisierung.pdf) — requirements, UML component and sequence diagrams, and the initial time plan (assuming a team of 3 people). Created before the hackathon and therefore no longer reflects the final implementation.
+- **Final sprint plans:** [sprintplan_day5.md](documents/sprintplans/sprintplan_day5.md) - the actual per-day sprint plans as executed during the hackathon.
 
 ---
 
