@@ -52,5 +52,5 @@
 
 Dieses Produkt befindet sich noch in Entwicklung, deshalb existiert zu diesem Zeitpunkt keine ausführbare
 Installationsdatei oder Software. In einer Python-Umgebung die Datei `main.py` im Ordner `src` ausführen. Auf dem
-Rechner müssen die **IDS-SDK-Bibliotheken** erreichbar sein. Im Code sind dafür feste Pfade unter Windows
-hinterlegt — bei abweichender Installation ggf. anpassen oder Umgebung wie vom Lieferanten dokumentiert einrichten.
+Rechner müssen die **IDS-SDK-Bibliotheken** erreichbar sein. Im Code sind hierfür feste Pfade unter Windows
+hinterlegt, bei abweichender Installation müssen diese gegebenenfalls angepasst werden.

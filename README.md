@@ -11,9 +11,16 @@ This repository contains the outcome of the one-week hackathon from **22–28 Ma
 | Branch | Purpose |
 |--------|---------|
 | **`main`** | **Recommended version for running** the application (stable baseline for operation). |
-| **`prospector`** | Contains all adjustments for the **Prospector** linter. These changes would affect performance and could not be fully tested on the hardware, so they live on a separate branch. |
+| **`prospector`** | Contains all adjustments for the **Prospector** linter. These changes might affect performance and could not be fully tested on the hardware. |
 
 For normal use and further development: **check out `main`**.
+
+---
+
+## Documentation
+
+- **User guides (German):** [Installation](INSTALLATION_GUIDE_DE.md),  [User guide](USER_GUIDE_DE.md)
+- **Technical documentation (Sphinx):** Sources live under **`sphinx/`**. A statically prebuilt HTML bundle is in **`sphinx-html/`** (open **`index.html locally in a browser`**). To rebuild from source, see **Sphinx documentation** below.
 
 ---
 
@@ -27,7 +34,7 @@ For normal use and further development: **check out `main`**.
 | **Calibration** | `src/camera_calibration.py`, `src/projector_overlap_calibration.py` |
 | **C++ camera interface** | `src/cam_wrapper.cpp`, loaded module `src/mycam.pyd` |
 | **Unit tests** | `tests/` (e.g. `tests/test_projector_overlap_calibration.py`) |
-| **API documentation (Sphinx)** | Sources under `sphinx/` (RST files, `conf.py`, `Makefile`) |
+| **Technical documentation (Sphinx)** | Sources under `sphinx/` (RST files, `conf.py`, `Makefile`) |
 | **Additional project material** | `documents/` (sprint plans, preparation, etc.) |
 | **User guides (German)** | `USER_GUIDE_DE.md`, `INSTALLATION_GUIDE_DE.md` |
 
@@ -84,8 +91,6 @@ poetry run prospector --strictness high -F
 ---
 
 ## Sphinx documentation (API / technical docs)
-
-A statically prebuilt HTML copy of the documentation can be found at **`sphinx-html/`** (open **`index.html`**).
 
 | What | Where |
 |------|--------|
